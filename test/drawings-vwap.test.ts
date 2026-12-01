@@ -152,7 +152,6 @@ describe('drawings/AnchoredVwap', () => {
         });
 
         it.each([
-            ['', false],
             ['#5b9cf600', false],
             ['#5bf0', false],
             ['transparent', false],

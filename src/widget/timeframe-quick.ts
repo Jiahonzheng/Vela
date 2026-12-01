@@ -48,6 +48,13 @@ export interface TimeframeQuickOptions {
     host?: HTMLElement;
     /** The shell's translator. Absent: English. */
     i18n?: Translator;
+    /**
+     * Whether the active symbol can serve `canonical`, asked before a typed timeframe is
+     * applied. `false` keeps the dialog open with an explanation. `undefined` says the
+     * question no longer applies (the market changed while it was asked): the entry is
+     * dropped. Omitted, every valid timeframe applies.
+     */
+    isAvailable?: (canonical: string) => Promise<boolean | undefined>;
 }
 
 export class TimeframeQuick {
@@ -61,7 +68,7 @@ export class TimeframeQuick {
         return textOf(this.i18n, text);
     }
 
-    constructor(opts: TimeframeQuickOptions, isAvailable?: (canonical: string) => Promise<boolean | undefined>) {
+    constructor(opts: TimeframeQuickOptions) {
         this.i18n = opts.i18n ?? null;
         const doc = (opts.host ?? document.body).ownerDocument;
         injectChromeStyles(STYLE_ID, CSS, doc);
@@ -90,9 +97,9 @@ export class TimeframeQuick {
             if (e.key !== 'Enter') return;
             const parsed = parseTimeframe(this.input.value);
             if (parsed.valid && parsed.canonical !== undefined) {
-                if (isAvailable) {
+                if (opts.isAvailable) {
                     const submission = ++this.submission;
-                    const available = await isAvailable(parsed.canonical);
+                    const available = await opts.isAvailable(parsed.canonical);
                     if (submission !== this.submission || !this.isOpen || available === undefined) return;
                     if (!available) {
                         this.hint.textContent = this.t(TEXT.unavailable);
@@ -110,7 +117,6 @@ export class TimeframeQuick {
     relabel(): void {
         this.dialog.titleEl.textContent = this.t(TEXT.title);
         this.dialog.setI18n(this.i18n);
-        if (this.isOpen) this.renderHint();
     }
 
     open(seed = ''): void {
@@ -156,12 +162,12 @@ export class TimeframeQuick {
         if (!raw) {
             this.hint.textContent = this.t(TEXT.example);
             delete this.hint.dataset.invalid;
-        } else if (!parsed.valid) {
-            this.hint.textContent = this.t(TEXT.invalid);
-            this.hint.dataset.invalid = '1';
-        } else {
+        } else if (parsed.valid) {
             this.hint.textContent = parsed.label ?? '';
             delete this.hint.dataset.invalid;
+        } else {
+            this.hint.textContent = this.t(TEXT.invalid);
+            this.hint.dataset.invalid = '1';
         }
     }
 }
