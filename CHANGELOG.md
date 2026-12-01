@@ -11,11 +11,6 @@ All notable changes to Vela, newest first.
 - **Configurable symbol search categories.** Hosts can add, hide, and reorder tabs in the built-in
   symbol picker and define which symbols each tab includes. All stays available for the whole catalog.
 
-### Changed
-
-- **Minute-based providers accept whole-minute second intervals.** They convert intervals such as
-  120S to minutes and refuse unsupported intervals such as 90S through the existing data fallback.
-
 ### Fixed
 
 - **Timeframe controls refresh when provider capabilities change.** An open mobile drawer reflects newly available metadata, and registering, replacing, or removing a data provider refreshes the active chart’s timeframe choices.
