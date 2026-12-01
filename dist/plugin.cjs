@@ -68,6 +68,13 @@ function localizeDigits(text, settings) {
   return text.replace(/[0-9]/g, (d) => sym.digits[Number(d)]);
 }
 var clampDecimals = (d) => Number.isFinite(d) ? Math.max(0, Math.min(20, Math.trunc(d))) : 2;
+function tickDecimals(tick) {
+  if (!(tick > 0) || !Number.isFinite(tick)) return 2;
+  for (let d = 0; d <= 8; d += 1) {
+    if (Math.abs(Number(tick.toFixed(d)) - tick) <= tick * 1e-6) return d;
+  }
+  return 8;
+}
 function formatFixed(value, decimals, settings) {
   return localizeAscii(value.toFixed(clampDecimals(decimals)), settings);
 }
@@ -82,12 +89,12 @@ function formatMessageNumber(value, settings, style) {
 }
 function formatPercent(value, options, settings) {
   const d = clampDecimals(options?.decimals ?? 2);
-  const signed2 = options?.signed ?? true;
+  const signed = options?.signed ?? true;
   if (settings.english) {
-    const text = signed2 ? `${value >= 0 ? "+" : "-"}${Math.abs(value).toFixed(d)}%` : `${value.toFixed(d)}%`;
+    const text = signed ? `${value >= 0 ? "+" : "-"}${Math.abs(value).toFixed(d)}%` : `${value.toFixed(d)}%`;
     return localizeAscii(text, settings);
   }
-  const nf = numberFormat(settings, { style: "percent", minimumFractionDigits: d, maximumFractionDigits: d, signDisplay: signed2 ? "always" : "auto" });
+  const nf = numberFormat(settings, { style: "percent", minimumFractionDigits: d, maximumFractionDigits: d, signDisplay: signed ? "always" : "auto" });
   return stripBidiMarks(nf.format(value / 100));
 }
 function formatPrice(value, options, settings) {
@@ -1407,7 +1414,7 @@ function clampPanelWidth(px, min = DEFAULT_PANEL_MIN_WIDTH, max = DEFAULT_PANEL_
 // src/core/drawings/style.ts
 function isTransparentStrokeColor(color) {
   const value = color.trim().toLowerCase();
-  if (value === "" || value === "transparent" || /^#(?:[0-9a-f]{3}0|[0-9a-f]{6}00)$/.test(value)) return true;
+  if (value === "transparent" || /^#(?:[0-9a-f]{3}0|[0-9a-f]{6}00)$/.test(value)) return true;
   const alpha = (/\/\s*([^()/]+)\)$/.exec(value)?.[1] ?? /^(?:rgba?|hsla?)\([^,]+,[^,]+,[^,]+,([^,()]+)\)$/.exec(value)?.[1])?.trim();
   return alpha === "none" || alpha !== void 0 && Number.parseFloat(alpha) <= 0;
 }
@@ -1481,6 +1488,79 @@ var _Drawing = class _Drawing {
    * Default: no-op.
    */
   onPlaced(_proj) {
+  }
+  /**
+   * Map the point of placement step `index` to the anchor the drawing stores: constrain it
+   * (the same price as the first point, the nearest bar), or read the chart at it. Called
+   * for each click and, with `preview`, for the cursor between clicks, so the ghost shows
+   * what the click would commit. Default: the point as given.
+   */
+  placeAnchor(_index, point, _proj, _preview) {
+    return point;
+  }
+  /** True when placement should end before `anchorSchema().max` points are in (a tool
+   *  whose sequence depends on what was clicked). Checked after every committed point. */
+  placementFinished() {
+    return false;
+  }
+  /** The prompt for placement step `index` (the point about to be clicked), shown while
+   *  placing; null keeps the type's one `placementHint`. */
+  stepHint(_index) {
+    return null;
+  }
+  /** Whether holding Shift locks a two-point drawing of this type to 45° steps. */
+  angleSnaps() {
+    return false;
+  }
+  /** The drawing's data as `shapes()` and the other hooks read it. `proj` is the frame's
+   *  projector, when the read happens inside one. */
+  shapeData(proj) {
+    return {
+      id: this.id,
+      type: this.type,
+      paneId: this.paneId,
+      anchors: this.anchors,
+      props: this.writeProps() ?? {},
+      style: this.style,
+      text: this.text,
+      state: void 0,
+      pending: false,
+      bars: (from, to) => proj?.barsInRange?.(from, to) ?? []
+    };
+  }
+  /** What (px, py) hits on this drawing beyond "the body": a named part, its cursor and its
+   *  tip. Null when the type has no parts. */
+  hitInfo(_px, _py, _proj, _tol) {
+    return null;
+  }
+  /** A click landed on the drawing (on `part`, or on its plain body). Return true when the
+   *  click changed the drawing: the chart then saves the change in place of opening the
+   *  settings bar. */
+  onClick(_part) {
+    return false;
+  }
+  /** The drawing's price at `time` (a line's level there, a curve's value), or null where
+   *  it has none: what an alert on the drawing compares the price with. `proj` is the
+   *  chart's projector when the read comes through a renderer: a straight line is then
+   *  read as it is painted, whatever the price scale and the gaps in the time axis. */
+  valueAt(_time, _proj) {
+    return null;
+  }
+  /** The values the drawing reports, for the data window and `chart.drawings.readout()`. */
+  readout() {
+    return [];
+  }
+  /** Points and levels this drawing offers the magnet while ANOTHER drawing is placed or
+   *  reshaped. */
+  snapTargets() {
+    return [];
+  }
+  /** Whether the pane's price scale widens to keep this drawing in view. */
+  autoscales() {
+    return false;
+  }
+  /** The renderer starts painting this instance. */
+  mount(_host) {
   }
   /**
    * Move handle `index` to `pt`. By default handle `i` IS anchor `i`, moved along the axes its slot
@@ -1652,6 +1732,9 @@ function pointInBox(px, py, x1, y1, x2, y2, pad = 0) {
   const bot = Math.max(y1, y2) + pad;
   return px >= lo && px <= hi && py >= top && py <= bot;
 }
+function pointInCircle(px, py, cx, cy, r) {
+  return Math.hypot(px - cx, py - cy) <= r;
+}
 function pointInPolygon(px, py, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) {
@@ -1687,6 +1770,312 @@ function extendRay(x1, y1, x2, y2, extend, width, height) {
   return [lx, yAt(lx), rx, yAt(rx)];
 }
 
+// src/core/drawings/shapes.ts
+var MAX_EMBED_DEPTH = 4;
+var reported = /* @__PURE__ */ new Set();
+function reportDrawingError(type, hook, err) {
+  const key = `${type}:${hook}`;
+  if (reported.has(key)) return;
+  reported.add(key);
+  console.error(`[vela] drawing type "${type}": ${hook} failed`, err);
+}
+var present = (value) => value != null;
+var listOf = (value) => Array.isArray(value) && value.every(present);
+function isDrawable(s) {
+  switch (s.kind) {
+    case "line":
+    case "rect":
+      return present(s.from) && present(s.to);
+    case "path":
+      return listOf(s.points);
+    case "ellipse":
+      return present(s.center);
+    case "curve":
+      return listOf(s.d);
+    case "band":
+      return listOf(s.upper) && listOf(s.lower);
+    case "rows":
+      return listOf(s.rows);
+    case "text":
+      return present(s.at) && typeof s.text === "string";
+    case "marker":
+      return present(s.at);
+    case "image":
+      return present(s.at) && typeof s.src === "string";
+    case "tag":
+      return (s.axis === "price" || s.axis === "time") && typeof s.value === "number";
+    case "drawing":
+      return typeof s.type === "string" && listOf(s.anchors);
+    default:
+      return false;
+  }
+}
+function usableShapes(type, returned) {
+  if (!Array.isArray(returned)) {
+    reportDrawingError(type, "shapes", new TypeError("shapes() did not return a list of shapes"));
+    return [];
+  }
+  const list = returned;
+  let kept = null;
+  for (let i = 0; i < list.length; i += 1) {
+    const s = list[i];
+    if (s != null && typeof s === "object" && isDrawable(s)) {
+      kept?.push(s);
+      continue;
+    }
+    kept ?? (kept = list.slice(0, i));
+    const kind = s != null && typeof s === "object" ? String(s.kind) : String(s);
+    reportDrawingError(type, "shapes", new TypeError(`shapes() returned a shape the chart cannot draw, at index ${i} (kind: ${kind})`));
+  }
+  return kept ?? list;
+}
+var DEFAULT_THEME = { text: palette.NEUTRAL, background: "#ffffff", font: "sans-serif", up: palette.BULLISH, down: palette.BEARISH };
+function shapeContext(data, proj, env = {}) {
+  const y = (price) => proj.yOf(price, data.paneId) ?? NaN;
+  const point = (p) => [proj.xOf(p.time), y(p.price)];
+  const points = [];
+  for (const a of data.anchors) {
+    const p = point(a);
+    if (Number.isFinite(p[1])) points.push(p);
+  }
+  return {
+    ...data,
+    bars: data.bars,
+    proj,
+    timeZone: proj.timeZone ?? "UTC",
+    points,
+    width: proj.width,
+    height: proj.height,
+    view: { selected: false, hovered: false, part: null, placing: false, ...env.view },
+    theme: { ...DEFAULT_THEME, ...env.theme },
+    x: (time) => proj.xOf(time),
+    y,
+    point,
+    price: env.price ?? ((p) => p.toFixed(proj.priceDecimals?.(data.paneId) ?? 2))
+  };
+}
+function lineValueAt(p1, p2, time, opts = {}) {
+  if (p1.time === p2.time) return null;
+  const [a, b] = p1.time < p2.time ? [p1, p2] : [p2, p1];
+  const along = (time - a.time) / (b.time - a.time);
+  const extend = opts.extend ?? "none";
+  if (along < 0 && extend !== "left" && extend !== "both") return null;
+  if (along > 1 && extend !== "right" && extend !== "both") return null;
+  const proj = opts.proj;
+  const paneId = opts.paneId ?? "price";
+  const ya = proj?.yOf(a.price, paneId);
+  const yb = proj?.yOf(b.price, paneId);
+  if (proj && ya != null && yb != null) {
+    const xa = proj.xOf(a.time);
+    const xb = proj.xOf(b.time);
+    if (xa !== xb) {
+      const x = proj.xOf(time);
+      return proj.pxToPoint(x, ya + (yb - ya) * (x - xa) / (xb - xa), paneId).price;
+    }
+  }
+  return a.price + (b.price - a.price) * along;
+}
+var TAU = Math.PI * 2;
+function ellipsePoints(s, steps = 48) {
+  const ry = s.ry ?? s.rx;
+  const a0 = s.from ?? 0;
+  const a1 = s.to ?? a0 + TAU;
+  const rot = s.rotation ?? 0;
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
+  const out = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const a = a0 + (a1 - a0) * i / steps;
+    const ex = s.rx * Math.cos(a);
+    const ey = ry * Math.sin(a);
+    out.push([s.center[0] + ex * cos - ey * sin, s.center[1] + ex * sin + ey * cos]);
+  }
+  return out;
+}
+function flattenCurve(d, steps = 16) {
+  const out = [];
+  let cur = null;
+  const start = (x, y) => {
+    cur = [[x, y]];
+    out.push({ points: cur, closed: false });
+    return cur;
+  };
+  for (const c of d) {
+    if (c[0] === "M") {
+      start(c[1], c[2]);
+      continue;
+    }
+    if (c[0] === "Z") {
+      const last = out[out.length - 1];
+      if (last) last.closed = true;
+      continue;
+    }
+    const pts = cur ?? start(0, 0);
+    const [x0, y0] = pts[pts.length - 1];
+    if (c[0] === "L") pts.push([c[1], c[2]]);
+    else if (c[0] === "Q") {
+      for (let i = 1; i <= steps; i += 1) {
+        const t2 = i / steps;
+        const u = 1 - t2;
+        pts.push([u * u * x0 + 2 * u * t2 * c[1] + t2 * t2 * c[3], u * u * y0 + 2 * u * t2 * c[2] + t2 * t2 * c[4]]);
+      }
+    } else {
+      for (let i = 1; i <= steps; i += 1) {
+        const t2 = i / steps;
+        const u = 1 - t2;
+        pts.push([
+          u * u * u * x0 + 3 * u * u * t2 * c[1] + 3 * u * t2 * t2 * c[3] + t2 * t2 * t2 * c[5],
+          u * u * u * y0 + 3 * u * u * t2 * c[2] + 3 * u * t2 * t2 * c[4] + t2 * t2 * t2 * c[6]
+        ]);
+      }
+    }
+  }
+  return out;
+}
+function shapeFontSize(size) {
+  if (typeof size === "number") return size;
+  switch (size) {
+    case "tiny":
+      return 8;
+    case "small":
+      return 10;
+    case "large":
+      return 16;
+    case "huge":
+      return 24;
+    default:
+      return 12;
+  }
+}
+function textAngle(s) {
+  let angle = s.angle ?? 0;
+  if (s.upright && angle) {
+    if (angle > Math.PI / 2) angle -= Math.PI;
+    if (angle < -Math.PI / 2) angle += Math.PI;
+  }
+  return angle;
+}
+function textBox(s) {
+  const fs = shapeFontSize(s.size);
+  const lines = s.text.split("\n");
+  const pad = s.plate ? typeof s.plate === "object" ? s.plate.padding ?? 4 : 4 : 0;
+  const widest = Math.max(1, ...lines.map((l) => l.length));
+  const w = Math.min(s.maxWidth ?? Infinity, widest * fs * 0.58) + pad * 2;
+  const h = lines.length * fs * 1.25 + pad * 2;
+  const x = s.align === "center" ? s.at[0] - w / 2 : s.align === "right" ? s.at[0] - w : s.at[0];
+  const y = s.baseline === "middle" ? s.at[1] - h / 2 : s.baseline === "bottom" ? s.at[1] - h : s.at[1];
+  return { x, y, w, h };
+}
+function strokeWidthOf(s, fallback) {
+  const st = s.stroke;
+  return st && typeof st === "object" ? st.width ?? fallback : fallback;
+}
+function hitOne(s, px, py, tol, env) {
+  const reach = tol + strokeWidthOf(s, env.lineWidth ?? 1) / 2;
+  switch (s.kind) {
+    case "line": {
+      const [x1, y1, x2, y2] = extendRay(s.from[0], s.from[1], s.to[0], s.to[1], s.extend ?? "none", env.width, env.height);
+      return distToSegment(px, py, x1, y1, x2, y2) <= reach;
+    }
+    case "path": {
+      if (s.points.length === 0) return false;
+      if (s.closed && s.fill && pointInPolygon(px, py, s.points)) return true;
+      const pts = s.closed ? [...s.points, s.points[0]] : s.points;
+      return pts.length === 1 ? Math.hypot(px - pts[0][0], py - pts[0][1]) <= reach : distToPolyline(px, py, pts) <= reach;
+    }
+    case "rect": {
+      if (s.fill) return pointInBox(px, py, s.from[0], s.from[1], s.to[0], s.to[1], tol);
+      return pointInBox(px, py, s.from[0], s.from[1], s.to[0], s.to[1], reach) && !pointInBox(px, py, s.from[0], s.from[1], s.to[0], s.to[1], -reach);
+    }
+    case "ellipse": {
+      const pts = ellipsePoints(s);
+      if (s.fill && s.from === void 0 && pointInPolygon(px, py, pts)) return true;
+      return distToPolyline(px, py, pts) <= reach;
+    }
+    case "curve":
+      return flattenCurve(s.d).some((sub) => sub.closed && s.fill && pointInPolygon(px, py, sub.points) || distToPolyline(px, py, sub.closed ? [...sub.points, sub.points[0]] : sub.points) <= reach);
+    case "band":
+      return !!s.fill && pointInPolygon(px, py, [...s.upper, ...[...s.lower].reverse()]);
+    case "rows":
+      return s.rows.some((r) => pointInBox(px, py, s.x, r.y, s.x + r.w, r.y + r.h, tol));
+    case "text": {
+      let x = px;
+      let y = py;
+      const angle = textAngle(s);
+      if (angle) {
+        const cos = Math.cos(-angle);
+        const sin = Math.sin(-angle);
+        x = s.at[0] + (px - s.at[0]) * cos - (py - s.at[1]) * sin;
+        y = s.at[1] + (px - s.at[0]) * sin + (py - s.at[1]) * cos;
+      }
+      const b = textBox(s);
+      return pointInBox(x, y, b.x, b.y, b.x + b.w, b.y + b.h, tol);
+    }
+    case "marker":
+      return Math.hypot(px - s.at[0], py - s.at[1]) <= (s.size ?? 8) / 2 + tol;
+    case "image":
+      return pointInBox(px, py, s.at[0] - s.w / 2, s.at[1] - s.h / 2, s.at[0] + s.w / 2, s.at[1] + s.h / 2, tol);
+    case "drawing":
+      return env.embedded?.(s) ?? false;
+    case "tag":
+      return false;
+  }
+}
+function hitShapes(shapes, px, py, tol, env) {
+  for (let i = shapes.length - 1; i >= 0; i -= 1) {
+    const s = shapes[i];
+    if (s.kind === "tag" || s.hit === false) continue;
+    if (hitOne(s, px, py, tol, env)) return s;
+  }
+  return null;
+}
+function outline(s) {
+  switch (s.kind) {
+    case "line":
+      return [s.from, s.to];
+    case "path":
+      return [...s.points];
+    case "rect":
+      return [s.from, s.to];
+    case "ellipse":
+      return ellipsePoints(s, 12);
+    case "curve":
+      return flattenCurve(s.d, 6).flatMap((sub) => sub.points);
+    case "band":
+      return [...s.upper, ...s.lower];
+    case "rows":
+      return s.rows.flatMap((r) => [[s.x, r.y], [s.x + r.w, r.y + r.h]]);
+    case "text": {
+      const b = textBox(s);
+      return [[b.x, b.y], [b.x + b.w, b.y + b.h]];
+    }
+    case "marker": {
+      const r = (s.size ?? 8) / 2;
+      return [[s.at[0] - r, s.at[1] - r], [s.at[0] + r, s.at[1] + r]];
+    }
+    case "image":
+      return [[s.at[0] - s.w / 2, s.at[1] - s.h / 2], [s.at[0] + s.w / 2, s.at[1] + s.h / 2]];
+    default:
+      return [];
+  }
+}
+function shapesBounds(shapes, extra = []) {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  const add = (p) => {
+    if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) return;
+    if (p[0] < x0) x0 = p[0];
+    if (p[0] > x1) x1 = p[0];
+    if (p[1] < y0) y0 = p[1];
+    if (p[1] > y1) y1 = p[1];
+  };
+  for (const s of shapes) for (const p of outline(s)) add(p);
+  for (const p of extra) add(p);
+  return x0 <= x1 && y0 <= y1 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+
 // src/core/drawings/types/TrendLine.ts
 var TrendLine = class extends Drawing {
   constructor() {
@@ -1709,6 +2098,10 @@ var TrendLine = class extends Drawing {
   extension() {
     const { extendLeft: l, extendRight: r } = this.style;
     return l && r ? "both" : l ? "left" : r ? "right" : "none";
+  }
+  valueAt(time, proj) {
+    const [a, b] = this.anchors;
+    return a && b ? lineValueAt(a, b, time, { extend: this.extension(), paneId: this.paneId, proj }) : null;
   }
   hitTest(px, py, proj, tol) {
     const p = this.pixels(proj);
@@ -1762,6 +2155,9 @@ var HorizontalLine = class extends Drawing {
     const a = this.anchors[0];
     return a ? proj.yOf(a.price, this.paneId) : null;
   }
+  valueAt() {
+    return this.anchors[0]?.price ?? null;
+  }
   hitTest(_px, py, proj, tol) {
     const y = this.y(proj);
     return y != null && Math.abs(py - y) <= tol;
@@ -1809,6 +2205,10 @@ var Ray = class extends Drawing {
     const y2 = proj.yOf(b.price, this.paneId);
     if (y1 == null || y2 == null) return null;
     return [proj.xOf(a.time), y1, proj.xOf(b.time), y2];
+  }
+  valueAt(time, proj) {
+    const [a, b] = this.anchors;
+    return a && b ? lineValueAt(a, b, time, { extend: "right", paneId: this.paneId, proj }) : null;
   }
   hitTest(px, py, proj, tol) {
     const p = this.pixels(proj);
@@ -1892,6 +2292,10 @@ var ExtendedLine = class extends TwoPointLine {
     const [ex1, ey1, ex2, ey2] = extendRay(p[0], p[1], p[2], p[3], "both", proj.width, proj.height);
     return distToSegment(px, py, ex1, ey1, ex2, ey2) <= tol;
   }
+  valueAt(time, proj) {
+    const [a, b] = this.anchors;
+    return a && b ? lineValueAt(a, b, time, { extend: "both", paneId: this.paneId, proj }) : null;
+  }
   // Spans the full width in both directions → never cull by time.
   timeExtent() {
     return null;
@@ -1951,6 +2355,10 @@ var HorizontalRay = class extends Drawing {
     if (!a) return null;
     const y = proj.yOf(a.price, this.paneId);
     return y == null ? null : [proj.xOf(a.time), y];
+  }
+  valueAt(time) {
+    const a = this.anchors[0];
+    return a && time >= a.time ? a.price : null;
   }
   hitTest(px, py, proj, tol) {
     const p = this.pt(proj);
@@ -2447,6 +2855,21 @@ var ParallelChannel = class extends SegmentDrawing {
         // width only — drag the midpoint handle vertically
       ]
     };
+  }
+  /**
+   * The 3rd anchor is the parallel line's price AT THE BASELINE MIDPOINT (its time is
+   * ignored). The cursor, though, sits near p2, so storing it raw would read as an offset
+   * of about half the baseline's price span and snap the channel wide open. Measure the
+   * cursor's vertical gap from the baseline at its own time and re-express it as the
+   * midpoint price, so the channel line passes through the cursor.
+   */
+  placeAnchor(index, point) {
+    const a = this.anchors[0];
+    const b = this.anchors[1];
+    if (index !== 2 || !a || !b) return point;
+    const span = b.time - a.time;
+    const baseAtCursor = span === 0 ? a.price : a.price + (b.price - a.price) * (point.time - a.time) / span;
+    return { time: (a.time + b.time) / 2, price: (a.price + b.price) / 2 + (point.price - baseAtCursor) };
   }
   /** Price delta of the parallel line from the baseline, measured at the midpoint. */
   offset() {
@@ -4262,9 +4685,21 @@ var FibRatios = class extends Drawing {
   writeProps() {
     return { levels: this.levels.map((l) => ({ ...l })), numbersSize: this.numbersSize, labelsSize: this.labelsSize };
   }
+  /**
+   * Labels this tool used to seed on its default levels and no longer does. A saved level
+   * that still carries one is read without it, so its number follows its ratio. Only these
+   * exact labels are dropped: any other label, a number included, is the user's own.
+   */
+  retiredLevelLabels() {
+    return null;
+  }
   readProps(props) {
     if (Array.isArray(props.levels)) {
       const parsed2 = props.levels.map(sanitizeLevel).filter((l) => l != null);
+      const retired = this.retiredLevelLabels();
+      if (retired) {
+        for (const level of parsed2) if (level.label !== void 0 && retired.has(level.label)) delete level.label;
+      }
       if (parsed2.length) this.levels = parsed2;
     }
     if (isFibSize(props.numbersSize)) this.numbersSize = props.numbersSize;
@@ -5193,7 +5628,8 @@ var GannFan = class extends FibRatios {
 };
 
 // src/core/drawings/types/GannBox.ts
-var GANN_BOX_LEVELS = fibLevels([0, 0.25, 0.382, 0.5, 0.618, 0.75, 1].map((ratio) => ({ ratio, label: String(ratio) })));
+var GANN_BOX_LEVELS = fibLevels([0, 0.25, 0.382, 0.5, 0.618, 0.75, 1]);
+var SEEDED_LABELS = new Set(GANN_BOX_LEVELS.map((level) => String(level.ratio)));
 var GannBox = class extends FibRatios {
   constructor() {
     super(...arguments);
@@ -5201,6 +5637,9 @@ var GannBox = class extends FibRatios {
   }
   defaultLevels() {
     return GANN_BOX_LEVELS;
+  }
+  retiredLevelLabels() {
+    return SEEDED_LABELS;
   }
   // Placed click-move-click (the inherited 'click' mode): first click sets a corner, the second
   // sets the opposite one — matching the plain Rectangle tool.
@@ -5247,7 +5686,8 @@ var GannBox = class extends FibRatios {
 };
 
 // src/core/drawings/types/GannSquare.ts
-var GRID_LEVELS = fibLevels([0, 0.25, 0.382, 0.5, 0.618, 0.75, 1].map((ratio) => ({ ratio, label: String(ratio) })));
+var GRID_LEVELS = fibLevels([0, 0.25, 0.382, 0.5, 0.618, 0.75, 1]);
+var SEEDED_LABELS2 = new Set(GRID_LEVELS.map((level) => String(level.ratio)));
 var FAN = [
   { label: "3x1", x: 3, y: 1, color: LEVEL_RED },
   { label: "2x1", x: 2, y: 1, color: LEVEL_ORANGE },
@@ -5262,6 +5702,9 @@ var GannSquare = class extends FibRatios {
   }
   defaultLevels() {
     return GRID_LEVELS;
+  }
+  retiredLevelLabels() {
+    return SEEDED_LABELS2;
   }
   // Placed click-move-click (the inherited 'click' mode): first click sets a corner, the second
   // sets the opposite one — matching the plain Rectangle tool.
@@ -6100,14 +6543,77 @@ var Cypher = class extends HarmonicPattern {
   }
 };
 
-// src/core/drawings/types/MeasureBox.ts
-var MEASURE_TEXT = {
-  priceChange: msg("drawing.measure.priceChange", "{change} ({percent}%)"),
-  barsAndDuration: msg("drawing.measure.barsAndDuration", "{count, plural, one {{bars} bar} other {{bars} bars}}, {duration}")
-};
-function signed(n) {
-  return `${n >= 0 ? "+" : ""}${n.toFixed(2)}`;
+// src/core/drawings/measureText.ts
+function fallbackDecimals(a, b) {
+  const size = Math.max(Math.abs(a), Math.abs(b));
+  return size >= 1 ? 2 : size >= 0.01 ? 4 : 6;
 }
+var finitePositive = (n) => n !== void 0 && n > 0 && Number.isFinite(n);
+function priceMove(from, to, proj, paneId) {
+  const steps = proj.priceSteps?.(paneId);
+  const tick = finitePositive(steps?.tick) ? steps.tick : void 0;
+  const ticks = tick ? Math.round((to - from) / tick) : 0;
+  const delta = tick ? ticks * tick : to - from;
+  const decimals = proj.priceDecimals?.(paneId) ?? (tick ? tickDecimals(tick) || 2 : fallbackDecimals(from, to));
+  const base = Math.abs(from);
+  const percent = base > 0 ? delta / base * 100 : null;
+  let move = null;
+  if (tick) {
+    const pip = steps?.pip;
+    move = finitePositive(pip) ? { unit: "pip", value: delta / pip, decimals: Math.max(0, tickDecimals(tick) - tickDecimals(pip)) } : { unit: "tick", value: ticks, decimals: 0 };
+  }
+  return { delta, decimals, percent, steps: move };
+}
+var MEASURE_TEXT = {
+  headline: msg("drawing.measure.headline", "{move} · {percent}%"),
+  pips: msg("drawing.measure.pips", "{count, plural, one {{pips} pip} other {{pips} pips}}"),
+  ticks: msg("drawing.measure.ticks", "{count, plural, one {{ticks} tick} other {{ticks} ticks}}"),
+  bars: msg("drawing.measure.bars", "{count, plural, one {{bars} bar} other {{bars} bars}}")
+};
+var SEPARATOR = " · ";
+var RTL_LETTERS = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+var LRI = "⁦";
+var RLI = "⁧";
+var PDI = "⁩";
+function segment(i18n, message, args, numbers) {
+  const text = textOf(i18n, message, args);
+  if (!RTL_LETTERS.test(text)) return text;
+  const isolated = { ...args };
+  for (const key of numbers) isolated[key] = `${LRI}${String(args[key])}${PDI}`;
+  return textOf(i18n, message, isolated);
+}
+var directed = (line) => RTL_LETTERS.test(line) ? `${RLI}${line}${PDI}` : line;
+function signedNumber(n, decimals, settings) {
+  const size = Number(Math.abs(n).toFixed(decimals));
+  const text = formatGrouped(size, decimals, settings);
+  return size === 0 ? text : `${n > 0 ? "+" : "−"}${text}`;
+}
+function measureLines(a, b, proj, paneId, i18n, show = { price: true, time: true }) {
+  const settings = formatSettingsOf(i18n);
+  const lines = [];
+  const detail = [];
+  if (show.price) {
+    const m = priceMove(a.price, b.price, proj, paneId);
+    const change = signedNumber(m.delta, m.decimals, settings);
+    let steps = null;
+    if (m.steps) {
+      const count = Number(Math.abs(m.steps.value).toFixed(m.steps.decimals));
+      const value = signedNumber(m.steps.value, m.steps.decimals, settings);
+      steps = m.steps.unit === "pip" ? segment(i18n, MEASURE_TEXT.pips, { count, pips: value }, ["pips"]) : segment(i18n, MEASURE_TEXT.ticks, { count, ticks: value }, ["ticks"]);
+    }
+    lines.push(m.percent == null ? change : segment(i18n, MEASURE_TEXT.headline, { move: change, percent: signedNumber(m.percent, 2, settings) }, ["move", "percent"]));
+    if (steps) detail.push(steps);
+  }
+  if (show.time) {
+    const bars = proj.barsBetween ? Math.round(proj.barsBetween(a.time, b.time)) : null;
+    if (bars != null) detail.push(segment(i18n, MEASURE_TEXT.bars, { count: bars, bars: formatGrouped(bars, 0, settings) }, ["bars"]));
+    detail.push((i18n ?? englishTranslator()).format.duration(b.time - a.time, { style: "span", surface: "drawing" }));
+  }
+  if (detail.length) lines.push(detail.join(SEPARATOR));
+  return lines.map(directed);
+}
+
+// src/core/drawings/types/MeasureBox.ts
 var MeasureBox = class extends Drawing {
   constructor(init) {
     super(init);
@@ -6120,36 +6626,18 @@ var MeasureBox = class extends Drawing {
   // Placed click-move-click (the inherited 'click' mode): first click sets a corner, the second
   // sets the opposite one — consistent with the box/Gann tools.
   /** The measurement lines, filtered by the enabled toggles, in `i18n`'s language
-   *  (English without one). */
+   *  (English without one): the headline, then the quieter detail line. */
   measureLabel(proj, i18n) {
-    const lines = [];
-    if (this.showPrice) lines.push(this.priceLabel(i18n));
-    if (this.showDate) lines.push(this.timeLabel(proj, i18n));
-    return lines;
+    const a = this.anchors[0];
+    const b = this.anchors[1];
+    if (!a || !b) return [];
+    return measureLines(a, b, proj, this.paneId, i18n, { price: this.showPrice, time: this.showDate });
   }
   /** Up (later price ≥ earlier) → green; else red. */
   isUp() {
     const a = this.anchors[0];
     const b = this.anchors[1];
     return a != null && b != null && b.price >= a.price;
-  }
-  /** Formatted `Δprice (Δ%)` between the two anchors. */
-  priceLabel(i18n) {
-    const a = this.anchors[0];
-    const b = this.anchors[1];
-    if (!a || !b) return "";
-    const delta = b.price - a.price;
-    const percent = a.price !== 0 ? delta / a.price * 100 : 0;
-    return textOf(i18n, MEASURE_TEXT.priceChange, { change: localizeNumberText(signed(delta), i18n), percent: localizeNumberText(signed(percent), i18n) });
-  }
-  /** Formatted `N bars, duration` between the two anchors (bars only when the projector knows). */
-  timeLabel(proj, i18n) {
-    const a = this.anchors[0];
-    const b = this.anchors[1];
-    if (!a || !b) return "";
-    const duration = (i18n ?? englishTranslator()).format.duration(b.time - a.time, { style: "span", surface: "drawing" });
-    const bars = proj.barsBetween ? Math.round(proj.barsBetween(a.time, b.time)) : null;
-    return bars != null ? textOf(i18n, MEASURE_TEXT.barsAndDuration, { count: bars, bars: localizeNumberText(String(bars), i18n), duration }) : duration;
   }
   rect(proj) {
     const a = this.anchors[0];
@@ -6210,6 +6698,37 @@ var DatePriceRange = class extends MeasureBox {
     this.type = "datepricerange";
   }
 };
+
+// src/core/drawings/units.ts
+function clean(n, scale) {
+  const magnitude = Math.floor(Math.log10(Math.max(Math.abs(scale), Number.MIN_VALUE)));
+  return Number(n.toFixed(Math.max(0, Math.min(20, 13 - magnitude))));
+}
+function usable(n) {
+  return typeof n === "number" && Number.isFinite(n);
+}
+function priceUnits(base, tick) {
+  const out = ["price"];
+  if (!usable(base)) return out;
+  out.push("points");
+  if (base !== 0) out.push("percent");
+  return out;
+}
+function priceInUnit(price, base, unit, tick) {
+  if (unit === "price" || !priceUnits(base).includes(unit)) return clean(price, price);
+  const b = base;
+  const scale = Math.max(Math.abs(price), Math.abs(b));
+  const offset = clean(price - b, scale);
+  if (unit === "points") return offset;
+  if (unit === "percent") return clean(offset / b * 100, scale / Math.abs(b) * 100);
+  return clean(offset / tick, scale / tick);
+}
+function priceFromUnit(value, base, unit, tick) {
+  if (!priceUnits(base).includes(unit)) return value;
+  const b = base;
+  const offset = value ;
+  return clean(b + offset, Math.max(Math.abs(b), Math.abs(offset)));
+}
 
 // src/core/drawings/types/PositionTool.ts
 var POSITION_TEXT = {
@@ -6448,8 +6967,8 @@ var _PositionTool = class _PositionTool extends Drawing {
     const p = this.prices();
     if (!p) return 0;
     const price = level === "stop" ? p.stop : p.target;
-    if (mode === "price") return roundFloat(price);
-    return roundFloat(Math.abs(price - p.entry));
+    const shown = priceInUnit(price, p.entry, mode);
+    return mode === "price" ? shown : Math.abs(shown);
   }
   /** The absolute price a typed value in the given unit resolves to. Points measure the
    *  distance from the entry; the level keeps its current side (target defaults to the profit
@@ -6460,7 +6979,7 @@ var _PositionTool = class _PositionTool extends Drawing {
     const current = level === "stop" ? p.stop : p.target;
     let side = Math.sign(current - p.entry);
     if (side === 0) side = (level === "target" ? 1 : -1) * (this.direction === "long" ? 1 : -1);
-    return p.entry + side * Math.abs(value);
+    return priceFromUnit(side * Math.abs(value), p.entry, "points");
   }
   box(proj) {
     const pts = this.handlePoints(proj);
@@ -6587,9 +7106,6 @@ function formatPrice2(n) {
   if (!Number.isFinite(n)) return "0";
   if (Math.abs(n) >= 1) return n.toFixed(2);
   return n.toPrecision(4).replace(/\.?0+$/, "");
-}
-function roundFloat(n) {
-  return Math.round(n * 1e8) / 1e8;
 }
 
 // src/core/drawings/types/Magnifier.ts
@@ -7073,10 +7589,90 @@ var Liquidity = class extends PriceActionTool {
   }
 };
 
+// src/core/drawings/types/UnknownDrawing.ts
+var UnknownDrawing = class extends Drawing {
+  constructor(init) {
+    super(init);
+    this.type = init.type ?? "unknown";
+  }
+  anchorSchema() {
+    return { min: 0, max: this.anchors.length, slots: [] };
+  }
+  hitTest(px, py, proj, tol) {
+    const pts = this.handlePoints(proj);
+    if (pts.length === 1) return Math.hypot(px - pts[0][0], py - pts[0][1]) <= tol + 4;
+    return distToPolyline(px, py, pts) <= tol;
+  }
+  hitHandle(px, py, proj, tol) {
+    return handleAt(px, py, this.handlePoints(proj), tol + 3);
+  }
+  handlePoints(proj) {
+    const out = [];
+    for (const a of this.anchors) {
+      const y = proj.yOf(a.price, this.paneId);
+      if (y == null) return [];
+      out.push([proj.xOf(a.time), y]);
+    }
+    return out;
+  }
+  bounds(proj) {
+    const pts = this.handlePoints(proj);
+    if (pts.length === 0) return null;
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  }
+  priceRange() {
+    return null;
+  }
+  schema() {
+    return { fields: [] };
+  }
+  shapes(ctx) {
+    const stroke = { color: ctx.theme.text, width: 1, dash: "dashed" };
+    if (ctx.points.length === 1) return [{ kind: "marker", at: ctx.points[0], shape: "diamond", size: 9, stroke, fill: null, opacity: 0.7 }];
+    return [{ kind: "path", points: ctx.points, stroke, opacity: 0.7 }];
+  }
+  writeProps() {
+    return this.saved;
+  }
+  readProps(props) {
+    this.saved = props;
+  }
+};
+
 // src/core/drawings/registry.ts
 var REGISTRY2 = /* @__PURE__ */ new Map();
+var GROUPS = /* @__PURE__ */ new Map();
+var listeners = /* @__PURE__ */ new Set();
+function changed() {
+  for (const cb of [...listeners]) cb();
+}
+function onDrawingTypesChange(cb) {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
 function registerDrawingType(meta) {
   REGISTRY2.set(meta.type, meta);
+  changed();
+}
+function unregisterDrawingType(type) {
+  const ok = REGISTRY2.delete(type);
+  if (ok) changed();
+  return ok;
+}
+function registerDrawingGroup(meta) {
+  GROUPS.set(meta.id, meta);
+  changed();
+}
+function unregisterDrawingGroup(id) {
+  const ok = GROUPS.delete(id);
+  if (ok) changed();
+  return ok;
 }
 function resolved2(meta, i18n) {
   if (typeof meta.label === "string" && (meta.placementHint === void 0 || typeof meta.placementHint === "string")) return meta;
@@ -7091,6 +7687,26 @@ function getDrawingType(type, i18n) {
 }
 function drawingTypes(i18n) {
   return [...REGISTRY2.values()].map((meta) => resolved2(meta, i18n));
+}
+function drawingTypeEntry(type) {
+  return REGISTRY2.get(type);
+}
+function createDrawing(type, init) {
+  const meta = REGISTRY2.get(type);
+  if (!meta) return null;
+  const style = { ...meta.defaultStyle, ...init.style ?? {} };
+  return meta.create({ ...init, style });
+}
+function deserializeDrawing(doc) {
+  const meta = REGISTRY2.get(doc.type);
+  return meta ? meta.create(doc) : null;
+}
+function reviveDrawing(doc) {
+  return deserializeDrawing(doc) ?? new UnknownDrawing(doc);
+}
+var BUILTIN = /* @__PURE__ */ new Set();
+function isBuiltinDrawingType(type) {
+  return BUILTIN.has(type);
 }
 var LINE_ICON = icons.svg24('<line x1="4" y1="19" x2="20" y2="5"/>');
 var HLINE_ICON = icons.svg24('<line x1="3" y1="12" x2="21" y2="12"/>');
@@ -7361,6 +7977,7 @@ registerDrawingType({
   label: msg("drawing.freehand.label", "Brush"),
   icon: FREEHAND_ICON,
   defaultStyle: { lineColor: DEFAULT_DRAWING_COLOR, lineWidth: 2, lineStyle: "solid" },
+  staysArmed: true,
   create: (init) => new Freehand(init)
 });
 registerDrawingType({
@@ -7370,6 +7987,7 @@ registerDrawingType({
   icon: HIGHLIGHTER_ICON,
   // A marker: wide + translucent by default (the alpha in the color is the highlight's see-through).
   defaultStyle: { lineColor: `${palette.MARKER}59`, lineWidth: 14, lineStyle: "solid" },
+  staysArmed: true,
   create: (init) => new Highlighter(init)
 });
 var CIRCLE_ICON = icons.svg24('<circle cx="12" cy="12" r="8"/>');
@@ -7780,6 +8398,375 @@ registerDrawingType({
   placementHint: msg("drawing.liquidity.placementHint", "Click near a candle's high or low"),
   create: (init) => new Liquidity(init)
 });
+for (const type of REGISTRY2.keys()) BUILTIN.add(type);
+
+// src/core/drawings/document.ts
+function clonePlain(value) {
+  const sc = globalThis.structuredClone;
+  return sc ? sc(value) : JSON.parse(JSON.stringify(value));
+}
+
+// src/core/drawings/types/ShapeDrawing.ts
+var embedDepth = 0;
+function barsChange(prev, next) {
+  if (prev === next) return "none";
+  if (prev === void 0 || next === void 0) return "reset";
+  const [pc, pf, pl, ps] = prev.split("|");
+  const [nc, nf, nl, ns] = next.split("|");
+  if (pf !== nf || ps !== ns) return "reset";
+  if (pc === nc && pl === nl) return "tick";
+  return Number(nc) > Number(pc) ? "append" : "reset";
+}
+var ShapeDrawing = class _ShapeDrawing extends Drawing {
+  constructor(init) {
+    super(init);
+    this.cache = null;
+    this.host = null;
+    /** The last projector a paint or a hit-test went through: a data read made outside a
+     *  frame (a value for an alert) reaches the chart's bars through it. */
+    this.lastProj = null;
+    if (!this.props) this.props = this.defaultProps();
+  }
+  /** The props a fresh drawing starts with. */
+  defaultProps() {
+    return {};
+  }
+  /** Extra handles, beyond one per anchor. */
+  handles(_data) {
+    return [];
+  }
+  mount(host) {
+    this.host = host;
+    if (host.prev instanceof _ShapeDrawing && host.prev.constructor === this.constructor) {
+      this.cache = host.prev.cache;
+      this.lastProj = host.prev.lastProj;
+    }
+  }
+  /** The drawing's data as its hooks read it. `proj` is the frame's projector when there is
+   *  one; without it the last result of `compute` is handed back as it stands. */
+  shapeData(proj) {
+    if (proj) this.lastProj = proj;
+    const source = proj ?? this.lastProj;
+    const bars = (from, to) => source?.barsInRange?.(from, to) ?? [];
+    if (proj && this.compute) this.runCompute(proj, bars);
+    return {
+      id: this.id,
+      type: this.type,
+      paneId: this.paneId,
+      anchors: this.anchors,
+      props: this.props,
+      style: this.style,
+      text: this.text,
+      state: this.cache?.state,
+      pending: this.cache?.pending ?? false,
+      bars
+    };
+  }
+  runCompute(proj, bars) {
+    const anchorsKey = JSON.stringify(this.anchors);
+    const propsKey = JSON.stringify(this.props);
+    const timeZone = proj.timeZone ?? "UTC";
+    const key = `${anchorsKey}
+${propsKey}
+${timeZone}`;
+    const prev = this.cache;
+    if (prev && prev.key === key && prev.barsKey === proj.barsKey) return;
+    const from = prev?.stateKey;
+    const [fromAnchors, fromProps, fromZone] = from !== void 0 ? from.split("\n") : [];
+    const change = {
+      anchors: fromAnchors !== anchorsKey,
+      props: fromProps !== propsKey,
+      bars: from !== void 0 && fromZone === timeZone ? barsChange(prev?.stateBarsKey, proj.barsKey) : "reset"
+    };
+    const cache = { key, barsKey: proj.barsKey, state: prev?.state, stateKey: from, stateBarsKey: prev?.stateBarsKey, pending: false };
+    this.cache = cache;
+    const settle = (state) => {
+      cache.state = state;
+      cache.stateKey = key;
+      cache.stateBarsKey = proj.barsKey;
+    };
+    let out;
+    try {
+      out = this.compute({ anchors: this.anchors, props: this.props, bars, timeZone, change }, prev?.state);
+    } catch (err) {
+      reportDrawingError(this.type, "compute", err);
+      return;
+    }
+    if (out && typeof out.then === "function") {
+      cache.pending = true;
+      out.then(
+        (state) => {
+          cache.pending = false;
+          settle(state);
+          this.host?.invalidate();
+        },
+        (err) => {
+          cache.pending = false;
+          reportDrawingError(this.type, "compute", err);
+          this.host?.invalidate();
+        }
+      );
+    } else settle(out);
+  }
+  /** The shapes for a hit-test or the bounds (no frame state). A tool whose `shapes()`
+   *  throws has no shapes: the pointer path must not fail on every move. */
+  resolve(proj) {
+    try {
+      return usableShapes(this.type, this.shapes(shapeContext(this.shapeData(proj), proj)));
+    } catch (err) {
+      reportDrawingError(this.type, "shapes", err);
+      return [];
+    }
+  }
+  hitShape(px, py, proj, tol) {
+    return hitShapes(this.resolve(proj), px, py, tol, {
+      width: proj.width,
+      height: proj.height,
+      lineWidth: this.style.lineWidth,
+      embedded: (s) => {
+        if (embedDepth >= MAX_EMBED_DEPTH) return false;
+        const child = createDrawing(s.type, { paneId: this.paneId, anchors: [...s.anchors], style: s.style, text: s.text, props: s.props });
+        if (!child) return false;
+        embedDepth += 1;
+        try {
+          return child.hitTest(px, py, proj, tol);
+        } finally {
+          embedDepth -= 1;
+        }
+      }
+    });
+  }
+  hitTest(px, py, proj, tol) {
+    return this.hitShape(px, py, proj, tol) != null;
+  }
+  hitInfo(px, py, proj, tol) {
+    const s = this.hitShape(px, py, proj, tol);
+    if (!s || s.kind === "tag") return null;
+    return { part: s.part ?? null, cursor: s.cursor, tip: s.tip };
+  }
+  handlePoints(proj) {
+    const out = [];
+    const add = (p) => {
+      const y = proj.yOf(p.price, this.paneId);
+      if (y == null) return false;
+      out.push([proj.xOf(p.time), y]);
+      return true;
+    };
+    for (const a of this.anchors) if (!add(a)) return [];
+    for (const h of this.handles(this.shapeData(proj))) add(h.at);
+    return out;
+  }
+  hitHandle(px, py, proj, tol) {
+    return handleAt(px, py, this.handlePoints(proj), tol + 3);
+  }
+  dragHandle(index, pt) {
+    if (index < this.anchors.length) {
+      super.dragHandle(index, pt);
+      return;
+    }
+    const patch = this.handles(this.shapeData())[index - this.anchors.length]?.drag(pt);
+    if (patch) this.props = { ...this.props, ...patch };
+  }
+  bounds(proj) {
+    return shapesBounds(this.resolve(proj), this.handlePoints(proj));
+  }
+  priceRange() {
+    if (this.anchors.length === 0) return null;
+    let min = Infinity;
+    let max = -Infinity;
+    for (const a of this.anchors) {
+      if (a.price < min) min = a.price;
+      if (a.price > max) max = a.price;
+    }
+    return { min, max };
+  }
+  schema() {
+    return { fields: [...LINE_FIELDS, ...this.style.fillColor !== void 0 ? FILL_FIELDS : []] };
+  }
+  /** The readout as a record, so a read-only settings row can name one value by path
+   *  (`results.<key>`). */
+  get results() {
+    const out = {};
+    this.readout().forEach((row, i) => out[row.key ?? String(i)] = row.value);
+    return out;
+  }
+  /** The level editor reads and writes `levels` on the drawing itself. */
+  get levels() {
+    return this.props.levels;
+  }
+  writeProps() {
+    return clonePlain(this.props);
+  }
+  readProps(props) {
+    this.props = { ...this.defaultProps(), ...clonePlain(props) };
+  }
+  /** An edit names the props it changes: the others keep their values (a restored
+   *  record went through `readProps`, where the defaults fill what it lacks). */
+  applyProps(props) {
+    this.props = { ...this.props, ...clonePlain(props) };
+  }
+};
+var DEFAULT_ICON = icons.svg24('<path d="M4 18c3-9 6-9 8-4s5 3 8-6"/><circle cx="4" cy="18" r="1.6"/><circle cx="20" cy="8" r="1.6"/>');
+function slotsOf(spec) {
+  if (spec === void 0 || typeof spec === "number") {
+    const n = spec ?? 2;
+    return { min: n, max: n, slots: Array.from({ length: n }, (_, i) => ({ role: `p${i + 1}`, free: "both" })), hints: [] };
+  }
+  if (Array.isArray(spec)) {
+    const list = spec;
+    return {
+      min: list.length,
+      max: list.length,
+      slots: list.map((a, i) => ({ role: a.role ?? `p${i + 1}`, free: a.free ?? "both" })),
+      hints: list.map((a) => a.hint)
+    };
+  }
+  const range = spec;
+  return { min: range.min, max: range.max, slots: [], hints: [] };
+}
+function defineDrawing(def) {
+  const schema = slotsOf(def.anchors);
+  const style = { ...defaultStyle(), ...def.style };
+  const hook = (name, call) => {
+    try {
+      return call();
+    } catch (err) {
+      reportDrawingError(def.type, name, err);
+      return void 0;
+    }
+  };
+  const isPoint = (p) => p != null && typeof p.time === "number" && typeof p.price === "number";
+  class Defined extends ShapeDrawing {
+    constructor(init) {
+      super(init);
+      this.type = def.type;
+      this.finished = false;
+      if (def.text && !this.text) this.text = { ...defaultText(), ...def.text };
+    }
+    defaultProps() {
+      return clonePlain(def.props ?? {});
+    }
+    anchorSchema() {
+      return { min: schema.min, max: schema.max, slots: schema.slots };
+    }
+    placementMode() {
+      return def.placement ?? "click";
+    }
+    stepHint(index) {
+      return schema.hints[index] ?? null;
+    }
+    angleSnaps() {
+      return def.angleSnap === true;
+    }
+    placeAnchor(index, point, proj, preview) {
+      const place = def.place;
+      if (!place) return point;
+      const out = hook(
+        "place",
+        () => place({
+          index,
+          point,
+          anchors: this.anchors.slice(0, index),
+          props: this.props,
+          preview,
+          bars: (from, to) => proj.barsInRange?.(from, to) ?? [],
+          set: (patch) => {
+            if (!preview) this.props = { ...this.props, ...patch };
+          },
+          finish: () => {
+            if (!preview) this.finished = true;
+          }
+        })
+      );
+      return isPoint(out) ? out : point;
+    }
+    placementFinished() {
+      return this.finished;
+    }
+    onPlaced(proj) {
+      const placed = def.placed;
+      const patch = placed && hook("placed", () => placed(this.shapeData(proj)));
+      if (patch) this.props = { ...this.props, ...patch };
+    }
+    constrainHandleDrag(index) {
+      const constrain = def.constrain;
+      if (constrain) hook("constrain", () => constrain(index, this.anchors, this.props));
+    }
+    translateBody(dt, dp, orig) {
+      const translate = def.translate;
+      const moved = translate && hook("translate", () => translate(dt, dp, orig));
+      return Array.isArray(moved) && moved.length === orig.length && moved.every(isPoint) ? moved : super.translateBody(dt, dp, orig);
+    }
+    timeExtent() {
+      const extent = def.timeExtent;
+      if (extent === "all") return null;
+      const own = extent && hook("timeExtent", () => extent(this.shapeData()));
+      return own === void 0 ? super.timeExtent() : own;
+    }
+    priceRange() {
+      const range = def.priceRange;
+      const own = range && hook("priceRange", () => range(this.shapeData()));
+      return own === void 0 ? super.priceRange() : own;
+    }
+    autoscales() {
+      return def.autoscale === true;
+    }
+    valueAt(time, proj) {
+      const valueAt = def.valueAt;
+      return (valueAt && hook("valueAt", () => valueAt(time, this.shapeData(proj), proj ?? null))) ?? null;
+    }
+    readout() {
+      const readout = def.readout;
+      const rows = readout && hook("readout", () => readout(this.shapeData()));
+      return Array.isArray(rows) ? rows.filter((row) => row != null) : [];
+    }
+    snapTargets() {
+      const snapTargets = def.snapTargets;
+      const targets = snapTargets && hook("snapTargets", () => snapTargets(this.shapeData()));
+      return Array.isArray(targets) ? targets.filter((target) => target != null) : [];
+    }
+    onClick(part) {
+      const click = def.click;
+      const patch = click && hook("click", () => click(part, this.shapeData()));
+      if (!patch) return false;
+      this.props = { ...this.props, ...patch };
+      return true;
+    }
+    handles(data) {
+      const handles = def.handles;
+      const list = handles && hook("handles", () => handles(data));
+      if (!Array.isArray(list)) return [];
+      return list.filter((h) => h != null && isPoint(h.at)).map((h) => ({ at: h.at, drag: (point) => hook("handle drag", () => h.drag(point)) }));
+    }
+    schema() {
+      return def.settings ? { fields: [...def.settings] } : super.schema();
+    }
+    editableLevels() {
+      const levels = def.levels ? this.levels : null;
+      return Array.isArray(levels) ? levels : null;
+    }
+    shapes(ctx) {
+      return def.shapes(ctx);
+    }
+  }
+  if (def.compute) Defined.prototype.compute = (ctx, prev) => def.compute(ctx, prev);
+  const meta = {
+    type: def.type,
+    group: def.group ?? "custom",
+    label: def.label,
+    icon: def.icon ?? DEFAULT_ICON,
+    defaultStyle: style,
+    coversSeries: def.coversSeries,
+    placementHint: def.placementHint,
+    staysArmed: def.placement === "freehand",
+    toolbar: def.toolbar,
+    create: (init) => new Defined(init)
+  };
+  registerDrawingType(meta);
+  return () => {
+    if (drawingTypeEntry(def.type) === meta) unregisterDrawingType(def.type);
+  };
+}
 
 // src/data/series-adapters.ts
 var adapters = /* @__PURE__ */ new Map();
@@ -7853,6 +8840,208 @@ function timeframeToMs(timeframe) {
   }
   return 36e5;
 }
+
+// src/core/util/wall-clock.ts
+var BOUNDARY_SLACK_MS = 5;
+var MAX_CORRECTION_MS = 2 * 6e4;
+var MAX_LEARNING_INTERVAL_MS = 60 * 6e4;
+var CLOCK_STEP_MS = 1e3;
+var MAX_ROUND_TRIP_MS = 5e3;
+var PRECISE_ROUND_TRIP_MS = 100;
+var ANSWERS_PER_ASK = 3;
+var RESYNC_MS = 30 * 6e4;
+var FIRST_RETRY_MS = 5e3;
+var MAX_RETRY_MS = 6e4;
+var MAX_SERVER_OFFSET_MS = 30 * 24 * 60 * 6e4;
+var monotonicNow = () => typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
+var ClockCorrection = class {
+  constructor(deviceNow = () => Date.now(), monotonic = monotonicNow) {
+    this.deviceNow = deviceNow;
+    this.monotonic = monotonic;
+    /** How far behind candles prove the clock runs, past the server's answer, in ms (0: nothing proves it slow). */
+    this.behindMs = 0;
+    /** Device clock minus monotonic clock at the last read: a jump in it is a clock step. */
+    this.skew = null;
+    this.source = null;
+    /** The server's time minus the device's, from the answer in use (null: none). */
+    this.serverOffset = null;
+    /** How far off the answer in use can be: half its round trip. */
+    this.serverError = Infinity;
+    /** Monotonic time the next ask is due: {@link RESYNC_MS} after an answer, sooner after a failed ask. */
+    this.nextAskAt = -Infinity;
+    /** The wait after the next failed ask. */
+    this.retryMs = FIRST_RETRY_MS;
+    /** The ask in flight, and the monotonic time its latest request left. */
+    this.asking = null;
+    this.sentAt = 0;
+    /** Bumped to drop the answers of requests already out: the source changed, the device
+     *  clock stepped, or a request went unanswered too long. */
+    this.epoch = 0;
+  }
+  /** A candle opening at `openMs`, on an `intervalMs` cadence, has just arrived. */
+  observeCandle(openMs, intervalMs) {
+    if (!Number.isFinite(openMs) || !(intervalMs > 0) || intervalMs > MAX_LEARNING_INTERVAL_MS) return;
+    const device = this.readDevice();
+    let ahead = openMs - device - (this.serverOffset ?? 0);
+    const formingOnDevice = openMs - device <= MAX_CORRECTION_MS && device - openMs <= intervalMs + MAX_CORRECTION_MS;
+    if (this.serverOffset !== null && ahead > MAX_CORRECTION_MS && formingOnDevice) {
+      console.warn("[vela] clockCorrection: a live candle opens more than 2 minutes after the time the server time source gave, so that answer is dropped. Is the answer cached?");
+      this.serverOffset = null;
+      this.serverError = Infinity;
+      this.behindMs = 0;
+      ahead = openMs - device;
+    }
+    if (ahead > this.behindMs && ahead <= MAX_CORRECTION_MS) this.behindMs = ahead;
+  }
+  /**
+   * Read the time from the host's server instead of trusting this device's clock: the
+   * library's answer to a device clock that runs fast, which candles can't prove. The
+   * source is asked right away and again as described on the class. `null` goes back to
+   * the device clock.
+   *
+   * The returned promise settles when the source has answered that first ask, usably or
+   * not. Don't make a page wait on it: it stays pending for as long as the source's own
+   * promise does.
+   */
+  setServerTimeSource(source) {
+    this.source = source;
+    this.forgetServer();
+    this.behindMs = 0;
+    return source ? this.ask() : Promise.resolve();
+  }
+  /**
+   * One answer from the server, for a host that already receives the server's time (a
+   * socket's greeting, say): `serverMs` is the server's time (epoch ms) and `roundTripMs`
+   * how long the exchange took. Call it the moment the answer arrives.
+   *
+   * Returns whether the answer can be trusted: one slower than {@link MAX_ROUND_TRIP_MS}
+   * or one that isn't a time in milliseconds is ignored. An answer less precise than the
+   * one in use, and in agreement with it, leaves that one in use.
+   */
+  observeServerTime(serverMs, roundTripMs) {
+    if (!Number.isFinite(serverMs) || !Number.isFinite(roundTripMs) || roundTripMs < 0 || roundTripMs > MAX_ROUND_TRIP_MS) return false;
+    const offset = serverMs + roundTripMs / 2 - this.readDevice();
+    if (Math.abs(offset) > MAX_SERVER_OFFSET_MS) return false;
+    const error = roundTripMs / 2;
+    const inUse = this.serverOffset;
+    if (inUse === null || error <= this.serverError || Math.abs(offset - inUse) > error + this.serverError) {
+      if (this.behindMs > 0) this.behindMs = Math.max(0, (inUse ?? 0) + this.behindMs - offset);
+      this.serverOffset = offset;
+      this.serverError = error;
+    }
+    this.nextAskAt = this.monotonic() + RESYNC_MS;
+    this.retryMs = FIRST_RETRY_MS;
+    return true;
+  }
+  /** How far the corrected clock is from the device clock, in ms: positive when the device runs slow, negative when it runs fast. */
+  get offsetMs() {
+    this.readDevice();
+    return (this.serverOffset ?? 0) + this.behindMs;
+  }
+  /** The corrected time (epoch ms): the server's time when it has answered, plus any lag candles prove. */
+  now() {
+    const device = this.readDevice();
+    this.askIfDue();
+    return device + (this.serverOffset ?? 0) + this.behindMs;
+  }
+  /** Forget what was learned (the next read asks the server again, when there is one). */
+  reset() {
+    this.behindMs = 0;
+    this.skew = null;
+    this.forgetServer();
+  }
+  forgetServer() {
+    this.epoch++;
+    this.asking = null;
+    this.serverOffset = null;
+    this.serverError = Infinity;
+    this.nextAskAt = -Infinity;
+    this.retryMs = FIRST_RETRY_MS;
+  }
+  askIfDue() {
+    if (!this.source) return;
+    const mono = this.monotonic();
+    if (this.asking) {
+      if (mono - this.sentAt <= MAX_ROUND_TRIP_MS) return;
+      this.epoch++;
+      this.asking = null;
+    }
+    if (mono >= this.nextAskAt) void this.ask();
+  }
+  /** Ask the source for up to {@link ANSWERS_PER_ASK} answers, stopping at a precise one or at one that can't be used. */
+  ask() {
+    const source = this.source;
+    if (!source) return Promise.resolve();
+    this.readDevice();
+    const epoch = this.epoch;
+    this.nextAskAt = this.monotonic() + this.retryMs;
+    this.retryMs = Math.min(this.retryMs * 2, MAX_RETRY_MS);
+    const run = async () => {
+      for (let i = 0; i < ANSWERS_PER_ASK; i++) {
+        const sentAt = this.monotonic();
+        this.sentAt = sentAt;
+        let serverMs;
+        try {
+          serverMs = await source();
+        } catch {
+          return;
+        }
+        this.readDevice();
+        if (epoch !== this.epoch) return;
+        const roundTrip = this.monotonic() - sentAt;
+        if (!this.observeServerTime(serverMs, roundTrip) || roundTrip <= PRECISE_ROUND_TRIP_MS) return;
+      }
+    };
+    const asking = run().finally(() => {
+      if (this.asking === asking) this.asking = null;
+    });
+    this.asking = asking;
+    return asking;
+  }
+  /** Read the device clock, dropping everything learned when the clock was set or the machine slept. */
+  readDevice() {
+    const device = this.deviceNow();
+    const skew = device - this.monotonic();
+    if (this.skew !== null && Math.abs(skew - this.skew) > CLOCK_STEP_MS) {
+      this.behindMs = 0;
+      this.forgetServer();
+    }
+    this.skew = skew;
+    return device;
+  }
+};
+var clockCorrection = new ClockCorrection();
+var SecondClock = class _SecondClock {
+  constructor(now = () => clockCorrection.now()) {
+    this.now = now;
+    this.subs = /* @__PURE__ */ new Set();
+    this.timer = null;
+  }
+  onTick(cb) {
+    this.subs.add(cb);
+    if (this.timer == null) this.arm();
+    return () => {
+      this.subs.delete(cb);
+      if (this.subs.size === 0 && this.timer != null) {
+        clearTimeout(this.timer);
+        this.timer = null;
+      }
+    };
+  }
+  /** Milliseconds from `now` to just past the next second boundary. */
+  static delayToNextSecond(now) {
+    const intoSecond = (now % 1e3 + 1e3) % 1e3;
+    return 1e3 - intoSecond + BOUNDARY_SLACK_MS;
+  }
+  arm() {
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      const now = this.now();
+      for (const cb of this.subs) cb(now);
+      if (this.subs.size > 0) this.arm();
+    }, _SecondClock.delayToNextSecond(this.now()));
+  }
+};
 
 // src/core/model/ohlcv.ts
 function isSameBar(a, b) {
@@ -8000,25 +9189,53 @@ Object.defineProperty(exports, "categoricalColor", {
   enumerable: true,
   get: function () { return palette.categoricalColor; }
 });
+exports.BORDER_FIELDS = BORDER_FIELDS;
 exports.CONTEXT_MENU_BUILTIN_ORDER = CONTEXT_MENU_BUILTIN_ORDER;
+exports.CalloutBase = CalloutBase;
+exports.ClockCorrection = ClockCorrection;
 exports.DEFAULT_PANEL_MAX_WIDTH = DEFAULT_PANEL_MAX_WIDTH;
 exports.DEFAULT_PANEL_MIN_WIDTH = DEFAULT_PANEL_MIN_WIDTH;
 exports.DEFAULT_PANEL_WIDTH = DEFAULT_PANEL_WIDTH;
 exports.DataUnavailableError = DataUnavailableError;
+exports.Drawing = Drawing;
+exports.FILL_FIELDS = FILL_FIELDS;
+exports.FibLevels = FibLevels;
+exports.FibRatios = FibRatios;
+exports.GlyphStamp = GlyphStamp;
+exports.HarmonicPattern = HarmonicPattern;
+exports.LINE_FIELDS = LINE_FIELDS;
 exports.OVERRIDABLE_TOPBAR_IDS = OVERRIDABLE_TOPBAR_IDS;
+exports.PatternDrawing = PatternDrawing;
+exports.PinnedLabel = PinnedLabel;
+exports.RadialFib = RadialFib;
 exports.SIDEBAR_DEFAULT_BOTTOM = SIDEBAR_DEFAULT_BOTTOM;
 exports.SIDEBAR_DEFAULT_TOP = SIDEBAR_DEFAULT_TOP;
+exports.SecondClock = SecondClock;
+exports.SegmentDrawing = SegmentDrawing;
+exports.ShapeDrawing = ShapeDrawing;
+exports.TEXT_FIELDS = TEXT_FIELDS;
+exports.TwoPointLine = TwoPointLine;
+exports.UnknownDrawing = UnknownDrawing;
 exports.chartType = chartType;
 exports.chartTypes = chartTypes;
 exports.clampPanelWidth = clampPanelWidth;
+exports.clockCorrection = clockCorrection;
 exports.composeSidebar = composeSidebar;
+exports.createDrawing = createDrawing;
 exports.createTranslator = createTranslator;
+exports.defineDrawing = defineDrawing;
+exports.distToPolyline = distToPolyline;
+exports.distToSegment = distToSegment;
 exports.drawingActions = drawingActions;
 exports.drawingTypes = drawingTypes;
+exports.extendRay = extendRay;
 exports.getDrawingType = getDrawingType;
 exports.getNativeIndicator = getNativeIndicator;
+exports.handleAt = handleAt;
+exports.hitShapes = hitShapes;
 exports.inputDeltas = inputDeltas;
 exports.inputVisible = inputVisible;
+exports.isBuiltinDrawingType = isBuiltinDrawingType;
 exports.isDataUnavailableError = isDataUnavailableError;
 exports.isNewerBar = isNewerBar;
 exports.isSameBar = isSameBar;
@@ -8026,14 +9243,21 @@ exports.isTickTimeframe = isTickTimeframe;
 exports.isVariableDurationTimeframe = isVariableDurationTimeframe;
 exports.legendActions = legendActions;
 exports.legendCallouts = legendCallouts;
+exports.lineValueAt = lineValueAt;
 exports.msg = msg;
 exports.nativeIndicatorTypes = nativeIndicatorTypes;
 exports.normalizeSettingsRow = normalizeSettingsRow;
+exports.onDrawingTypesChange = onDrawingTypesChange;
 exports.parseTickTimeframe = parseTickTimeframe;
+exports.pointInBox = pointInBox;
+exports.pointInCircle = pointInCircle;
+exports.pointInPolygon = pointInPolygon;
 exports.priceStyleApplies = priceStyleApplies;
 exports.registerChartType = registerChartType;
 exports.registerDefaultEngine = registerDefaultEngine;
 exports.registerDrawingAction = registerDrawingAction;
+exports.registerDrawingGroup = registerDrawingGroup;
+exports.registerDrawingType = registerDrawingType;
 exports.registerLegendAction = registerLegendAction;
 exports.registerLegendCallout = registerLegendCallout;
 exports.registerLocale = registerLocale;
@@ -8051,10 +9275,13 @@ exports.registeredLocales = registeredLocales;
 exports.rendererDefaults = rendererDefaults;
 exports.rendererLayers = rendererLayers;
 exports.resolveEngines = resolveEngines;
+exports.reviveDrawing = reviveDrawing;
 exports.seriesAdapters = seriesAdapters;
 exports.seriesInScale = seriesInScale;
 exports.seriesShownOn = seriesShownOn;
 exports.settingsRowValueKeys = settingsRowValueKeys;
+exports.shapeContext = shapeContext;
+exports.shapesBounds = shapesBounds;
 exports.shellDefaults = shellDefaults;
 exports.shownPriceStyle = shownPriceStyle;
 exports.sidePanels = sidePanels;
@@ -8067,6 +9294,8 @@ exports.topbarActionOverride = topbarActionOverride;
 exports.unregisterChartType = unregisterChartType;
 exports.unregisterDefaultEngine = unregisterDefaultEngine;
 exports.unregisterDrawingAction = unregisterDrawingAction;
+exports.unregisterDrawingGroup = unregisterDrawingGroup;
+exports.unregisterDrawingType = unregisterDrawingType;
 exports.unregisterLegendAction = unregisterLegendAction;
 exports.unregisterLegendCallout = unregisterLegendCallout;
 exports.unregisterNativeIndicator = unregisterNativeIndicator;
@@ -8078,6 +9307,7 @@ exports.unregisterSidePanel = unregisterSidePanel;
 exports.unregisterStatePersistence = unregisterStatePersistence;
 exports.unregisterWidgetAction = unregisterWidgetAction;
 exports.unregisterWidgetAttachment = unregisterWidgetAttachment;
+exports.usableShapes = usableShapes;
 exports.widgetActions = widgetActions;
 exports.widgetAttachments = widgetAttachments;
 exports.withValues = withValues;

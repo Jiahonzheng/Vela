@@ -970,4 +970,4 @@ function textSegmenter(locale, granularity) {
   return s;
 }
 
-export { ENGLISH_FORMAT, LocaleState, createTranslator, englishTranslator, eventTimeText, localizeNumberText, msg, pickLocalization, registerLocale, registeredLocales, sliceGraphemes, sourceText, textOf, textSegmenter, tickDecimals, upperCase, withValues, zoneOffsetMs };
+export { ENGLISH_FORMAT, LocaleState, createTranslator, englishTranslator, eventTimeText, formatGrouped, formatSettingsOf, localizeNumberText, msg, pickLocalization, registerLocale, registeredLocales, sliceGraphemes, sourceText, textOf, textSegmenter, tickDecimals, upperCase, withValues, zoneOffsetMs };

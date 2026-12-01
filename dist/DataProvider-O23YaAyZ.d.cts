@@ -1,4 +1,4 @@
-import { M as MessageLike, T as Translator, m as TextDirection, b as LocalizationOptions } from './types-DXVlW2vL.js';
+import { M as MessageLike, T as Translator, m as TextDirection, b as LocalizationOptions } from './types-65q8U9PE.cjs';
 import { ThemeSettings, UiTheme } from '@luxalgo/vela-ui/theme';
 
 /**
@@ -801,37 +801,94 @@ interface WallClock {
     onTick(cb: (now: number) => void): Unsubscribe;
 }
 /**
- * The device clock, corrected by what live candles prove about it. Time chrome (the
- * countdown to bar close, the bottom-bar clock) reads this device's clock, but candles
- * open on the exchange's. On a device running a few seconds slow, the next candle lands
- * while the clock still reads before its open time, so a 1-minute countdown read `01:04`
- * the moment it arrived and stayed those seconds high all minute.
+ * Asks the host's server for its current time: resolves with epoch milliseconds, rejects
+ * when it can't. The answer must be read from the server each time, never from a cache: a
+ * cached answer is a stale time.
+ */
+type ServerTimeSource = () => Promise<number>;
+/**
+ * The device clock, corrected to the time candles open on. Time chrome (the countdown to
+ * bar close, the bottom-bar clock) reads this device's clock, but candles open on the
+ * exchange's, so a device clock that runs off shows a countdown that is off by as much: a
+ * clock 20 s fast ends every 1-minute countdown 20 s early and hides it until the next
+ * candle arrives; a clock 4 s slow shows `01:04` the moment the next candle lands.
  *
- * A candle can't arrive before it opens, so one whose open time is still ahead of the
- * device clock when it arrives proves the clock is slow by at least that gap. The
- * correction keeps the largest gap seen and adds it to the device clock. A correct or fast
- * clock leaves no trace in candle times and reads unchanged (a fast clock still hides the
- * countdown a moment early, until the next candle arrives). It learns only from intraday
- * candles and only gaps up to {@link MAX_CORRECTION_MS}, and it forgets what it learned
- * when the device clock is set or the machine sleeps: the old gap no longer applies.
+ * With a server time source ({@link ClockCorrection.setServerTimeSource}) it reads the
+ * server's time. An answer gives that time to within half its round trip; the most precise
+ * answer is kept, and a less precise one replaces it only when the two can't both be
+ * right. The server is asked again every {@link RESYNC_MS}, when the device clock is set
+ * or the machine sleeps, and after a failed ask ({@link FIRST_RETRY_MS} later, then twice
+ * as long each time, up to {@link MAX_RETRY_MS}). Nothing here runs on a timer: an ask
+ * that is due goes out on the next read.
+ *
+ * Live candles add what they can prove. A candle can't arrive before it opens, so one
+ * whose open time is still ahead of the clock when it arrives proves the clock slow by at
+ * least that gap. The largest gap seen is kept (intraday candles only, gaps up to
+ * {@link MAX_CORRECTION_MS}) and added. A fast clock leaves no trace in candle times, so
+ * only a server can correct one. Candles also check the server: one that is forming on the
+ * device's clock but opens more than {@link MAX_CORRECTION_MS} ahead of the server's
+ * answer shows that answer stale, and it is dropped.
+ *
+ * Everything learned is forgotten when the device clock is set or the machine sleeps: it
+ * no longer applies. Until the server answers again, the device clock stands in.
  */
 declare class ClockCorrection {
     private readonly deviceNow;
     private readonly monotonic;
-    /** How far behind the device clock is proven to run, in ms (0: nothing proves it slow). */
+    /** How far behind candles prove the clock runs, past the server's answer, in ms (0: nothing proves it slow). */
     private behindMs;
     /** Device clock minus monotonic clock at the last read: a jump in it is a clock step. */
     private skew;
+    private source;
+    /** The server's time minus the device's, from the answer in use (null: none). */
+    private serverOffset;
+    /** How far off the answer in use can be: half its round trip. */
+    private serverError;
+    /** Monotonic time the next ask is due: {@link RESYNC_MS} after an answer, sooner after a failed ask. */
+    private nextAskAt;
+    /** The wait after the next failed ask. */
+    private retryMs;
+    /** The ask in flight, and the monotonic time its latest request left. */
+    private asking;
+    private sentAt;
+    /** Bumped to drop the answers of requests already out: the source changed, the device
+     *  clock stepped, or a request went unanswered too long. */
+    private epoch;
     constructor(deviceNow?: () => number, monotonic?: () => number);
     /** A candle opening at `openMs`, on an `intervalMs` cadence, has just arrived. */
     observeCandle(openMs: number, intervalMs: number): void;
-    /** How many ms the device clock is proven to run behind (0 when nothing proves it slow). */
+    /**
+     * Read the time from the host's server instead of trusting this device's clock: the
+     * library's answer to a device clock that runs fast, which candles can't prove. The
+     * source is asked right away and again as described on the class. `null` goes back to
+     * the device clock.
+     *
+     * The returned promise settles when the source has answered that first ask, usably or
+     * not. Don't make a page wait on it: it stays pending for as long as the source's own
+     * promise does.
+     */
+    setServerTimeSource(source: ServerTimeSource | null): Promise<void>;
+    /**
+     * One answer from the server, for a host that already receives the server's time (a
+     * socket's greeting, say): `serverMs` is the server's time (epoch ms) and `roundTripMs`
+     * how long the exchange took. Call it the moment the answer arrives.
+     *
+     * Returns whether the answer can be trusted: one slower than {@link MAX_ROUND_TRIP_MS}
+     * or one that isn't a time in milliseconds is ignored. An answer less precise than the
+     * one in use, and in agreement with it, leaves that one in use.
+     */
+    observeServerTime(serverMs: number, roundTripMs: number): boolean;
+    /** How far the corrected clock is from the device clock, in ms: positive when the device runs slow, negative when it runs fast. */
     get offsetMs(): number;
-    /** The corrected time (epoch ms): the device clock plus the proven lag. */
+    /** The corrected time (epoch ms): the server's time when it has answered, plus any lag candles prove. */
     now(): number;
-    /** Forget what was learned. */
+    /** Forget what was learned (the next read asks the server again, when there is one). */
     reset(): void;
-    /** Read the device clock, dropping the correction when the clock was set or the machine slept. */
+    private forgetServer;
+    private askIfDue;
+    /** Ask the source for up to {@link ANSWERS_PER_ASK} answers, stopping at a precise one or at one that can't be used. */
+    private ask;
+    /** Read the device clock, dropping everything learned when the clock was set or the machine slept. */
     private readDevice;
 }
 /** The page's one correction: every chart teaches it and every time display reads it. */
@@ -855,6 +912,14 @@ declare class SecondClock implements WallClock {
     /** Milliseconds from `now` to just past the next second boundary. */
     static delayToNextSecond(now: number): number;
     private arm;
+}
+
+/** A symbol's price increments on a pane. */
+interface PriceSteps {
+    /** The smallest price increment. */
+    tick: number;
+    /** One pip, for a symbol quoted in pips (a currency pair): moves count in pips, not ticks. */
+    pip?: number;
 }
 
 /**
@@ -931,6 +996,18 @@ interface DrawingPoint {
 /** Axes a handle is free to move along — drives drag constraints + handle generation. */
 type FreeAxis = 'both' | 'x' | 'y' | 'none';
 /**
+ * Pixel render-geometry for multi-line drawings (channels, pitchforks): the stroked
+ * line segments plus an optional fill polygon. A pure function of the anchors +
+ * {@link Projector}, so the model owns the math once and both the hit-tester and the
+ * painter consume it (no duplicated geometry).
+ */
+interface SegmentGeometry {
+    /** Line segments to stroke, each `[x1, y1, x2, y2]` in media px. */
+    segments: Array<[number, number, number, number]>;
+    /** A polygon `[x, y][]` to fill between lines, or null when there's no fill. */
+    fill: Array<[number, number]> | null;
+}
+/**
  * Magnet (snap-to-candle) strength. `off` never snaps; `strong` always snaps the
  * anchor to the nearest bar/OHLC; `weak` snaps only when the candle point is within
  * a small pixel radius of the cursor (so you can place freely between candles).
@@ -950,6 +1027,8 @@ interface Projector {
     yOf(price: number, paneId: string): number | null;
     /** Known price precision for this pane, when supplied by the renderer. */
     priceDecimals?(paneId: string): number | undefined;
+    /** The symbol's tick size (and pip, for a currency pair) on this pane, when known. */
+    priceSteps?(paneId: string): PriceSteps | undefined;
     /** Inverse — pixel → data point on a pane (used on create/drag commit). */
     pxToPoint(x: number, y: number, paneId: string): DrawingPoint;
     /** Which pane owns a pixel y, or `null` outside every pane. */
@@ -988,6 +1067,18 @@ interface Projector {
      * an anchors-only rendering.
      */
     seriesInRange?(timeframe: string, from: number, to: number): DrawingSeriesState;
+    /**
+     * A fingerprint of the chart's bars, `count|firstTime|lastTime|series|lastBar`: it
+     * changes when the bars do, and only then, so a drawing that computes from them knows
+     * when to run again (and whether the newest bar moved, bars were added, or the series
+     * is another one: `series` changes each time the whole series is set). Absent on a
+     * renderer that cannot tell.
+     */
+    readonly barsKey?: string;
+    /** One chart bar in ms (the chart's own timeframe); absent when unknown. */
+    readonly barMs?: number;
+    /** The time zone the chart shows its times in, as an IANA name; absent when unknown. */
+    readonly timeZone?: string;
     /** Plot width in media px (excludes the right price-axis strip). */
     readonly width: number;
     /** Plot height in media px (excludes the bottom time-axis strip). */
@@ -1024,7 +1115,8 @@ interface DrawingText {
     vAlign: 'top' | 'center' | 'bottom';
     bold?: boolean;
     italic?: boolean;
-    /** Where a line's label sits along it (line tools); absent = the middle. */
+    /** Where a line's label sits along it (line tools). Absent: the middle of a two-point line,
+     *  the start of a horizontal ray, beside a horizontal line's handle. */
     place?: 'start' | 'middle' | 'end';
     /** Which side of the line its label sits on (line tools); absent = above. */
     side?: 'above' | 'below';
@@ -1037,13 +1129,27 @@ interface DrawingText {
  * type is a schema entry, not new UI code.
  */
 
-type FieldKind = 'color' | 'number' | 'select' | 'lineStyle' | 'boolean' | 'text' | 'opacity';
+/** `'readout'` is a read-only row: it shows the value at its path (`'results.<key>'`) and
+ *  never writes. */
+type FieldKind = 'color' | 'number' | 'select' | 'lineStyle' | 'boolean' | 'text' | 'opacity' | 'readout';
 interface SettingsField {
     /** Dot-path into the drawing, e.g. `'style.lineColor'`, `'text.value'`, `'locked'`. */
     path: string;
     /** What the settings show; a message reads in the chart's language. */
     label: MessageLike;
     kind: FieldKind;
+    /** A number field whose stored value is a PRICE: the settings dialog adds a unit switch
+     *  (price, points, percent, ticks) beside the input, and what is typed in any unit is
+     *  written back as a price. `base` is the path of the reference price on the drawing
+     *  (for example `'anchors.0.price'`). */
+    unit?: {
+        base: string;
+    };
+    /** The title of a block of its own in the settings dialog: fields naming the same
+     *  section share it, in the order the sections first appear. */
+    section?: MessageLike;
+    /** Also show this control on the quick-settings bar. */
+    quick?: boolean;
     /** number/opacity bounds. */
     min?: number;
     max?: number;
@@ -1078,12 +1184,354 @@ interface SettingsSchema {
      */
     textIsContent?: boolean;
 }
+/** Reusable line-cosmetics fields shared by most drawings. */
+declare const LINE_FIELDS: SettingsField[];
+/** The line fields of a closed shape, where the line is its border. */
+declare const BORDER_FIELDS: SettingsField[];
+/** Reusable fill fields shared by filled shapes (channels, boxes). The fill's opacity lives in
+ *  the fill color's own alpha (the color picker controls it) — no separate opacity field. */
+declare const FILL_FIELDS: SettingsField[];
+/** Reusable text fields — every drawing can carry an optional label (value/color/size/style). */
+declare const TEXT_FIELDS: SettingsField[];
 
 /**
- * The interactive user-drawing types. The lean-core set ships first; new types
- * (fibs/patterns) extend the union + register a class — no base/port change.
+ * The neutral shape vocabulary a drawing paints with. A drawing returns a list of these from
+ * `shapes()`; the renderer draws them, and hit-testing, bounds and hover parts derive from the
+ * same list — so a type describes its look once and nothing else needs to know its class.
+ *
+ * Every coordinate is in PLOT PIXELS (the frame {@link Projector} resolves into), the same
+ * space the built-in tools compute their geometry in. A part pinned to a data point with a
+ * fixed pixel size is therefore just a projected point plus an offset.
  */
-type DrawingTypeKey = 'trendline' | 'hline' | 'ray' | 'extendedline' | 'vline' | 'hray' | 'crossline' | 'infoline' | 'trendangle' | 'box' | 'text' | 'note' | 'pricenote' | 'comment' | 'pricelabel' | 'signpost' | 'parallelchannel' | 'disjointchannel' | 'flattopbottom' | 'regressionchannel' | 'anchoredvwap' | 'fixedrangevp' | 'pitchfork' | 'schiffpitchfork' | 'modifiedschiffpitchfork' | 'insidepitchfork' | 'arrow' | 'callout' | 'ellipse' | 'triangle' | 'polyline' | 'freehand' | 'highlighter' | 'circle' | 'rotatedrect' | 'path' | 'arc' | 'curve' | 'arrowmarkup' | 'arrowmarkdown' | 'flagmark' | 'iconstamp' | 'fibretracement' | 'fibextension' | 'fibextensiontrend' | 'fibfan' | 'fibtimezones' | 'fibchannel' | 'fibspeedfan' | 'trendfibtime' | 'fibcircles' | 'fibarcs' | 'fibwedge' | 'fibspiral' | 'gannfan' | 'gannbox' | 'gannsquare' | 'dedekind' | 'sonic' | 'supersonic' | 'goldensonic' | 'goldensupersonic' | 'datepricerange' | 'position' | 'magnifier' | 'xabcd' | 'abcd' | 'elliottimpulse' | 'elliottcorrection' | 'headshoulders' | 'gartley' | 'bat' | 'butterfly' | 'crab' | 'shark' | 'cypher' | 'fairvaluegap' | 'orderblock' | 'liquidity';
+
+/** A point in plot pixels. */
+type ShapePoint = readonly [number, number];
+type ShapeDash = 'solid' | 'dashed' | 'dotted' | readonly number[];
+/** A linear gradient between two plot points. */
+interface ShapeGradient {
+    gradient: {
+        from: ShapePoint;
+        to: ShapePoint;
+        stops: ReadonlyArray<readonly [offset: number, color: string]>;
+    };
+}
+/** Parallel lines clipped to the shape (a hatched fill). */
+interface ShapeHatch {
+    hatch: {
+        color: string;
+        spacing?: number;
+        angle?: number;
+        width?: number;
+    };
+}
+type ShapeColor = string | ShapeGradient;
+type ShapeFill = string | ShapeGradient | ShapeHatch;
+interface ShapeStroke {
+    /** Absent: the drawing's line color. */
+    color?: ShapeColor;
+    /** Absent: the drawing's line width. */
+    width?: number;
+    /** Absent: the drawing's line style. */
+    dash?: ShapeDash;
+}
+/** What every shape accepts. */
+interface ShapeCommon {
+    /** The outline. Absent: the drawing's own line settings. A string: that color at the
+     *  drawing's width and dash. `null`: no outline. */
+    stroke?: string | ShapeStroke | null;
+    /** The interior. Absent or `null`: none. `true`: the drawing's fill color. */
+    fill?: ShapeFill | true | null;
+    /** 0..1, multiplied into the drawing's own opacity. */
+    opacity?: number;
+    /** Names this shape as a part of the drawing: hover and click report it, and the paint
+     *  context says which part is under the cursor. */
+    part?: string;
+    /** Paint over the series even when the drawing sits under them (a label on a zone that
+     *  is drawn behind the candles). */
+    front?: boolean;
+    /** `false` keeps the shape out of hit-testing (decoration the pointer passes through). */
+    hit?: boolean;
+    /** CSS cursor while the pointer is over this shape. */
+    cursor?: string;
+    /** A short text shown beside the pointer while it is over this shape. */
+    tip?: string;
+}
+interface LineShape extends ShapeCommon {
+    kind: 'line';
+    from: ShapePoint;
+    to: ShapePoint;
+    /** Run past an end to the plot's edge. */
+    extend?: 'none' | 'left' | 'right' | 'both';
+    /** Arrowheads at the ends. */
+    arrows?: 'start' | 'end' | 'both';
+}
+interface PathShape extends ShapeCommon {
+    kind: 'path';
+    points: readonly ShapePoint[];
+    /** Join the last point back to the first (a polygon). */
+    closed?: boolean;
+    /** Round the corners into one continuous curve through the points. */
+    smooth?: boolean;
+    /** One color per segment (`colors[i]` paints `points[i]` → `points[i + 1]`). */
+    colors?: readonly string[];
+}
+interface RectShape extends ShapeCommon {
+    kind: 'rect';
+    from: ShapePoint;
+    to: ShapePoint;
+    radius?: number;
+}
+interface EllipseShape extends ShapeCommon {
+    kind: 'ellipse';
+    center: ShapePoint;
+    rx: number;
+    /** Absent: a circle of radius `rx`. */
+    ry?: number;
+    rotation?: number;
+    /** An arc: start and end angles in radians, clockwise on screen. Absent: the full ellipse. */
+    from?: number;
+    to?: number;
+}
+/** One step of a {@link CurveShape}: move, line, quadratic, cubic, close. */
+type PathCommand = readonly ['M', number, number] | readonly ['L', number, number] | readonly ['Q', number, number, number, number] | readonly ['C', number, number, number, number, number, number] | readonly ['Z'];
+interface CurveShape extends ShapeCommon {
+    kind: 'curve';
+    d: readonly PathCommand[];
+}
+/** The area between two series of points (the edges are not outlined: add paths for them). */
+interface BandShape extends ShapeCommon {
+    kind: 'band';
+    upper: readonly ShapePoint[];
+    lower: readonly ShapePoint[];
+}
+/** Horizontal histogram rows growing from one x (a profile). */
+interface RowsShape extends ShapeCommon {
+    kind: 'rows';
+    x: number;
+    /** `y`/`h`: the row's top and height. `w`: its length; negative grows to the left. */
+    rows: ReadonlyArray<{
+        y: number;
+        h: number;
+        w: number;
+        fill?: string;
+    }>;
+}
+interface TextShape extends Omit<ShapeCommon, 'stroke' | 'fill'> {
+    kind: 'text';
+    at: ShapePoint;
+    text: string;
+    /** Absent: the chart's text color. `'auto'`: the readable ink over the plate (or the
+     *  chart background). */
+    color?: string;
+    size?: number | DrawingText['size'];
+    bold?: boolean;
+    italic?: boolean;
+    align?: 'left' | 'center' | 'right';
+    baseline?: 'top' | 'middle' | 'bottom';
+    /** Rotation in radians around `at` (text along a slope). */
+    angle?: number;
+    /** Flip a rotated text that would read upside down. */
+    upright?: boolean;
+    /** A box behind the text. `true`: the chart background. */
+    plate?: boolean | {
+        fill?: string;
+        stroke?: string;
+        radius?: number;
+        padding?: number;
+    };
+    /** Wrap onto several lines at this width. */
+    maxWidth?: number;
+    /** Outline the glyphs in the chart background so they read over lines. */
+    halo?: boolean;
+    /** Move this text clear of the drawing's other `avoid` texts. */
+    avoid?: boolean;
+}
+type MarkerGlyph = 'circle' | 'square' | 'diamond' | 'triangle' | 'triangleDown' | 'cross' | 'plus' | 'arrowUp' | 'arrowDown';
+/** A fixed-size mark at a point: the same pixels at any zoom. */
+interface MarkerShape extends ShapeCommon {
+    kind: 'marker';
+    at: ShapePoint;
+    shape?: MarkerGlyph;
+    /** A character drawn in place of `shape` (an icon font glyph, an emoji). */
+    glyph?: string;
+    size?: number;
+}
+interface ImageShape extends Omit<ShapeCommon, 'stroke' | 'fill'> {
+    kind: 'image';
+    /** The image's center. */
+    at: ShapePoint;
+    w: number;
+    h: number;
+    /** A URL or a `data:` URI. */
+    src: string;
+}
+/** A tag on the price axis (`value` is a price) or the time axis (`value` is epoch ms). */
+interface TagShape {
+    kind: 'tag';
+    axis: 'price' | 'time';
+    value: number;
+    /** Absent: the formatted value. */
+    text?: string;
+    /** Absent: the drawing's line color. */
+    color?: string;
+}
+/** Another registered drawing painted as a part of this one, from anchors this one derives. */
+interface EmbeddedShape extends Pick<ShapeCommon, 'part' | 'front' | 'hit' | 'cursor' | 'tip' | 'opacity'> {
+    kind: 'drawing';
+    type: string;
+    anchors: readonly DrawingPoint[];
+    style?: Partial<DrawingStyle>;
+    text?: DrawingText;
+    props?: Record<string, unknown>;
+}
+type DrawingShape = LineShape | PathShape | RectShape | EllipseShape | CurveShape | BandShape | RowsShape | TextShape | MarkerShape | ImageShape | TagShape | EmbeddedShape;
+/** The chart's bars as a drawing reads them. */
+interface ShapeBar {
+    time: number;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+    volume?: number;
+}
+/** What the paint tells a drawing about the frame it is drawn in. */
+interface ShapeView {
+    selected: boolean;
+    hovered: boolean;
+    /** The part under the pointer, when the drawing is hovered. */
+    part: string | null;
+    /** The drawing is still being placed (its anchors may be incomplete). */
+    placing: boolean;
+}
+interface ShapeTheme {
+    text: string;
+    background: string;
+    font: string;
+    up: string;
+    down: string;
+}
+/** What the renderer adds to a paint: none of it changes geometry. */
+interface ShapeEnv {
+    view?: Partial<ShapeView>;
+    theme?: Partial<ShapeTheme>;
+    /** A price in the chart's own format. */
+    price?: (price: number) => string;
+}
+/** The data half of a context: everything that exists without a viewport. */
+interface DrawingData<P = Record<string, unknown>, S = unknown> {
+    readonly id: string;
+    readonly type: string;
+    readonly paneId: string;
+    /** The drawing's points, in time and price. */
+    readonly anchors: readonly DrawingPoint[];
+    readonly props: P;
+    readonly style: DrawingStyle;
+    readonly text: DrawingText | undefined;
+    /** What `compute` last returned (undefined before its first result). */
+    readonly state: S | undefined;
+    /** An asynchronous `compute` is still running; `state` is the previous result. */
+    readonly pending: boolean;
+    /** The chart's bars in a time range (empty without a renderer). */
+    bars(from: number, to: number): ReadonlyArray<ShapeBar>;
+}
+/** What `shapes()` receives. */
+interface ShapeContext<P = Record<string, unknown>, S = unknown> extends DrawingData<P, S> {
+    readonly proj: Projector;
+    /** The time zone the chart shows its times in, as an IANA name (`'UTC'` when the
+     *  renderer does not say). */
+    readonly timeZone: string;
+    /** The anchors in plot pixels (an anchor on a pane that is gone is left out). */
+    readonly points: readonly ShapePoint[];
+    readonly width: number;
+    readonly height: number;
+    readonly view: ShapeView;
+    readonly theme: ShapeTheme;
+    /** Plot x of a time. */
+    x(time: number): number;
+    /** Plot y of a price on the drawing's pane (NaN when the pane is gone). */
+    y(price: number): number;
+    /** Plot pixels of a time and price. */
+    point(p: DrawingPoint): ShapePoint;
+    /** A price in the chart's format. */
+    price(price: number): string;
+}
+/**
+ * What a drawing's `shapes()` returned, kept to the shapes the chart can use. A host's tool
+ * can return anything: no list, a shape whose point is not placed yet, a number where the
+ * text goes. Those are left out and reported once for the tool, so the paint, the hit-test
+ * and the bounds only ever read shapes of a known form. The list itself is handed back when
+ * every shape is usable.
+ */
+declare function usableShapes(type: string, returned: unknown): DrawingShape[];
+/** Build the context a drawing's `shapes()` reads, from its data and the frame's projector. */
+declare function shapeContext<P, S>(data: DrawingData<P, S>, proj: Projector, env?: ShapeEnv): ShapeContext<P, S>;
+/**
+ * The price of the straight line through `a` and `b` at `time`, or null for a vertical one.
+ * With the chart's projector the line is read as it is painted: straight on screen, whatever
+ * the price scale (a logarithmic one bends it in price) and the gaps in the time axis.
+ * Without one it is straight in time and price. `extend` says how far the line runs: between
+ * the points only, on to the chart's right edge, to its left edge, or both ways. Left and
+ * right are the chart's, whichever order the two points were given in, as the line is drawn.
+ */
+declare function lineValueAt(p1: DrawingPoint, p2: DrawingPoint, time: number, opts?: {
+    extend?: 'none' | 'left' | 'right' | 'both';
+    paneId?: string;
+    proj?: Projector | null;
+}): number | null;
+/** What the plot's size and an embedded drawing's own hit-test contribute to a shape hit. */
+interface ShapeHitEnv {
+    width: number;
+    height: number;
+    lineWidth?: number;
+    /** Hit-test an embedded drawing (the model resolves its instance). */
+    embedded?: (shape: EmbeddedShape) => boolean;
+}
+/** The front-most shape under (px, py), or null. Shapes paint in list order, so the last hit wins. */
+declare function hitShapes(shapes: readonly DrawingShape[], px: number, py: number, tol: number, env: ShapeHitEnv): DrawingShape | null;
+/** The box around a list of shapes and extra points, or null when there is nothing finite. */
+declare function shapesBounds(shapes: readonly DrawingShape[], extra?: readonly ShapePoint[]): {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+} | null;
+
+/** What a pointer position hits on a drawing: the named part (null for the plain body), and
+ *  what the chart shows for it. */
+interface DrawingHit {
+    part: string | null;
+    cursor?: string;
+    tip?: string;
+}
+/** One value a drawing reports (the data window, `chart.drawings.readout()`). */
+interface DrawingReadoutRow {
+    /** Names the value, so a read-only settings row can show it (`results.<key>`). */
+    key?: string;
+    label: MessageLike;
+    value: string;
+    color?: string;
+}
+/** A point or a level the magnet may snap to: a time, a price, or both. */
+interface SnapTarget {
+    time?: number;
+    price?: number;
+}
+/** What the renderer hands a drawing it starts painting. */
+interface DrawingHost {
+    /** The instance this one replaces (same id and type), so cached results carry over a
+     *  re-sync instead of being computed again. */
+    prev: Drawing | null;
+    /** Ask for a repaint (an asynchronous result landed). */
+    invalidate(): void;
+}
+/** The drawing types Vela ships. */
+type BuiltinDrawingType = 'trendline' | 'hline' | 'ray' | 'extendedline' | 'vline' | 'hray' | 'crossline' | 'infoline' | 'trendangle' | 'box' | 'text' | 'note' | 'pricenote' | 'comment' | 'pricelabel' | 'signpost' | 'parallelchannel' | 'disjointchannel' | 'flattopbottom' | 'regressionchannel' | 'anchoredvwap' | 'fixedrangevp' | 'pitchfork' | 'schiffpitchfork' | 'modifiedschiffpitchfork' | 'insidepitchfork' | 'arrow' | 'callout' | 'ellipse' | 'triangle' | 'polyline' | 'freehand' | 'highlighter' | 'circle' | 'rotatedrect' | 'path' | 'arc' | 'curve' | 'arrowmarkup' | 'arrowmarkdown' | 'flagmark' | 'iconstamp' | 'fibretracement' | 'fibextension' | 'fibextensiontrend' | 'fibfan' | 'fibtimezones' | 'fibchannel' | 'fibspeedfan' | 'trendfibtime' | 'fibcircles' | 'fibarcs' | 'fibwedge' | 'fibspiral' | 'gannfan' | 'gannbox' | 'gannsquare' | 'dedekind' | 'sonic' | 'supersonic' | 'goldensonic' | 'goldensupersonic' | 'datepricerange' | 'position' | 'magnifier' | 'xabcd' | 'abcd' | 'elliottimpulse' | 'elliottcorrection' | 'headshoulders' | 'gartley' | 'bat' | 'butterfly' | 'crab' | 'shark' | 'cypher' | 'fairvaluegap' | 'orderblock' | 'liquidity';
+/**
+ * A drawing type's key: one of the built-in tools, or any string a host registers a type
+ * under (`registerDrawingType`, `defineDrawing`). Namespace a custom key (`'acme.spiral'`)
+ * so it never meets a tool a later release adds.
+ */
+type DrawingTypeKey = BuiltinDrawingType | (string & {});
 /** One anchor's role + which axes its handle may move along. */
 interface AnchorSlot {
     role: string;
@@ -1161,6 +1609,51 @@ declare abstract class Drawing {
      */
     onPlaced(_proj: Projector): void;
     /**
+     * Map the point of placement step `index` to the anchor the drawing stores: constrain it
+     * (the same price as the first point, the nearest bar), or read the chart at it. Called
+     * for each click and, with `preview`, for the cursor between clicks, so the ghost shows
+     * what the click would commit. Default: the point as given.
+     */
+    placeAnchor(_index: number, point: DrawingPoint, _proj: Projector, _preview: boolean): DrawingPoint;
+    /** True when placement should end before `anchorSchema().max` points are in (a tool
+     *  whose sequence depends on what was clicked). Checked after every committed point. */
+    placementFinished(): boolean;
+    /** The prompt for placement step `index` (the point about to be clicked), shown while
+     *  placing; null keeps the type's one `placementHint`. */
+    stepHint(_index: number): MessageLike | null;
+    /** Whether holding Shift locks a two-point drawing of this type to 45° steps. */
+    angleSnaps(): boolean;
+    /**
+     * The drawing as a list of shapes: the paint seam. A type that implements it needs no
+     * branch in a renderer, which draws the list as it is. Types the renderer already knows
+     * by class leave it undefined.
+     */
+    shapes?(ctx: ShapeContext<object>): DrawingShape[];
+    /** The drawing's data as `shapes()` and the other hooks read it. `proj` is the frame's
+     *  projector, when the read happens inside one. */
+    shapeData(proj?: Projector | null): DrawingData<object>;
+    /** What (px, py) hits on this drawing beyond "the body": a named part, its cursor and its
+     *  tip. Null when the type has no parts. */
+    hitInfo(_px: number, _py: number, _proj: Projector, _tol: number): DrawingHit | null;
+    /** A click landed on the drawing (on `part`, or on its plain body). Return true when the
+     *  click changed the drawing: the chart then saves the change in place of opening the
+     *  settings bar. */
+    onClick(_part: string | null): boolean;
+    /** The drawing's price at `time` (a line's level there, a curve's value), or null where
+     *  it has none: what an alert on the drawing compares the price with. `proj` is the
+     *  chart's projector when the read comes through a renderer: a straight line is then
+     *  read as it is painted, whatever the price scale and the gaps in the time axis. */
+    valueAt(_time: number, _proj?: Projector | null): number | null;
+    /** The values the drawing reports, for the data window and `chart.drawings.readout()`. */
+    readout(): DrawingReadoutRow[];
+    /** Points and levels this drawing offers the magnet while ANOTHER drawing is placed or
+     *  reshaped. */
+    snapTargets(): SnapTarget[];
+    /** Whether the pane's price scale widens to keep this drawing in view. */
+    autoscales(): boolean;
+    /** The renderer starts painting this instance. */
+    mount(_host: DrawingHost): void;
+    /**
      * Move handle `index` to `pt`. By default handle `i` IS anchor `i`, moved along the axes its slot
      * frees; a type with more handles than anchors (a box's edge midpoints) maps each extra handle
      * onto the anchor coordinates it edits.
@@ -1191,7 +1684,8 @@ declare abstract class Drawing {
         w: number;
         h: number;
     } | null;
-    /** Visible price span on its pane. Reserved for a future per-drawing autoscale opt-in. */
+    /** Visible price span on its pane. The pane's scale keeps it in view for a type that
+     *  opts in (`autoscales()`). */
     abstract priceRange(): {
         min: number;
         max: number;
@@ -1250,12 +1744,25 @@ interface ToolSection {
     label: string;
     tools: ToolDefinition[];
 }
+/** A row at the foot of a group's menu that runs a command instead of arming a tool. The
+ *  shell that owns the bar adds them; the core's own definitions carry none. */
+interface ToolGroupAction {
+    id: string;
+    label: string;
+    /** Icon id from the icon registry. */
+    icon?: string;
+    run: () => void;
+}
 interface ToolGroup {
     id: string;
     label: string;
+    /** Empty for a host group kept on the bar before its first tool (`showEmpty`). */
     tools: ToolDefinition[];
     /** When set, the flyout renders non-clickable headers between sections. */
     sections?: ToolSection[];
+    /** Inline SVG markup for the group's button while it has no tool. */
+    icon?: string;
+    actions?: ToolGroupAction[];
 }
 interface ToolbarDefinition {
     groups: ToolGroup[];
@@ -1417,7 +1924,29 @@ type DrawingIntent = {
     ids: string[];
 } | {
     kind: 'paste';
+}
+/** The pointer moved onto a drawing, onto another part of it, or off the drawings
+ *  (`id` null). `part` is the named part under it, null over the plain body. */
+ | {
+    kind: 'hover';
+    id: string | null;
+    part: string | null;
+}
+/** A click (press and release, no drag) on a drawing, at a data point. */
+ | {
+    kind: 'click';
+    id: string;
+    part: string | null;
+    time: number;
+    price: number;
 };
+/** A host's extra magnet targets: asked for the points and levels near a pointer position
+ *  while a drawing is placed or reshaped. */
+type DrawingSnapSource = (query: {
+    paneId: string;
+    time: number;
+    price: number;
+}) => readonly SnapTarget[];
 /**
  * The interactive user-drawings surface a renderer optionally implements. Present
  * iff `capabilities.userDrawings`. Commands flow down; one intent channel flows up.
@@ -1482,6 +2011,25 @@ interface IDrawingsRendererPort {
         back: number;
         price?: number;
     };
+    /** Push the host's extra magnet targets (every source is asked on each snap). Optional —
+     *  a renderer without a magnet omits it. */
+    setSnapSources?(sources: readonly DrawingSnapSource[]): void;
+    /** The drawing under a plot pixel and the part of it there, or null. Optional. */
+    drawingAt?(x: number, y: number): {
+        id: string;
+        part: string | null;
+    } | null;
+    /** The drawing the pointer is over right now and the part of it there, or null. Optional. */
+    hoveredDrawing?(): {
+        id: string;
+        part: string | null;
+    } | null;
+    /** A drawing's price at a time, read from the instance the renderer paints (it holds the
+     *  results computed from the chart's bars). Optional — the core answers from the model
+     *  without it. */
+    drawingValueAt?(id: string, time: number): number | null;
+    /** The values a drawing reports, from the instance the renderer paints. Optional. */
+    drawingReadout?(id: string): DrawingReadoutRow[];
     /** The one channel up — create/edit/select/delete/settings/tool-finished. */
     onDrawingIntent(cb: (intent: DrawingIntent) => void): Unsubscribe;
 }
@@ -1655,19 +2203,23 @@ interface LegendActionView {
 }
 /**
  * One HOST-CONTRIBUTED action of a drawing, resolved by the shell for one drawing: an icon
- * button on the drawing's selection toolbar and a labelled button in its settings dialog.
- * Plain data plus a bound `run` thunk, like {@link LegendActionView}.
+ * button on the drawing's selection toolbar, a labelled button in its settings dialog, a
+ * row of the toolbar's overflow menu. Plain data plus a bound `run` thunk, like
+ * {@link LegendActionView}.
  */
 interface DrawingActionView {
     id: string;
     /** Icon id in the core icon registry (`registerIcon`). */
     icon: string;
-    /** The toolbar button's tooltip and accessible name, and the settings dialog button's text. */
+    /** The toolbar button's tooltip and accessible name, and the text of the settings dialog
+     *  button and of the menu row. */
     label: string;
     /** Show it on the selection toolbar. */
     toolbar: boolean;
     /** Show it in the settings dialog. */
     settings: boolean;
+    /** Show it as a row of the selection toolbar's overflow menu. */
+    menu: boolean;
     run(): void;
 }
 /** One block of a legend callout's deployed panel — plain text, or an action button. */
@@ -1864,7 +2416,10 @@ interface IChartRenderer {
         preserveView?: boolean;
         variableDuration?: boolean;
     }): void;
-    /** Append a new bar or replace the forming (last) bar, decided by time. */
+    /**
+     * Append a new bar, or replace the bar that opens at the same time, decided by time: the
+     * forming (last) bar, or a closed one whose final values arrived late.
+     */
     updateBar(bar: OHLCV): void;
     /**
      * Set the active symbol's tick size (e.g. `0.01`) so the price axis renders the
@@ -2614,6 +3169,13 @@ interface SymbolInfo {
      * bars. State it here: the chart never guesses it from the symbol's type or its bars.
      */
     ohlc?: boolean;
+    /**
+     * One pip, for a symbol quoted in pips: the measure tools then count a move in pips
+     * instead of ticks. Absent on a symbol whose `type` is `'forex'` ⇒ derived from
+     * `mintick`: 0.0001, or 0.01 for a pair quoted to two or three decimals; a pair quoted to
+     * fewer decimals gets none and counts in ticks.
+     */
+    pipsize?: number;
     [key: string]: unknown;
 }
 /**
@@ -2627,6 +3189,8 @@ interface SymbolFacts {
     ohlc?: boolean;
     /** `false`: the source has no volume for this symbol. */
     volume?: boolean;
+    /** One pip, for a symbol quoted in pips (see {@link SymbolInfo.pipsize}). */
+    pipsize?: number;
 }
 /**
  * The market-data abstraction. Vela OWNS the candles: it loads history and
@@ -2861,4 +3425,4 @@ interface DataProvider {
     capabilitiesFor?(ticker: string): ProviderCapabilities;
 }
 
-export { type MarketSnapshot as $, type AxisLongPressEvent as A, type BarRange as B, type CrosshairEvent as C, type DataProvider as D, type MarkGroup as E, type MarkClickEvent as F, type VisibleRangeOptions as G, type DataWindowReadout as H, type InputValue as I, type IDrawingsRendererPort as J, type Millis as K, type LineStyle as L, type MarketDataFeed as M, type NativeBackend as N, type OHLCV as O, type ProviderInfo as P, type SnapMode as Q, type RendererCapabilities as R, type SymbolInfo as S, type ThemeId as T, type Unsubscribe as U, type VisibleRangePreset as V, type WallClock as W, type DrawingTypeKey as X, type ToolbarDefinition as Y, type ProviderCapabilities as Z, type MarketConfig as _, type SymbolDescriptor as a, type PaneKind as a$, type AddIndicatorOptions as a0, type AnimationConfig as a1, type Background as a2, type BoxFontFamily as a3, type BoxHAlign as a4, type BoxTextSize as a5, type BoxVAlign as a6, type CandleBarColor as a7, type CandleSeries as a8, type CandleStyle as a9, type IndicatorMeta as aA, type InputCondition as aB, type InputDisplay as aC, type InputGroupHelp as aD, type InputMultiple as aE, type InputSchema as aF, type InputType as aG, type InputWhen as aH, type IntroAnimation as aI, type IntroConfig as aJ, type IntroStyle as aK, type LabelStyle as aL, type LabelYLoc as aM, type LineLikeKind as aN, type LineLikeSeries as aO, type LineLikeStyle as aP, type MarkContent as aQ, type MarkContentSource as aR, type MarkGlyph as aS, type MarkPanelItem as aT, type MarkShape as aU, type MarkerPoint as aV, type MarkerSeries as aW, type MarketSwitch as aX, type PaneAxis as aY, type PaneAxisBand as aZ, type PaneHint as a_, ClockCorrection as aa, type DataWindowGroup as ab, type DataWindowOHLC as ac, type DataWindowRow as ad, type DirtyRange as ae, type DrawingBox as af, type DrawingExtend as ag, type DrawingIntent as ah, type DrawingLabel as ai, type DrawingLine as aj, type DrawingLinefill as ak, type DrawingMode as al, type DrawingPoint as am, type DrawingPolyline as an, type DrawingSeriesBar as ao, type DrawingSeriesGateway as ap, type DrawingSeriesState as aq, type DrawingStyle as ar, type DrawingTable as as, type DrawingText as at, type DrawingXLoc as au, type DrawingsOption as av, type Fill as aw, type FillGradientStop as ax, type FreePanEvent as ay, type FreePanTrigger as az, type VisibleRange as b, type PolylinePoint as b0, type PriceAxisOptions as b1, type PriceAxisTick as b2, type PriceAxisTickContext as b3, type PriceAxisTicksFn as b4, type PriceLine as b5, type Projector as b6, type ProviderName as b7, type RendererConstructor as b8, type Scene as b9, seriesShownOn as bA, type PaneInfo as bB, type DrawingToolDefaults as bC, type DrawingToolTemplate as bD, type SchemaPatch as ba, SecondClock as bb, type SeriesDisplay as bc, type SeriesKind as bd, type SeriesPoint as be, type SeriesSpec as bf, type SeriesSurface as bg, type SeriesValueDelta as bh, type SettingsField as bi, type SettingsSchema as bj, type SettingsVisibilityPolicy as bk, type TableCell as bl, type TableMerge as bm, type TablePosition as bn, type ThemeName as bo, type ToolbarGroupConfig as bp, type TradeExecution as bq, type ValuePatch as br, buildToolbar as bs, clockCorrection as bt, defaultToolbar as bu, inputDeltas as bv, inputVisible as bw, isNewerBar as bx, isSameBar as by, seriesInScale as bz, type VelaOptions as c, type VelaTheme as d, type SymbolPickerFn as e, type MarketSession as f, Drawing as g, type SerializedDrawing as h, type PriceStyle as i, type IChartRenderer as j, type RendererDisplayOptions as k, type IndicatorRenderHandle as l, type IndicatorStatus as m, type SymbolFacts as n, type RendererRootAttributes as o, type Pane as p, type PaneAction as q, type MoveTarget as r, type IndicatorModel as s, type ScenePatch as t, type LegendActionView as u, type DrawingActionView as v, type LegendCalloutView as w, type InputChangeEvent as x, type ClickEvent as y, type TimelineMark as z };
+export { type MarketSnapshot as $, type AxisLongPressEvent as A, type BarRange as B, type CrosshairEvent as C, type DataProvider as D, type MarkGroup as E, type MarkClickEvent as F, type VisibleRangeOptions as G, type DataWindowReadout as H, type InputValue as I, type IDrawingsRendererPort as J, type Millis as K, type LineStyle as L, type MarketDataFeed as M, type NativeBackend as N, type OHLCV as O, type ProviderInfo as P, type SnapMode as Q, type RendererCapabilities as R, type SymbolInfo as S, type ThemeId as T, type Unsubscribe as U, type VisibleRangePreset as V, type WallClock as W, type DrawingTypeKey as X, type ToolbarDefinition as Y, type ProviderCapabilities as Z, type MarketConfig as _, type SymbolDescriptor as a, type IntroStyle as a$, type AddIndicatorOptions as a0, type AnchorSlot as a1, type AnimationConfig as a2, BORDER_FIELDS as a3, type Background as a4, type BandShape as a5, type BoxFontFamily as a6, type BoxHAlign as a7, type BoxTextSize as a8, type BoxVAlign as a9, type DrawingShape as aA, type DrawingSnapSource as aB, type DrawingStyle as aC, type DrawingTable as aD, type DrawingText as aE, type DrawingXLoc as aF, type DrawingsOption as aG, type EllipseShape as aH, type EmbeddedShape as aI, FILL_FIELDS as aJ, type FieldKind as aK, type Fill as aL, type FillGradientStop as aM, type FreeAxis as aN, type FreePanEvent as aO, type FreePanTrigger as aP, type ImageShape as aQ, type IndicatorMeta as aR, type InputCondition as aS, type InputDisplay as aT, type InputGroupHelp as aU, type InputMultiple as aV, type InputSchema as aW, type InputType as aX, type InputWhen as aY, type IntroAnimation as aZ, type IntroConfig as a_, type BuiltinDrawingType as aa, type CandleBarColor as ab, type CandleSeries as ac, type CandleStyle as ad, ClockCorrection as ae, type CurveShape as af, type DataWindowGroup as ag, type DataWindowOHLC as ah, type DataWindowRow as ai, type DirtyRange as aj, type DrawingBox as ak, type DrawingData as al, type DrawingExtend as am, type DrawingHit as an, type DrawingHost as ao, type DrawingIntent as ap, type DrawingLabel as aq, type DrawingLine as ar, type DrawingLinefill as as, type DrawingMode as at, type DrawingPoint as au, type DrawingPolyline as av, type DrawingReadoutRow as aw, type DrawingSeriesBar as ax, type DrawingSeriesGateway as ay, type DrawingSeriesState as az, type VisibleRange as b, type TableCell as b$, LINE_FIELDS as b0, type LabelStyle as b1, type LabelYLoc as b2, type LineLikeKind as b3, type LineLikeSeries as b4, type LineLikeStyle as b5, type LineShape as b6, type MarkContent as b7, type MarkContentSource as b8, type MarkGlyph as b9, type SchemaPatch as bA, SecondClock as bB, type SegmentGeometry as bC, type SeriesDisplay as bD, type SeriesKind as bE, type SeriesPoint as bF, type SeriesSpec as bG, type SeriesSurface as bH, type SeriesValueDelta as bI, type ServerTimeSource as bJ, type SettingsField as bK, type SettingsSchema as bL, type SettingsVisibilityPolicy as bM, type ShapeBar as bN, type ShapeColor as bO, type ShapeCommon as bP, type ShapeContext as bQ, type ShapeDash as bR, type ShapeFill as bS, type ShapeGradient as bT, type ShapeHatch as bU, type ShapePoint as bV, type ShapeStroke as bW, type ShapeTheme as bX, type ShapeView as bY, type SnapTarget as bZ, TEXT_FIELDS as b_, type MarkPanelItem as ba, type MarkShape as bb, type MarkerGlyph as bc, type MarkerPoint as bd, type MarkerSeries as be, type MarkerShape as bf, type MarketSwitch as bg, type PaneAxis as bh, type PaneAxisBand as bi, type PaneHint as bj, type PaneKind as bk, type PathCommand as bl, type PathShape as bm, type PolylinePoint as bn, type PriceAxisOptions as bo, type PriceAxisTick as bp, type PriceAxisTickContext as bq, type PriceAxisTicksFn as br, type PriceLine as bs, type PriceSteps as bt, type Projector as bu, type ProviderName as bv, type RectShape as bw, type RendererConstructor as bx, type RowsShape as by, type Scene as bz, type VelaOptions as c, type TableMerge as c0, type TablePosition as c1, type TagShape as c2, type TextShape as c3, type ThemeName as c4, type ToolbarGroupConfig as c5, type TradeExecution as c6, type ValuePatch as c7, buildToolbar as c8, clockCorrection as c9, defaultToolbar as ca, hitShapes as cb, inputDeltas as cc, inputVisible as cd, isNewerBar as ce, isSameBar as cf, lineValueAt as cg, seriesInScale as ch, seriesShownOn as ci, shapeContext as cj, shapesBounds as ck, usableShapes as cl, type PaneInfo as cm, type DrawingToolDefaults as cn, type DrawingToolTemplate as co, type VelaTheme as d, type SymbolPickerFn as e, type MarketSession as f, Drawing as g, type SerializedDrawing as h, type PriceStyle as i, type IChartRenderer as j, type RendererDisplayOptions as k, type IndicatorRenderHandle as l, type IndicatorStatus as m, type SymbolFacts as n, type RendererRootAttributes as o, type Pane as p, type PaneAction as q, type MoveTarget as r, type IndicatorModel as s, type ScenePatch as t, type LegendActionView as u, type DrawingActionView as v, type LegendCalloutView as w, type InputChangeEvent as x, type ClickEvent as y, type TimelineMark as z };

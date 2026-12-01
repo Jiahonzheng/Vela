@@ -1,5 +1,5 @@
-import { icon, iconAt, WARNING, ACCENT, NEUTRAL, INFO, BULLISH, BEARISH, CATEGORICAL, sanitizeShowOn, deserializeDrawing, matchSeriesAdapter, chartTypes, chartType, priceStyleApplies, rendererLayers, isSameBar, isNewerBar, shownPriceStyle, isLineLikeSeries, seriesShownOn, foldBaseModulation, registerChartType, stableSeriesId, rendererDefaults, drawingTypeEntry, normalizeTimezone, settingsRowVisible, normalizeSettingsRow, TIMEZONES, tzMenuLabel, injectChromeStyles, Magnifier, TextLabel, Callout, shownOnTimeframe, getDrawingType, resetDrawingSettings, registerNativeIndicator, nativeIndicatorEntry, nativeIndicatorEntries, nativeInstanceChannel, drawingTypeEntries, SERIES_LINE, CHIP_PLATE, CROSSHAIR, TRADE_EXIT, TRADE_SHORT, TRADE_LONG, iconMarkup, settingsRowValueKeys, RegressionChannel, FixedRangeVolumeProfile, DEFAULT_DRAWING_COLOR, SegmentDrawing, ArrowMark, GlyphStamp, RadialFib, FibSpiral, DedekindTessellation, MachFigure, GannSquare, FibRatios, MeasureBox, PositionTool, AnchoredVwap, PriceActionZone, Liquidity, PatternDrawing, Comment, PriceNote, Signpost, Note, PriceLabel, Box, TrendLine, GANN_SQUARE_ARCS, SLATE_DEEP, magnifierTimeframeLabel, isTransparentStrokeColor, lineSegmentIntersection, VALID, INVALID, SLATE, TEXT_SIZE_OPTIONS, LINE_STYLE_OPTIONS, GLYPH_OPTIONS, STAMP_SIZE_OPTIONS, magnifierTimeframesBelow, DEDEKIND_CURVATURE_OPTIONS, MACH_NUMBER_OPTIONS, MACH_WAVE_COUNT_OPTIONS, createDrawing, defaultText, parseMultiValue, seriesInScale, tickerModifierIds, CalloutBase, FibRetracement, FIB_PRESETS, matchFibPreset, FibLevels, timeframeBandOf, TIMEFRAME_BANDS, svg24, inputVisible, svg24Solid, joinMultiValue, DIRECTION_OPTIONS } from './chunk-E6BPBCTQ.js';
-import { msg, withValues, sourceText, textOf, upperCase, englishTranslator, tickDecimals, ENGLISH_FORMAT, LocaleState, pickLocalization, localizeNumberText, sliceGraphemes, zoneOffsetMs, textSegmenter } from './chunk-TU3IUIQG.js';
+import { icon, iconAt, WARNING, ACCENT, NEUTRAL, INFO, BULLISH, BEARISH, CATEGORICAL, matchSeriesAdapter, chartTypes, chartType, priceStyleApplies, rendererLayers, SecondClock, clockCorrection, isSameBar, isNewerBar, closedBarIndex, shownPriceStyle, isLineLikeSeries, seriesShownOn, foldBaseModulation, registerChartType, stableSeriesId, rendererDefaults, normalizeTimezone, settingsRowVisible, normalizeSettingsRow, TIMEZONES, tzMenuLabel, injectChromeStyles, reportDrawingError, getDrawingType, deserializeDrawing, reviveDrawing, shownOnTimeframe, Magnifier, TextLabel, Callout, resetDrawingSettings, applyToolDefaults, captureToolDefaults, registerNativeIndicator, DrawingController, nativeIndicatorEntry, sameBarValues, nativeIndicatorEntries, nativeInstanceChannel, SERIES_LINE, CHIP_PLATE, CROSSHAIR, TRADE_EXIT, TRADE_SHORT, TRADE_LONG, iconMarkup, settingsRowValueKeys, measureLines, RegressionChannel, FixedRangeVolumeProfile, DEFAULT_DRAWING_COLOR, usableShapes, shapeContext, SLATE_DEEP, SLATE, SegmentDrawing, ArrowMark, GlyphStamp, RadialFib, FibSpiral, DedekindTessellation, MachFigure, GannSquare, FibRatios, MeasureBox, PositionTool, AnchoredVwap, PriceActionZone, Liquidity, PatternDrawing, Comment, PriceNote, Signpost, Note, PriceLabel, Box, TrendLine, GANN_SQUARE_ARCS, magnifierTimeframeLabel, isTransparentStrokeColor, effectiveFillColor, lineSegmentIntersection, VALID_FILL, INVALID_FILL, TEXT_SIZE_OPTIONS, LINE_STYLE_OPTIONS, GLYPH_OPTIONS, STAMP_SIZE_OPTIONS, magnifierTimeframesBelow, DEDEKIND_CURVATURE_OPTIONS, MACH_NUMBER_OPTIONS, MACH_WAVE_COUNT_OPTIONS, createDrawing, parseMultiValue, seriesInScale, tickerModifierIds, clonePlain, FibRetracement, FIB_PRESETS, matchFibPreset, FibLevels, timeframeBandOf, TIMEFRAME_BANDS, svg24, inputVisible, builtinToolTemplates, priceUnits, priceInUnit, priceFromUnit, svg24Solid, joinMultiValue, shapeFontSize, textAngle, DIRECTION_OPTIONS, MAX_EMBED_DEPTH } from './chunk-TJPE5FCH.js';
+import { msg, withValues, sourceText, textOf, upperCase, englishTranslator, tickDecimals, ENGLISH_FORMAT, LocaleState, pickLocalization, localizeNumberText, sliceGraphemes, zoneOffsetMs, textSegmenter } from './chunk-QFAGOXE7.js';
 import { isVariableDurationTimeframe, timeframeToMs, isDataUnavailableError, DataUnavailableError, dataUnavailableMessage } from './chunk-MZKXDQ4O.js';
 import { DARK_CHART, LIGHT_CHART, applyTheme } from '@luxalgo/vela-ui/theme';
 import { announceSurface } from '@luxalgo/vela-ui/surface-events';
@@ -64,331 +64,6 @@ var TypedEventBus = class {
   }
   clear() {
     this.handlers.clear();
-  }
-};
-
-// src/core/drawings/toolbar.ts
-var FIBONACCI_TYPES = [
-  "fibretracement",
-  "fibextension",
-  "fibextensiontrend",
-  "fibfan",
-  "fibtimezones",
-  "fibchannel",
-  "fibspeedfan",
-  "trendfibtime",
-  "fibcircles",
-  "fibarcs",
-  "fibwedge",
-  "fibspiral"
-];
-var PRICE_ACTION_TYPES = ["fairvaluegap", "orderblock", "liquidity"];
-var GANN_TYPES = ["gannfan", "gannbox", "gannsquare"];
-var GEOMETRY_TYPES = ["dedekind", "sonic", "supersonic", "goldensonic", "goldensupersonic"];
-var PATTERN_TYPES = ["xabcd", "abcd", "headshoulders"];
-var ELLIOTT_TYPES = ["elliottimpulse", "elliottcorrection"];
-var HARMONIC_TYPES = ["gartley", "bat", "butterfly", "crab", "shark", "cypher"];
-var MEASUREMENT_TYPES = ["position", "datepricerange", "magnifier"];
-var VOLUME_TYPES = ["anchoredvwap", "fixedrangevp"];
-var BRUSH_TYPES = ["freehand", "highlighter"];
-var ARROW_TYPES = ["arrow", "arrowmarkup", "arrowmarkdown"];
-var SHAPE_TYPES = ["box", "ellipse", "triangle", "polyline", "circle", "rotatedrect", "path", "arc", "curve"];
-var TEXT_TYPES = ["text", "callout", "note", "pricenote", "comment", "pricelabel", "signpost"];
-var ICON_TYPES = ["flagmark", "iconstamp"];
-var TOOLBAR_LAYOUT = [
-  {
-    id: "lines-channels-pitchforks",
-    label: msg("drawing.toolbar.group.linesChannelsPitchforks", "Lines"),
-    sections: [
-      { label: msg("drawing.toolbar.section.lines", "Lines"), registryGroup: "lines" },
-      { label: msg("drawing.toolbar.section.channels", "Channels"), registryGroup: "channels" },
-      { label: msg("drawing.toolbar.section.pitchforks", "Pitchforks"), registryGroup: "pitchforks" }
-    ]
-  },
-  {
-    id: "fibonacci-gann",
-    label: msg("drawing.toolbar.group.fibonacciGann", "Fibonacci"),
-    sections: [
-      { label: msg("drawing.toolbar.section.fibonacci", "Fibonacci"), types: FIBONACCI_TYPES },
-      { label: msg("drawing.toolbar.section.priceAction", "Price Action"), types: PRICE_ACTION_TYPES },
-      { label: msg("drawing.toolbar.section.gann", "Gann"), types: GANN_TYPES },
-      { label: msg("drawing.toolbar.section.geometry", "Geometry"), types: GEOMETRY_TYPES }
-    ]
-  },
-  {
-    id: "patterns-waves-harmonics",
-    label: msg("drawing.toolbar.group.patternsWavesHarmonics", "Patterns"),
-    sections: [
-      { label: msg("drawing.toolbar.section.patterns", "Patterns"), types: PATTERN_TYPES },
-      { label: msg("drawing.toolbar.section.elliottWaves", "Elliott Waves"), types: ELLIOTT_TYPES },
-      { label: msg("drawing.toolbar.section.harmonics", "Harmonics"), types: HARMONIC_TYPES }
-    ]
-  },
-  {
-    id: "measurements",
-    label: msg("drawing.toolbar.group.measurements", "Measurements"),
-    sections: [
-      { label: msg("drawing.toolbar.section.measurements", "Measurements"), types: MEASUREMENT_TYPES },
-      { label: msg("drawing.toolbar.section.volume", "Volume"), types: VOLUME_TYPES }
-    ]
-  },
-  {
-    id: "brushes-arrows-shapes",
-    label: msg("drawing.toolbar.group.brushesArrowsShapes", "Shapes"),
-    sections: [
-      { label: msg("drawing.toolbar.section.brushes", "Brushes"), types: BRUSH_TYPES },
-      { label: msg("drawing.toolbar.section.arrows", "Arrows"), types: ARROW_TYPES },
-      { label: msg("drawing.toolbar.section.shapes", "Shapes"), types: SHAPE_TYPES }
-    ]
-  },
-  {
-    id: "text",
-    label: msg("drawing.toolbar.group.text", "Text"),
-    sections: [{ label: msg("drawing.toolbar.section.text", "Text"), types: TEXT_TYPES }]
-  },
-  {
-    id: "icons",
-    label: msg("drawing.toolbar.group.icons", "Icons"),
-    sections: [{ label: msg("drawing.toolbar.section.icons", "Icons"), types: ICON_TYPES }]
-  }
-];
-function toolFor(type) {
-  const meta = drawingTypeEntry(type);
-  return meta ? { type: meta.type, label: meta.label, icon: meta.icon } : null;
-}
-function toolsByRegistryGroup(allowed) {
-  const byGroup = /* @__PURE__ */ new Map();
-  for (const meta of drawingTypeEntries()) {
-    if (allowed && !allowed.has(meta.type)) continue;
-    const tool = { type: meta.type, label: meta.label, icon: meta.icon };
-    if (!byGroup.has(meta.group)) byGroup.set(meta.group, []);
-    byGroup.get(meta.group).push(tool);
-  }
-  return byGroup;
-}
-function resolveSection(source, byGroup, toolMap) {
-  if ("registryGroup" in source) return byGroup.get(source.registryGroup) ?? [];
-  return source.types.map((type) => toolMap.get(type)).filter((t9) => t9 != null);
-}
-function assembleToolbar(allowed) {
-  const byGroup = toolsByRegistryGroup(allowed);
-  const toolMap = /* @__PURE__ */ new Map();
-  for (const tools of byGroup.values()) {
-    for (const tool of tools) toolMap.set(tool.type, tool);
-  }
-  const groups = [];
-  for (const layout of TOOLBAR_LAYOUT) {
-    const sections = [];
-    const flat = [];
-    for (const source of layout.sections) {
-      const tools = resolveSection(source, byGroup, toolMap);
-      if (tools.length === 0) continue;
-      sections.push({ label: source.label, tools });
-      flat.push(...tools);
-    }
-    if (flat.length === 0) continue;
-    groups.push({
-      id: layout.id,
-      label: layout.label,
-      tools: flat,
-      sections: sections.length > 0 ? sections : void 0
-    });
-  }
-  return { groups };
-}
-function groupTools(tools) {
-  const allowed = /* @__PURE__ */ new Set();
-  for (const type of tools) {
-    if (drawingTypeEntry(type)) allowed.add(type);
-  }
-  return assembleToolbar(allowed);
-}
-function resolveGroups(groups) {
-  const out = [];
-  for (const g of groups) {
-    const tools = g.tools.map(toolFor).filter((t9) => t9 != null);
-    if (tools.length > 0) out.push({ id: g.id, label: g.label, tools });
-  }
-  return { groups: out };
-}
-function resolveToolbar(source, i18n) {
-  const tools = /* @__PURE__ */ new Map();
-  const tool = (t9) => {
-    let out = tools.get(t9);
-    if (!out) {
-      out = { type: t9.type, label: textOf(i18n, t9.label), icon: t9.icon };
-      tools.set(t9, out);
-    }
-    return out;
-  };
-  return {
-    groups: source.groups.map((g) => ({
-      id: g.id,
-      label: textOf(i18n, g.label),
-      tools: g.tools.map(tool),
-      sections: g.sections?.map((s) => ({ label: textOf(i18n, s.label), tools: s.tools.map(tool) }))
-    }))
-  };
-}
-function defaultToolbar(i18n) {
-  return resolveToolbar(assembleToolbar(), i18n);
-}
-function buildToolbar(option, i18n) {
-  const { definition, visible } = toolbarSource(option);
-  return { definition: resolveToolbar(definition, i18n), visible };
-}
-function toolbarSource(option) {
-  if (option === false) return { definition: assembleToolbar(), visible: false };
-  if (option === void 0 || option === true) return { definition: assembleToolbar(), visible: true };
-  const visible = option.toolbar ?? true;
-  if (option.groups) return { definition: resolveGroups(option.groups), visible };
-  if (option.tools) return { definition: groupTools(option.tools), visible };
-  return { definition: assembleToolbar(), visible };
-}
-
-// src/core/drawings/document.ts
-var DRAWINGS_DOC_VERSION = 1;
-function clonePlain(value) {
-  const sc = globalThis.structuredClone;
-  return sc ? sc(value) : JSON.parse(JSON.stringify(value));
-}
-function isValidSerialized(v) {
-  if (!v || typeof v !== "object") return false;
-  const d = v;
-  return typeof d.id === "string" && typeof d.type === "string" && typeof d.paneId === "string" && Array.isArray(d.anchors) && d.anchors.every((p) => p && typeof p.time === "number" && typeof p.price === "number") && !!d.style && typeof d.style === "object";
-}
-function migrate(doc) {
-  const d = doc;
-  if (!d || typeof d !== "object" || d.version !== DRAWINGS_DOC_VERSION || !Array.isArray(d.drawings)) {
-    return { version: DRAWINGS_DOC_VERSION, drawings: [] };
-  }
-  return { version: DRAWINGS_DOC_VERSION, drawings: d.drawings.filter(isValidSerialized) };
-}
-
-// src/core/drawings/DrawingStore.ts
-var DrawingStore = class {
-  constructor() {
-    this.byId = /* @__PURE__ */ new Map();
-    this.seq = 0;
-    this.zCounter = 1;
-    this.listeners = /* @__PURE__ */ new Set();
-  }
-  /** Allocate a unique, stable drawing id. */
-  nextId() {
-    this.seq += 1;
-    return `dw-${this.seq}`;
-  }
-  /** Insert a drawing, assigning a mount-order z (later ⇒ painted in front) when it carries
-   *  none. The counter only ever grows, so the fallback stays the front among drawings even
-   *  after explicit keys landed below it. */
-  add(d) {
-    if (!d.zIndex) d.zIndex = this.zCounter;
-    this.zCounter = Math.max(this.zCounter, Math.ceil(d.zIndex)) + 1;
-    this.byId.set(d.id, d);
-    this.emit();
-    return d;
-  }
-  remove(id) {
-    const ok = this.byId.delete(id);
-    if (ok) this.emit();
-    return ok;
-  }
-  get(id) {
-    return this.byId.get(id);
-  }
-  has(id) {
-    return this.byId.has(id);
-  }
-  /** Apply a (possibly partial) record onto an existing drawing in place. */
-  update(id, patch) {
-    const d = this.byId.get(id);
-    if (!d) return null;
-    if (patch.anchors) d.anchors = patch.anchors.map((p) => ({ time: p.time, price: p.price }));
-    if (patch.style) d.style = { ...patch.style };
-    if (patch.text !== void 0) d.text = patch.text ? { ...patch.text } : void 0;
-    if (patch.paneId !== void 0) d.paneId = patch.paneId;
-    if (patch.locked !== void 0) d.locked = patch.locked;
-    if (patch.visible !== void 0) d.visible = patch.visible;
-    if (patch.zIndex !== void 0) d.zIndex = patch.zIndex;
-    if (patch.props !== void 0) d.applyProps(patch.props);
-    if ("showOn" in patch) d.showOn = sanitizeShowOn(patch.showOn);
-    this.emit();
-    return d;
-  }
-  /** Every drawing in paint order (ascending z). */
-  all() {
-    return [...this.byId.values()].sort((a, b) => a.zIndex - b.zIndex);
-  }
-  /** Drawings on one pane, in paint order. */
-  byPane(paneId) {
-    return this.all().filter((d) => d.paneId === paneId);
-  }
-  /** Raise over every drawing — and over `floorZ`, the top of the pane's series stack when
-   *  the renderer shares one z space with it, so "front" beats the candles too. */
-  bringToFront(id, floorZ = 0) {
-    const d = this.byId.get(id);
-    if (!d) return;
-    d.zIndex = Math.max(this.zCounter, Math.floor(floorZ) + 1);
-    this.zCounter = d.zIndex + 1;
-    this.emit();
-  }
-  /** Drop under every drawing — and under `ceilZ`, the bottom of the pane's series stack,
-   *  so "back" lands behind the candles and the indicators, not just other drawings. */
-  sendToBack(id, ceilZ = 1) {
-    const d = this.byId.get(id);
-    if (!d) return;
-    const min = Math.min(...[...this.byId.values()].map((x) => x.zIndex), Math.ceil(ceilZ));
-    d.zIndex = min - 1;
-    this.emit();
-  }
-  setLocked(id, v) {
-    const d = this.byId.get(id);
-    if (d) {
-      d.locked = v;
-      this.emit();
-    }
-  }
-  setVisible(id, v) {
-    const d = this.byId.get(id);
-    if (d) {
-      d.visible = v;
-      this.emit();
-    }
-  }
-  clear() {
-    if (this.byId.size === 0) return;
-    this.byId.clear();
-    this.emit();
-  }
-  serialize() {
-    return { version: DRAWINGS_DOC_VERSION, drawings: this.all().map((d) => d.serialize()) };
-  }
-  /** Replace all drawings from a (validated) document. Unknown types are skipped. */
-  load(doc) {
-    const valid = migrate(doc);
-    this.byId.clear();
-    this.seq = 0;
-    this.zCounter = 1;
-    for (const record of valid.drawings) {
-      const d = deserializeDrawing(record);
-      if (!d) continue;
-      this.byId.set(d.id, d);
-      this.zCounter = Math.max(this.zCounter, d.zIndex) + 1;
-      this.bumpSeqPast(d.id);
-    }
-    this.emit();
-  }
-  onChange(cb) {
-    this.listeners.add(cb);
-    return () => this.listeners.delete(cb);
-  }
-  /** Keep `nextId()` from colliding with a loaded `dw-N` id. */
-  bumpSeqPast(id) {
-    const m = /^dw-(\d+)$/.exec(id);
-    if (m) this.seq = Math.max(this.seq, Number(m[1]));
-  }
-  emit() {
-    for (const cb of this.listeners) cb();
   }
 };
 var DARK_THEME = DARK_CHART;
@@ -1055,6 +730,8 @@ var CachingDataFeed = class {
     /** Loads in flight, keyed by series + depth: charts loading the same series at once (a
      *  workspace's first boot, symbol- or timeframe-synced cells) share one request. */
     this.loadInflight = /* @__PURE__ */ new Map();
+    /** Live upstreams by series key, with the listeners riding each (see {@link subscribe}). */
+    this.live = /* @__PURE__ */ new Map();
   }
   async load(cfg) {
     if (cfg.data && cfg.data.length > 0 || isVariableDurationTimeframe(cfg.timeframe ?? "")) return this.inner.load(cfg);
@@ -1209,8 +886,46 @@ var CachingDataFeed = class {
     const walkedOut = range.from != null && cursor < range.from;
     return { bars, coveredDownTo: walkedOut ? range.from : bars[0]?.time };
   }
+  /**
+   * Live updates, one upstream per series: charts showing the same series ride one provider
+   * stream (or poll) and each gets every bar as its own copy. The upstream stops with its
+   * last listener.
+   */
   subscribe(cfg, onBar) {
-    return this.inner.subscribe(cfg, onBar);
+    if (cfg.data && cfg.data.length > 0) return this.inner.subscribe(cfg, onBar);
+    const key = cacheKey(cfg.symbol ?? "TEST", cfg.timeframe ?? "60", cfg.session);
+    let live = this.live.get(key);
+    if (!live) {
+      const listeners = /* @__PURE__ */ new Set();
+      const created = { listeners, stop: () => {
+      } };
+      this.live.set(key, created);
+      created.stop = this.inner.subscribe(cfg, (bar) => {
+        for (const listener2 of [...listeners]) {
+          try {
+            listener2({ ...bar });
+          } catch (err) {
+            setTimeout(() => {
+              throw err;
+            });
+          }
+        }
+      });
+      live = created;
+    }
+    const entry = live;
+    const listener = (bar) => onBar(bar);
+    entry.listeners.add(listener);
+    let stopped = false;
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      entry.listeners.delete(listener);
+      if (entry.listeners.size === 0 && this.live.get(key) === entry) {
+        this.live.delete(key);
+        entry.stop();
+      }
+    };
   }
   symbolInfo(cfg) {
     return this.inner.symbolInfo?.(cfg);
@@ -1421,14 +1136,34 @@ function symKey(resolved2) {
   return `${resolved2.provider}|${resolved2.ticker.trim().toUpperCase()}`;
 }
 var SYMBOL_INFO_TTL_MS = 10 * 6e4;
+var POLL_FETCH_TIMEOUT_MS = 1e4;
 async function safeBars(provider, ticker, tf, range) {
   try {
-    return await provider.getBars(ticker, tf, range);
+    return orderBars(await provider.getBars(ticker, tf, range), tf);
   } catch (e) {
     if (isDataUnavailableError(e)) throw refusalOf(e, ticker, tf);
     console.warn(`[vela] data fetch failed for ${ticker} ${tf} — ${e instanceof Error ? e.message : String(e)}`);
     return [];
   }
+}
+function orderBars(bars, tf) {
+  const sameMsAllowed = isVariableDurationTimeframe(tf);
+  let ordered = true;
+  for (let i = 1; i < bars.length && ordered; i += 1) ordered = isAfter(bars[i], bars[i - 1], sameMsAllowed);
+  if (ordered) return bars;
+  const sorted = [...bars].sort((a, b) => a.time - b.time || (a.seq ?? 0) - (b.seq ?? 0));
+  const out = [];
+  for (const bar of sorted) {
+    const last = out[out.length - 1];
+    if (last && !isAfter(bar, last, sameMsAllowed)) out[out.length - 1] = bar;
+    else out.push(bar);
+  }
+  return out;
+}
+function isAfter(bar, prev2, sameMsAllowed) {
+  if (bar.time !== prev2.time) return bar.time > prev2.time;
+  if (!sameMsAllowed) return false;
+  return bar.seq === void 0 || prev2.seq === void 0 || bar.seq > prev2.seq;
 }
 function refusalOf(e, ticker, tf) {
   if (e.symbol !== void 0 && e.timeframe !== void 0) return e;
@@ -1437,7 +1172,7 @@ function refusalOf(e, ticker, tf) {
 }
 async function safeAdapterBars(adapter, ctx, range) {
   try {
-    return await adapter.getBars(ctx, range);
+    return orderBars(await adapter.getBars(ctx, range), ctx.timeframe);
   } catch (e) {
     if (isDataUnavailableError(e)) throw refusalOf(e, ctx.ticker, ctx.timeframe);
     console.warn(`[vela] series adapter "${adapter.id}" fetch failed for ${ctx.ticker} ${ctx.timeframe} — ${e instanceof Error ? e.message : String(e)}`);
@@ -1477,7 +1212,14 @@ var RegistryFetchFeed = class {
     if (matchSeriesAdapter(tf, provider, name ?? "")) return null;
     if (!provider.getBarsProgressive) return null;
     try {
-      return await provider.getBarsProgressive(ticker, tf, { limit: cfg.bars ?? 500, session: cfg.session }, onBatch, opts);
+      const bars = await provider.getBarsProgressive(
+        ticker,
+        tf,
+        { limit: cfg.bars ?? 500, session: cfg.session },
+        (batch) => onBatch(orderBars(batch, tf)),
+        opts
+      );
+      return orderBars(bars, tf);
     } catch (e) {
       if (isDataUnavailableError(e)) throw refusalOf(e, ticker, tf);
       console.warn(`[vela] progressive fetch failed for ${ticker} ${tf} — ${e instanceof Error ? e.message : String(e)}`);
@@ -1504,18 +1246,27 @@ var RegistryFetchFeed = class {
     if (adapter) {
       const ctx = this.adapterContext(name ?? "", provider, ticker, tf, cfg.session);
       if (adapter.subscribe) return adapter.subscribe(ctx, onBar);
-      return this.poll(() => adapter.getBars(ctx, { limit: 2, session: cfg.session }), onBar);
+      return this.poll(async () => orderBars(await adapter.getBars(ctx, { limit: 2, session: cfg.session }), tf), onBar);
     }
     if (provider.subscribe) return provider.subscribe(ticker, tf, onBar, cfg.session ? { session: cfg.session } : void 0);
-    return this.poll(() => provider.getBars(ticker, tf, { limit: 2, session: cfg.session }), onBar);
+    return this.poll(async () => orderBars(await provider.getBars(ticker, tf, { limit: 2, session: cfg.session }), tf), onBar);
   }
   poll(fetchLatest, onBar) {
     let stopped = false;
     let timer = null;
+    let fetchTimer = null;
     const poll = async () => {
       if (stopped) return;
       try {
-        const bars = await fetchLatest();
+        const bars = await Promise.race([
+          fetchLatest(),
+          new Promise((_, reject) => {
+            fetchTimer = setTimeout(() => reject(new Error("live poll fetch timed out")), POLL_FETCH_TIMEOUT_MS);
+          })
+        ]).finally(() => {
+          if (fetchTimer) clearTimeout(fetchTimer);
+          fetchTimer = null;
+        });
         if (stopped) return;
         for (const b of bars) onBar(b);
       } catch (e) {
@@ -1531,6 +1282,7 @@ var RegistryFetchFeed = class {
     return () => {
       stopped = true;
       if (timer) clearTimeout(timer);
+      if (fetchTimer) clearTimeout(fetchTimer);
     };
   }
 };
@@ -1804,6 +1556,48 @@ var DrawingsControl = class {
   all() {
     return this.ctrl.all();
   }
+  /** The drawings' groups (the object tree's bundles), as copies. They persist with the
+   *  drawings in {@link toJSON}. */
+  groups() {
+    return this.ctrl.groups();
+  }
+  /** Replace the drawings' groups — for a host-side tree or list. Members that are not
+   *  drawings on this chart, or that an earlier group already holds, are left out.
+   *  Fires `drawing:groups` when the groups changed; not an undo step. */
+  setGroups(groups) {
+    this.ctrl.setGroups(groups);
+    return this;
+  }
+  /**
+   * A drawing's price at a time: a line's level there, a curve's value. This is what an
+   * alert on a drawing compares the price with. Null where the drawing has no value (off
+   * its ends), for an unknown id, and for a type that reports none.
+   */
+  valueAt(id, time) {
+    return this.ctrl.valueAt(id, time);
+  }
+  /** The values a drawing reports (the ones the data window lists for it). */
+  readout(id) {
+    return this.ctrl.readout(id);
+  }
+  /** The drawing under a plot pixel, and the named part of it there (null over its plain
+   *  body). Null when no drawing is there, or without renderer support. */
+  at(x, y) {
+    return this.ctrl.at(x, y);
+  }
+  /** The drawing the pointer is over right now, and the named part of it there. Follow
+   *  `drawing:hover` for changes. */
+  hovered() {
+    return this.ctrl.hovered();
+  }
+  /**
+   * Give the magnet more to snap to. While a drawing is placed or reshaped, `source` is
+   * asked for targets near the pointer: a point (`{ time, price }`), a level (`{ price }`)
+   * or a time (`{ time }`). Returns the function that removes the source.
+   */
+  addSnapSource(source) {
+    return this.ctrl.addSnapSource(source);
+  }
   /** Snapshot all drawings as a versioned document (persistence). */
   toJSON() {
     return this.ctrl.toJSON();
@@ -1837,7 +1631,8 @@ var DrawingsControl = class {
     return this.ctrl.toolDefaults();
   }
   /** Replace every tool's remembered settings (e.g. restoring persisted prefs). Malformed
-   *  entries and unknown types are dropped. Follow changes on `drawing:defaults`. */
+   *  entries are dropped; the settings of a tool that is not registered are kept for the
+   *  day it is. Follow changes on `drawing:defaults`. */
   setToolDefaults(map2) {
     this.ctrl.setToolDefaults(map2);
     return this;
@@ -1990,842 +1785,6 @@ var ReplayControl = class {
   setTicks(source) {
     this.ctrl.replaySetTicks(source);
     return this;
-  }
-};
-
-// src/core/util/wall-clock.ts
-var BOUNDARY_SLACK_MS = 5;
-var MAX_CORRECTION_MS = 2 * 6e4;
-var MAX_LEARNING_INTERVAL_MS = 60 * 6e4;
-var CLOCK_STEP_MS = 1e3;
-var monotonicNow = () => typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
-var ClockCorrection = class {
-  constructor(deviceNow = () => Date.now(), monotonic = monotonicNow) {
-    this.deviceNow = deviceNow;
-    this.monotonic = monotonic;
-    /** How far behind the device clock is proven to run, in ms (0: nothing proves it slow). */
-    this.behindMs = 0;
-    /** Device clock minus monotonic clock at the last read: a jump in it is a clock step. */
-    this.skew = null;
-  }
-  /** A candle opening at `openMs`, on an `intervalMs` cadence, has just arrived. */
-  observeCandle(openMs, intervalMs) {
-    if (!Number.isFinite(openMs) || !(intervalMs > 0) || intervalMs > MAX_LEARNING_INTERVAL_MS) return;
-    const ahead = openMs - this.readDevice();
-    if (ahead > this.behindMs && ahead <= MAX_CORRECTION_MS) this.behindMs = ahead;
-  }
-  /** How many ms the device clock is proven to run behind (0 when nothing proves it slow). */
-  get offsetMs() {
-    this.readDevice();
-    return this.behindMs;
-  }
-  /** The corrected time (epoch ms): the device clock plus the proven lag. */
-  now() {
-    return this.readDevice() + this.behindMs;
-  }
-  /** Forget what was learned. */
-  reset() {
-    this.behindMs = 0;
-    this.skew = null;
-  }
-  /** Read the device clock, dropping the correction when the clock was set or the machine slept. */
-  readDevice() {
-    const device = this.deviceNow();
-    const skew = device - this.monotonic();
-    if (this.skew !== null && Math.abs(skew - this.skew) > CLOCK_STEP_MS) this.behindMs = 0;
-    this.skew = skew;
-    return device;
-  }
-};
-var clockCorrection = new ClockCorrection();
-var SecondClock = class _SecondClock {
-  constructor(now2 = () => clockCorrection.now()) {
-    this.now = now2;
-    this.subs = /* @__PURE__ */ new Set();
-    this.timer = null;
-  }
-  onTick(cb) {
-    this.subs.add(cb);
-    if (this.timer == null) this.arm();
-    return () => {
-      this.subs.delete(cb);
-      if (this.subs.size === 0 && this.timer != null) {
-        clearTimeout(this.timer);
-        this.timer = null;
-      }
-    };
-  }
-  /** Milliseconds from `now` to just past the next second boundary. */
-  static delayToNextSecond(now2) {
-    const intoSecond = (now2 % 1e3 + 1e3) % 1e3;
-    return 1e3 - intoSecond + BOUNDARY_SLACK_MS;
-  }
-  arm() {
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      const now2 = this.now();
-      for (const cb of this.subs) cb(now2);
-      if (this.subs.size > 0) this.arm();
-    }, _SecondClock.delayToNextSecond(this.now()));
-  }
-};
-
-// src/core/drawings/defaults.ts
-function captureToolDefaults(d) {
-  const out = { style: { ...d.style } };
-  if (d.text) {
-    const { value: _value, ...styling } = d.text;
-    out.text = styling;
-  }
-  const props = d.serialize().props;
-  if (props !== void 0) out.props = clonePlain(props);
-  return out;
-}
-function applyToolDefaults(d, defaults2) {
-  if (!defaults2) return;
-  if (defaults2.style) d.style = { ...d.style, ...defaults2.style };
-  if (defaults2.text) d.text = { ...d.text ?? defaultText(), ...defaults2.text, value: d.text?.value ?? "" };
-  if (defaults2.props) d.applyProps(clonePlain(defaults2.props));
-}
-function sameToolDefaults(a, b) {
-  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-}
-function sanitizeToolDefaults(raw) {
-  if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const r = raw;
-  const obj = (v) => v != null && typeof v === "object" && !Array.isArray(v) ? v : void 0;
-  const out = {};
-  const style = obj(r.style);
-  if (style) out.style = style;
-  const text = obj(r.text);
-  if (text) {
-    const { value: _value, ...styling } = text;
-    out.text = styling;
-  }
-  const props = obj(r.props);
-  if (props) out.props = props;
-  return out.style || out.text || out.props ? out : null;
-}
-var TEMPLATE_NAME_MAX = 60;
-function sanitizeToolTemplates(raw) {
-  if (!Array.isArray(raw)) return [];
-  const byName = /* @__PURE__ */ new Map();
-  for (const entry of raw) {
-    if (entry == null || typeof entry !== "object") continue;
-    const e = entry;
-    const name = typeof e.name === "string" ? e.name.trim().slice(0, TEMPLATE_NAME_MAX) : "";
-    const settings = sanitizeToolDefaults(e.settings);
-    if (name && settings) byName.set(name, { name, settings });
-  }
-  return [...byName.values()];
-}
-var LINE_TOOLS = /* @__PURE__ */ new Set(["trendline", "ray", "extendedline", "hline", "hray", "vline", "crossline", "infoline", "trendangle"]);
-var AREA_TOOLS = /* @__PURE__ */ new Set(["box", "rotatedrect", "ellipse", "circle", "triangle", "parallelchannel", "disjointchannel", "flattopbottom"]);
-function builtinToolTemplates(type) {
-  if (LINE_TOOLS.has(type)) {
-    return [
-      { name: "Support", label: msg("drawing.template.support", "Support"), settings: { style: { lineColor: BULLISH, lineWidth: 2, lineStyle: "solid" } } },
-      { name: "Resistance", label: msg("drawing.template.resistance", "Resistance"), settings: { style: { lineColor: BEARISH, lineWidth: 2, lineStyle: "solid" } } },
-      { name: "Projection", label: msg("drawing.template.projection", "Projection"), settings: { style: { lineColor: NEUTRAL, lineWidth: 1, lineStyle: "dashed" } } }
-    ];
-  }
-  if (AREA_TOOLS.has(type)) {
-    return [
-      { name: "Demand", label: msg("drawing.template.demand", "Demand"), settings: { style: { lineColor: BULLISH, fillColor: `${BULLISH}26` } } },
-      { name: "Supply", label: msg("drawing.template.supply", "Supply"), settings: { style: { lineColor: BEARISH, fillColor: `${BEARISH}26` } } }
-    ];
-  }
-  return [];
-}
-
-// src/core/drawings/effectiveColor.ts
-var VALID_FILL = VALID;
-var INVALID_FILL = INVALID;
-function effectiveFillColor(d, theme) {
-  if (d instanceof PatternDrawing) {
-    if (!d.fillTriangles().length) return null;
-    const valid = d.valid();
-    return d.style.fillColor ?? (valid == null ? d.style.lineColor : valid ? VALID_FILL : INVALID_FILL);
-  }
-  if (d instanceof CalloutBase) return d.style.fillColor ?? theme.background;
-  return d.style.fillColor ?? null;
-}
-
-// src/core/drawings/DrawingHistory.ts
-var DrawingHistory = class {
-  // transaction nesting (re-entrancy)
-  constructor(cap = 100) {
-    this.cap = cap;
-    this.undoStack = [];
-    this.redoStack = [];
-    this.pending = null;
-    // pre-mutation snapshot of the open transaction
-    this.dirtied = false;
-    // promoted-once guard within a transaction
-    this.depth = 0;
-  }
-  /** Open a transaction; `snapshot` is the model state BEFORE any mutation in it. */
-  begin(snapshot) {
-    this.depth += 1;
-    if (this.depth === 1) {
-      this.pending = clonePlain(snapshot);
-      this.dirtied = false;
-    }
-  }
-  /** The first mutation inside the open transaction → push the pre-snapshot once. */
-  markDirty() {
-    if (this.depth === 0 || this.dirtied || !this.pending) return;
-    this.push(this.pending);
-    this.dirtied = true;
-  }
-  /** Close the transaction; if nothing mutated, the snapshot is dropped (no entry). */
-  commit() {
-    if (this.depth === 0) return;
-    this.depth -= 1;
-    if (this.depth === 0) {
-      this.pending = null;
-      this.dirtied = false;
-    }
-  }
-  /** Abort the open transaction (the caller rolled its mutation back); no entry. */
-  abort() {
-    this.commit();
-  }
-  /** Atomic step: record the pre-mutation snapshot as one undo entry (or fold into an open txn). */
-  record(before) {
-    if (this.depth > 0) {
-      this.markDirty();
-      return;
-    }
-    this.push(clonePlain(before));
-  }
-  /** Undo: returns the document to restore (push `current` onto redo), or null if empty. */
-  undo(current) {
-    const prev2 = this.undoStack.pop();
-    if (!prev2) return null;
-    this.redoStack.push(clonePlain(current));
-    return prev2;
-  }
-  /** Redo: returns the document to restore (push `current` onto undo), or null if empty. */
-  redo(current) {
-    const next = this.redoStack.pop();
-    if (!next) return null;
-    this.undoStack.push(clonePlain(current));
-    return next;
-  }
-  canUndo() {
-    return this.undoStack.length > 0;
-  }
-  canRedo() {
-    return this.redoStack.length > 0;
-  }
-  /** Drop all history (context switch — e.g. `fromJSON`). */
-  clear() {
-    this.undoStack = [];
-    this.redoStack = [];
-    this.pending = null;
-    this.dirtied = false;
-    this.depth = 0;
-  }
-  push(doc) {
-    this.undoStack.push(doc);
-    if (this.undoStack.length > this.cap) this.undoStack.shift();
-    this.redoStack = [];
-  }
-};
-
-// src/core/drawings/DrawingController.ts
-function factoryDefaults(d) {
-  const fresh = createDrawing(d.type, { paneId: d.paneId });
-  return fresh ? captureToolDefaults(fresh) : void 0;
-}
-var DrawingController = class {
-  constructor(renderer, events, option, seriesGateway, i18n = () => null) {
-    this.events = events;
-    this.i18n = i18n;
-    this.store = new DrawingStore();
-    this.history = new DrawingHistory();
-    this.activeTool = null;
-    /** Mirror of the renderer's sticky magnet mode (the renderer default is 'off'). */
-    this.snapMode = "off";
-    /** When on, finishing a drawing leaves the tool armed (instead of one-shot disarm). */
-    this.stayInDrawingMode = false;
-    /** When on, the drawings belong to the chart's symbol: a switch to another one removes them. */
-    this.clearOnSymbolChange = false;
-    /** Mirror of the renderer-local mode (measure/eraser/none). */
-    this.mode = null;
-    /** FAVORITE tool types (insertion-ordered) — user prefs, not document data. */
-    this.favs = /* @__PURE__ */ new Set();
-    this.selectedIds = [];
-    // ordered; [0] is the primary (settings-popup) selection
-    this.clipboard = [];
-    // in-memory copy buffer (per chart)
-    /** Per-tool remembered settings — the last drawing of each type the user styled seeds the next. */
-    this.defaults = /* @__PURE__ */ new Map();
-    /** Per-tool saved looks ("styles"), in the order they were saved. */
-    this.templates = /* @__PURE__ */ new Map();
-    this.subs = [];
-    this.enabled = !!renderer.capabilities.userDrawings && !!renderer.userDrawingsPort;
-    this.port = this.enabled ? renderer.userDrawingsPort : null;
-    this.toolbarOption = option;
-    this.clearOnSymbolChange = typeof option === "object" && option.clearOnSymbolChange === true;
-    if (this.port) {
-      const { definition, visible } = buildToolbar(option, this.i18n());
-      this.port.setToolbar(definition);
-      this.port.showToolbar(visible);
-      if (seriesGateway) this.port.setSeriesGateway?.(seriesGateway);
-      this.subs.push(this.port.onDrawingIntent((i) => this.onIntent(i)));
-      this.subs.push(this.store.onChange(() => this.sync()));
-    }
-  }
-  /** Whether the active renderer supports interactive drawings. */
-  get supported() {
-    return this.enabled;
-  }
-  // ── tool / toolbar control ──
-  setTool(type) {
-    if (!this.port) return;
-    const changed = type !== this.activeTool;
-    this.activeTool = type;
-    const defaults2 = type ? this.defaults.get(type) : void 0;
-    this.port.setActiveTool(type, defaults2?.style, defaults2);
-    if (changed) this.events.emit("drawing:tool", { type });
-  }
-  getTool() {
-    return this.activeTool;
-  }
-  // ── magnet + renderer-local modes (measure/eraser) ──
-  // The renderer owns the states and their mutual exclusion; the core holds a MIRROR
-  // driven from both ends: facade setters push port commands, in-chart toolbar clicks
-  // arrive as intents. Equal values no-op on either path, which keeps the
-  // command→intent echo loop convergent.
-  getSnapMode() {
-    return this.snapMode;
-  }
-  setSnapMode(mode) {
-    if (!this.port || mode === this.snapMode) return;
-    this.snapMode = mode;
-    this.port.setSnapMode?.(mode);
-    this.events.emit("drawing:snap", { mode });
-  }
-  getStayMode() {
-    return this.stayInDrawingMode;
-  }
-  setStayMode(on) {
-    if (!this.port || on === this.stayInDrawingMode) return;
-    this.stayInDrawingMode = on;
-    this.port.setStayMode?.(on);
-    this.events.emit("drawing:stay", { on });
-  }
-  getMode() {
-    return this.mode;
-  }
-  setMode(mode) {
-    if (!this.port || mode === this.mode) return;
-    this.mode = mode;
-    this.port.setMode?.(mode);
-    this.events.emit("drawing:mode", { mode });
-  }
-  showToolbar(visible) {
-    this.port?.showToolbar(visible);
-  }
-  /** The favorite tool types, in the order they were starred. */
-  favorites() {
-    return [...this.favs];
-  }
-  isFavorite(type) {
-    return this.favs.has(type);
-  }
-  /** Star/unstar one tool. Unknown types are ignored; no-ops don't emit. */
-  setFavorite(type, on) {
-    if (!getDrawingType(type)) return;
-    if (on === this.favs.has(type)) return;
-    if (on) this.favs.add(type);
-    else this.favs.delete(type);
-    this.pushFavorites();
-  }
-  /** Replace the whole favorite set (bulk restore) — unknown types are dropped. */
-  setFavorites(types) {
-    const next = types.filter((t9) => getDrawingType(t9) != null);
-    if (next.length === this.favs.size && next.every((t9) => this.favs.has(t9))) return;
-    this.favs = new Set(next);
-    this.pushFavorites();
-  }
-  pushFavorites() {
-    const list = [...this.favs];
-    this.port?.setFavorites?.(list);
-    this.events.emit("drawing:favorites", { favorites: list });
-  }
-  /** Every tool's remembered settings, by type (plain JSON — persist it as-is). */
-  toolDefaults() {
-    const out = {};
-    for (const [type, d] of this.defaults) out[type] = clonePlain(d);
-    return out;
-  }
-  /** Replace every tool's remembered settings (restoring persisted prefs). Unknown types and
-   *  malformed entries are dropped; an unchanged set is a no-op and emits nothing. */
-  setToolDefaults(map2) {
-    const next = /* @__PURE__ */ new Map();
-    for (const [type, raw] of Object.entries(map2 ?? {})) {
-      if (!getDrawingType(type)) continue;
-      const d = sanitizeToolDefaults(raw);
-      if (d) next.set(type, clonePlain(d));
-    }
-    const changed = /* @__PURE__ */ new Set([...this.defaults.keys(), ...next.keys()]);
-    for (const type of [...changed]) if (sameToolDefaults(this.defaults.get(type), next.get(type))) changed.delete(type);
-    if (changed.size === 0) return;
-    this.defaults.clear();
-    for (const [type, d] of next) this.defaults.set(type, d);
-    if (this.activeTool && changed.has(this.activeTool)) this.setTool(this.activeTool);
-    for (const type of changed) this.events.emit("drawing:defaults", { type });
-  }
-  /** Forget a tool's remembered settings (every tool's when `type` is omitted) — new drawings
-   *  start from the factory defaults again. */
-  resetToolDefaults(type) {
-    const types = type ? this.defaults.has(type) ? [type] : [] : [...this.defaults.keys()];
-    for (const t9 of types) {
-      this.defaults.delete(t9);
-      this.events.emit("drawing:defaults", { type: t9 });
-    }
-  }
-  /** Every tool's saved looks, by type (plain JSON — persist it as-is). */
-  toolTemplates() {
-    const out = {};
-    for (const [type, list] of this.templates) out[type] = clonePlain(list);
-    return out;
-  }
-  /** Replace every tool's saved looks (restoring persisted prefs). Unknown types and
-   *  malformed entries are dropped; an unchanged set is a no-op and emits nothing. */
-  setToolTemplates(map2) {
-    const next = /* @__PURE__ */ new Map();
-    for (const [type, raw] of Object.entries(map2 ?? {})) {
-      if (!getDrawingType(type)) continue;
-      const list = sanitizeToolTemplates(raw);
-      if (list.length > 0) next.set(type, list);
-    }
-    const changed = [.../* @__PURE__ */ new Set([...this.templates.keys(), ...next.keys()])].filter(
-      (t9) => JSON.stringify(this.templates.get(t9) ?? []) !== JSON.stringify(next.get(t9) ?? [])
-    );
-    if (changed.length === 0) return;
-    this.templates = next;
-    this.pushTemplates();
-    for (const type of changed) this.events.emit("drawing:templates", { type });
-  }
-  /** Save the given settings as a named look for a tool (a same-named one is replaced). */
-  saveToolTemplate(type, name, settings) {
-    if (!getDrawingType(type)) return;
-    const [entry] = sanitizeToolTemplates([{ name, settings }]);
-    if (!entry) return;
-    const list = (this.templates.get(type) ?? []).filter((t9) => t9.name !== entry.name);
-    this.templates.set(type, [...list, clonePlain(entry)]);
-    this.pushTemplates();
-    this.events.emit("drawing:templates", { type });
-  }
-  /** Delete a tool's saved look by name. */
-  removeToolTemplate(type, name) {
-    const list = this.templates.get(type);
-    if (!list?.some((t9) => t9.name === name)) return;
-    const rest = list.filter((t9) => t9.name !== name);
-    if (rest.length > 0) this.templates.set(type, rest);
-    else this.templates.delete(type);
-    this.pushTemplates();
-    this.events.emit("drawing:templates", { type });
-  }
-  pushTemplates() {
-    this.port?.setToolTemplates?.(this.toolTemplates());
-  }
-  setToolbar(option) {
-    this.toolbarOption = option;
-    this.port?.setToolbar(buildToolbar(option, this.i18n()).definition);
-  }
-  /** The chart's language changed: hand the renderer the toolbar relabelled in it. */
-  relocalize() {
-    this.port?.setToolbar(buildToolbar(this.toolbarOption, this.i18n()).definition);
-  }
-  /** Display (or clear) another chart's in-progress placement as a ghost — silently
-   *  inert on a renderer without the optional `setExternalGhost` seam. */
-  setExternalGhost(doc) {
-    this.port?.setExternalGhost?.(doc);
-  }
-  /** Push per-tool shortcut hints (pre-formatted display strings) to the toolbar flyouts. */
-  setToolShortcuts(map2) {
-    this.port?.setToolShortcuts?.(map2);
-  }
-  // ── programmatic CRUD (facade-facing) ── each is one undo step
-  add(type, init = {}) {
-    if (!this.enabled) return null;
-    const defaults2 = this.defaults.get(type);
-    const d = createDrawing(type, {
-      id: this.store.nextId(),
-      paneId: init.paneId ?? "price",
-      anchors: init.anchors,
-      text: init.text,
-      zIndex: init.zIndex ?? this.startZ(type, init.paneId ?? "price")
-    });
-    if (!d) return null;
-    applyToolDefaults(d, defaults2);
-    if (init.style) d.style = { ...d.style, ...init.style };
-    if (init.text) d.text = { ...d.text ?? init.text, ...init.text };
-    if (init.props) d.applyProps(init.props);
-    this.history.record(this.store.serialize());
-    this.store.add(d);
-    this.captureDefaults(d.id);
-    this.events.emit("drawing:created", { id: d.id });
-    return d;
-  }
-  remove(id) {
-    this.deleteMany([id]);
-  }
-  /** Apply a partial record to a drawing (headless write-back from a custom UI). */
-  update(id, patch) {
-    const before = this.store.serialize();
-    const cur = patch.style ? this.store.get(id) : void 0;
-    const resolved2 = patch.style && cur ? { ...patch, style: { ...cur.style, ...patch.style } } : patch;
-    if (this.updateDrawing(id, resolved2)) {
-      this.history.record(before);
-      this.events.emit("drawing:edited", { id });
-    }
-  }
-  /** Apply several partial records as ONE undo step (e.g. hiding/locking/reordering a group). */
-  updateMany(patches) {
-    this.history.begin(this.store.serialize());
-    for (const { id, patch } of patches) {
-      if (this.updateDrawing(id, patch)) {
-        this.history.markDirty();
-        this.events.emit("drawing:edited", { id });
-      }
-    }
-    this.history.commit();
-  }
-  /** Delete several drawings as ONE undo step (the public face of {@link deleteMany}). */
-  removeMany(ids) {
-    this.deleteMany(ids);
-  }
-  /** Delete every drawing as ONE undo step. */
-  clear() {
-    this.deleteMany(this.store.serialize().drawings.map((d) => d.id));
-  }
-  /** Whether a symbol change empties the chart of its drawings (see {@link onSymbolChange}). */
-  getClearOnSymbolChange() {
-    return this.clearOnSymbolChange;
-  }
-  setClearOnSymbolChange(on) {
-    this.clearOnSymbolChange = on;
-  }
-  /**
-   * The chart is switching to another symbol. With {@link setClearOnSymbolChange} on, its
-   * drawings belonged to the symbol it leaves: they go the way a replaced document does,
-   * with the undo history and no `drawing:removed`, since the user removed nothing.
-   */
-  onSymbolChange() {
-    if (this.clearOnSymbolChange && this.store.serialize().drawings.length > 0) this.replace(null, "symbol");
-  }
-  setLocked(id, v) {
-    const before = this.store.serialize();
-    this.history.record(before);
-    this.store.setLocked(id, v);
-    this.events.emit("drawing:edited", { id });
-  }
-  setVisible(id, v) {
-    const before = this.store.serialize();
-    this.history.record(before);
-    this.store.setVisible(id, v);
-    this.events.emit("drawing:edited", { id });
-  }
-  bringToFront(id) {
-    const before = this.store.serialize();
-    this.history.record(before);
-    this.store.bringToFront(id, this.seriesTopZ(this.store.get(id)?.paneId));
-    this.events.emit("drawing:edited", { id });
-  }
-  sendToBack(id) {
-    const before = this.store.serialize();
-    this.history.record(before);
-    this.store.sendToBack(id, this.seriesBottomZ(this.store.get(id)?.paneId));
-    this.events.emit("drawing:edited", { id });
-  }
-  /** The top of the pane's series stack — what a front drawing has to clear. 0 when the
-   *  renderer keeps drawings on their own layer (no shared z space). */
-  seriesTopZ(paneId) {
-    return paneId !== void 0 ? this.port?.stackRange?.(paneId)?.front ?? 0 : 0;
-  }
-  /** The bottom of the pane's series stack — what a backmost drawing has to undercut. */
-  seriesBottomZ(paneId) {
-    return paneId !== void 0 ? this.port?.stackRange?.(paneId)?.back ?? 1 : 1;
-  }
-  /** Where a NEW drawing starts: just under the pane's price so the candles read on top of it
-   *  (falling back to just under the pane's top series where there is no price — a study
-   *  pane). Half a key down never ties a series; drawings tying each other paint in insertion
-   *  order, so consecutive new drawings still stack newest-in-front. Undefined without a
-   *  shared z space — the store then places it over the other drawings, its own layer's top.
-   *  A type that COVERS the series (an opaque inset, `coversSeries`) instead starts just
-   *  above the whole stack — under the candles its content would be buried. */
-  startZ(type, paneId) {
-    const range = this.port?.stackRange?.(paneId);
-    if (!range) return void 0;
-    if (getDrawingType(type)?.coversSeries) return range.front + 0.5;
-    return (range.price ?? range.front) - 0.5;
-  }
-  /** Programmatically select drawings (host UI → chart): shows the on-chart handles + toolbar.
-   *  `additive` toggles membership (matching shift-click) instead of replacing. */
-  select(ids, additive = false) {
-    this.setSelection(ids, additive);
-  }
-  /** Open a drawing's on-chart settings popup (and select it) — a click on it, driven from a host UI. */
-  openSettings(id) {
-    this.port?.openSettings(id);
-  }
-  // ── undo / redo (core-owned; works even without renderer support) ──
-  undo() {
-    const next = this.history.undo(this.store.serialize());
-    if (!next) return;
-    this.restoreSnapshot(next);
-    this.events.emit("drawing:history", { action: "undo" });
-  }
-  redo() {
-    const next = this.history.redo(this.store.serialize());
-    if (!next) return;
-    this.restoreSnapshot(next);
-    this.events.emit("drawing:history", { action: "redo" });
-  }
-  canUndo() {
-    return this.history.canUndo();
-  }
-  canRedo() {
-    return this.history.canRedo();
-  }
-  // ── clone / clipboard ──
-  /** Duplicate drawings in place (clones land on the source, auto-selected → "duplicate then drag"). */
-  duplicate(ids) {
-    if (!this.enabled) return [];
-    const sources = this.resolve(ids);
-    if (sources.length === 0) return [];
-    return this.insertClones(sources.map((d) => d.serialize()));
-  }
-  clone(id) {
-    return this.duplicate([id])[0] ?? null;
-  }
-  /** Copy drawings into the in-memory clipboard (no model change, no event). */
-  copy(ids) {
-    const docs = this.resolve(ids).map((d) => clonePlain(d.serialize()));
-    if (docs.length) this.clipboard = docs;
-  }
-  paste() {
-    if (!this.enabled || this.clipboard.length === 0) return [];
-    return this.insertClones(this.clipboard);
-  }
-  all() {
-    return this.store.serialize().drawings;
-  }
-  // ── persistence (works regardless of renderer support) ──
-  toJSON() {
-    return this.store.serialize();
-  }
-  fromJSON(doc) {
-    this.replace(doc, "load");
-  }
-  /** Put `doc` in place of every drawing and say so: nothing else tells a list, a count
-   *  or a store of drawings that the set under it changed. */
-  replace(doc, cause) {
-    this.history.clear();
-    this.selectedIds = [];
-    this.store.load(doc);
-    this.events.emit("drawing:replaced", { cause });
-  }
-  destroy() {
-    for (const u of this.subs) u();
-    this.subs.length = 0;
-  }
-  // ── internals ──
-  /** Set/extend the selection. `additive` toggles membership (shift-click) vs replacing it. */
-  setSelection(ids, additive = false) {
-    let next;
-    if (additive) {
-      next = [...this.selectedIds];
-      for (const id of ids) {
-        const at = next.indexOf(id);
-        if (at >= 0) next.splice(at, 1);
-        else next.push(id);
-      }
-    } else {
-      next = [...ids];
-    }
-    this.selectedIds = next.filter((id) => this.store.has(id));
-    this.announceSelection();
-  }
-  /** Push the selection to the renderer and announce it (primary + the full list). */
-  announceSelection() {
-    this.port?.setSelection(this.selectedIds);
-    this.events.emit("drawing:selected", { id: this.selectedIds[0] ?? null, ids: [...this.selectedIds] });
-  }
-  /** Restore a history snapshot, reconciling selection against what survived. */
-  restoreSnapshot(doc) {
-    this.store.load(doc);
-    this.selectedIds = this.selectedIds.filter((id) => this.store.has(id));
-    this.announceSelection();
-  }
-  /** Delete drawings as one undo step; prune them from the selection. */
-  deleteMany(ids) {
-    this.history.begin(this.store.serialize());
-    const removed = [];
-    for (const id of ids) {
-      if (this.store.remove(id)) removed.push(id);
-      this.history.markDirty();
-    }
-    this.history.commit();
-    if (removed.length === 0) return;
-    const survivors = this.selectedIds.filter((id) => this.store.has(id));
-    if (survivors.length !== this.selectedIds.length) this.setSelection(survivors);
-    for (const id of removed) this.events.emit("drawing:removed", { id });
-  }
-  /** Add clones (fresh ids, fresh mount-order z) as one undo step + select them. */
-  insertClones(docs) {
-    this.history.begin(this.store.serialize());
-    const clones = [];
-    for (const doc of docs) {
-      const d = deserializeDrawing({ ...doc, id: this.store.nextId() });
-      if (!d) continue;
-      this.store.add(d);
-      this.history.markDirty();
-      clones.push(d);
-    }
-    this.history.commit();
-    if (clones.length) {
-      this.setSelection(clones.map((c) => c.id));
-      for (const c of clones) this.events.emit("drawing:created", { id: c.id });
-    }
-    return clones;
-  }
-  resolve(ids) {
-    return ids.map((id) => this.store.get(id)).filter((d) => d != null);
-  }
-  /** `store.update` that remembers the drawing's settings only when the patch changed them:
-   *  moving an older drawing must not hand its look back to the tool. */
-  updateDrawing(id, patch) {
-    const cur = this.store.get(id);
-    const before = cur ? captureToolDefaults(cur) : void 0;
-    if (!this.store.update(id, patch)) return false;
-    const after = this.store.get(id);
-    if (after && !sameToolDefaults(before, captureToolDefaults(after))) this.captureDefaults(id);
-    return true;
-  }
-  /** Remember a drawing's settings as its tool's defaults (they seed the next one), and
-   *  announce a real change so a host can save it. */
-  captureDefaults(id) {
-    const d = this.store.get(id);
-    if (!d) return;
-    const captured = captureToolDefaults(d);
-    const next = sameToolDefaults(captured, factoryDefaults(d)) ? void 0 : captured;
-    if (sameToolDefaults(this.defaults.get(d.type), next)) return;
-    if (next) this.defaults.set(d.type, next);
-    else this.defaults.delete(d.type);
-    this.events.emit("drawing:defaults", { type: d.type });
-  }
-  sync() {
-    this.port?.syncDrawings(this.store.serialize().drawings);
-  }
-  /** Renderer gesture → authoritative store mutation + event. */
-  onIntent(i) {
-    switch (i.kind) {
-      case "arm":
-        this.setTool(i.type);
-        break;
-      case "draft":
-        this.events.emit("drawing:draft", { doc: i.doc });
-        break;
-      case "create": {
-        const before = this.store.serialize();
-        const d = deserializeDrawing({ ...i.doc, id: this.store.nextId() });
-        if (!d) return;
-        applyToolDefaults(d, this.defaults.get(d.type));
-        if (!d.zIndex) d.zIndex = this.startZ(d.type, d.paneId) ?? 0;
-        this.history.record(before);
-        this.store.add(d);
-        this.captureDefaults(d.id);
-        this.events.emit("drawing:created", { id: d.id });
-        break;
-      }
-      case "edit": {
-        const before = this.store.serialize();
-        if (this.updateDrawing(i.doc.id, i.doc)) {
-          this.history.record(before);
-          this.events.emit("drawing:edited", { id: i.doc.id });
-        }
-        break;
-      }
-      case "edit-many": {
-        this.history.begin(this.store.serialize());
-        for (const doc of i.docs) {
-          if (this.updateDrawing(doc.id, doc)) {
-            this.history.markDirty();
-            this.events.emit("drawing:edited", { id: doc.id });
-          }
-        }
-        this.history.commit();
-        break;
-      }
-      case "select":
-        this.setSelection(i.ids, i.additive);
-        break;
-      case "delete":
-        this.deleteMany(i.ids);
-        break;
-      case "reorder":
-        if (i.to === "front") this.bringToFront(i.id);
-        else this.sendToBack(i.id);
-        break;
-      case "settings":
-        this.events.emit("drawing:settings", { id: i.id });
-        break;
-      case "favorite":
-        this.setFavorite(i.type, i.on);
-        break;
-      case "template-save":
-        this.saveToolTemplate(i.type, i.name, i.settings);
-        break;
-      case "template-remove":
-        this.removeToolTemplate(i.type, i.name);
-        break;
-      case "snap-mode":
-        if (i.mode !== this.snapMode) {
-          this.snapMode = i.mode;
-          this.events.emit("drawing:snap", { mode: i.mode });
-        }
-        break;
-      case "stay-mode":
-        if (i.on !== this.stayInDrawingMode) {
-          this.stayInDrawingMode = i.on;
-          this.events.emit("drawing:stay", { on: i.on });
-        }
-        break;
-      case "mode":
-        if (i.mode !== this.mode) {
-          this.mode = i.mode;
-          this.events.emit("drawing:mode", { mode: i.mode });
-        }
-        break;
-      case "tool-finished":
-        if (!this.stayInDrawingMode && i.type !== "freehand" && i.type !== "highlighter") this.setTool(null);
-        break;
-      case "undo":
-        this.undo();
-        break;
-      case "redo":
-        this.redo();
-        break;
-      case "duplicate":
-        this.duplicate(i.ids);
-        break;
-      case "clone":
-        if (this.enabled && i.docs.length) this.insertClones(i.docs);
-        break;
-      case "copy":
-        this.copy(i.ids);
-        break;
-      case "paste":
-        this.paste();
-        break;
-    }
   }
 };
 function applyChromeTokens(el, theme) {
@@ -3028,8 +1987,9 @@ var DrawingToolbar = class {
     this.root.style.cssText = placement + `display:${this.visible ? "flex" : "none"};flex-direction:column;gap:4px;padding:6px 0;box-sizing:border-box;background:${t9.background};border-right:1px solid ${this.borderColor};color:var(--vela-fg-muted);pointer-events:auto;overflow-y:auto;overflow-x:hidden;`;
   }
   setDefinition(def) {
-    this.def = def;
-    for (const g of def.groups) {
+    this.closeFlyout();
+    this.def = { groups: def.groups.filter((g) => g.tools.length > 0 || (g.actions?.length ?? 0) > 0) };
+    for (const g of this.def.groups) {
       const first = g.tools[0];
       if (first && !this.lastUsed.has(g.id)) this.lastUsed.set(g.id, first.type);
     }
@@ -3170,12 +2130,14 @@ var DrawingToolbar = class {
     return { cell, icon: icon2, arrow };
   }
   makeGroupCell(g) {
-    const multi = g.tools.length > 1;
+    const multi = g.tools.length > 0 && g.tools.length + (g.actions?.length ?? 0) > 1;
     const { cell, icon: icon2 } = this.makeCell(this.t(g.label), {
       multi,
       onIcon: () => this.onGroupIconClick(g),
       onArrow: multi ? () => this.onArrowClick(g) : void 0
     });
+    if (g.tools.length === 0) icon2.setAttribute("aria-haspopup", "menu");
+    cell.dataset.group = g.id;
     this.groupCells.set(g.id, cell);
     this.groupIcons.set(g.id, icon2);
     return cell;
@@ -3199,10 +2161,21 @@ var DrawingToolbar = class {
     if (this.eraserActive) this.onEraser();
     this.onArm(null);
   }
-  /** Clicking the icon arms the group's last-used tool (it does NOT open the flyout). */
+  /** Clicking the icon arms the group's last-used tool (it does NOT open the flyout). A
+   *  group with no tool yet has only its menu to offer, so there the icon toggles it. */
   onGroupIconClick(group) {
-    const type = this.lastUsed.get(group.id) ?? group.tools[0]?.type;
+    if (group.tools.length === 0) {
+      this.onArrowClick(group);
+      return;
+    }
+    const type = this.toolOf(group)?.type;
     if (type) this.onArm(type);
+  }
+  /** The tool the group's icon shows and arms: its last-used one while that tool is still
+   *  listed, else its first. */
+  toolOf(group) {
+    const type = this.lastUsed.get(group.id);
+    return group.tools.find((t9) => t9.type === type) ?? group.tools[0];
   }
   /** Clicking the chevron toggles the group's flyout (same group → close; another → switch). */
   onArrowClick(group) {
@@ -3335,7 +2308,9 @@ var DrawingToolbar = class {
     if (!cell) return;
     const fly = this.beginFlyout(group.id, cell);
     const sections = group.sections ?? [{ label: "", tools: group.tools }];
-    const badge = sections.some((s) => s.tools.some((tool) => !!tool.icon));
+    const actions = group.actions ?? [];
+    const badge = sections.some((s) => s.tools.some((tool) => !!tool.icon)) || actions.some((a) => !!a.icon);
+    if (group.tools.length === 0) fly.appendChild(this.flyoutHeader(this.t(group.label)));
     for (let si = 0; si < sections.length; si++) {
       const section = sections[si];
       if (section.label) {
@@ -3358,6 +2333,21 @@ var DrawingToolbar = class {
           })
         );
       }
+    }
+    if (actions.length > 0 && group.tools.length > 0) fly.appendChild(this.flyoutSeparator());
+    for (const action of actions) {
+      fly.appendChild(
+        this.makeFlyoutItem({
+          icon: action.icon ? icon(action.icon) : void 0,
+          badge,
+          label: action.label,
+          action: action.id,
+          onSelect: () => {
+            this.closeFlyout();
+            action.run();
+          }
+        })
+      );
     }
     announceSurface(fly, true, "menu", cell);
   }
@@ -3410,6 +2400,7 @@ var DrawingToolbar = class {
     const box = badged ? "gap:10px;padding:4px 10px 4px 6px;" : "gap:8px;padding:5px 10px 5px 8px;";
     item.style.cssText = `display:flex;align-items:center;${box}cursor:pointer;color:${t9.textColor};border-radius:var(--vela-radius-sm);font:13px ${t9.fontFamily};white-space:nowrap;min-width:148px;`;
     if (opts.selected) item.dataset.selected = "1";
+    if (opts.action) item.dataset.action = opts.action;
     if (badged) {
       const badge = document.createElement("span");
       badge.className = "vela-dtb-badge";
@@ -3475,9 +2466,8 @@ var DrawingToolbar = class {
   paintGroupIcon(group) {
     const iconBtn = this.groupIcons.get(group.id);
     if (!iconBtn) return;
-    const type = this.lastUsed.get(group.id) ?? group.tools[0]?.type;
-    const tool = group.tools.find((t9) => t9.type === type) ?? group.tools[0];
-    iconBtn.innerHTML = hitHtml(tool?.icon ?? "");
+    const tool = this.toolOf(group);
+    iconBtn.innerHTML = hitHtml(tool?.icon ?? group.icon ?? EMPTY_GROUP_ICON);
     const cell = this.groupCells.get(group.id);
     if (cell) this.tipText.set(cell, this.t(tool?.label ?? group.label));
   }
@@ -3570,6 +2560,7 @@ var STAY_ICON = icon("pen-lock");
 var SYNC_ICON = icon("pen-sync");
 var ERASER_ICON = icon("eraser");
 var ARROW_ICON = icon("chevron-right");
+var EMPTY_GROUP_ICON = icon("plus");
 var CHECK_ICON = icon("check");
 var STAR_ICON = icon("star");
 var STAR_FILLED_ICON = icon("star-filled");
@@ -4363,12 +3354,12 @@ var IndicatorInputsDialog = class {
   /** `input.session` → two typeable HH:MM comboboxes committing a `HHMM-HHMM` session string. */
   buildSession(id, current, emit) {
     const [start, end] = sessionToTimes(current);
-    const wrap = document.createElement("div");
-    wrap.style.cssText = "display:flex;align-items:center;gap:6px;flex:none;";
+    const wrap2 = document.createElement("div");
+    wrap2.style.cssText = "display:flex;align-items:center;gap:6px;flex:none;";
     let from = start;
     let to = end;
     const commit = () => emit(timesToSession(from, to));
-    wrap.append(
+    wrap2.append(
       this.timeCombobox(id, from, 86, (v) => {
         from = v;
         commit();
@@ -4378,13 +3369,13 @@ var IndicatorInputsDialog = class {
         commit();
       })
     );
-    return wrap;
+    return wrap2;
   }
   /** `input.time` → a date picker + an HH:MM dropdown, committing an epoch-ms timestamp. */
   buildTime(id, current, emit) {
     const parts = timeParts(current);
-    const wrap = document.createElement("div");
-    wrap.style.cssText = "display:flex;align-items:center;gap:6px;flex:none;";
+    const wrap2 = document.createElement("div");
+    wrap2.style.cssText = "display:flex;align-items:center;gap:6px;flex:none;";
     let date = parts.date;
     let time = parts.time;
     const commit = () => {
@@ -4400,14 +3391,14 @@ var IndicatorInputsDialog = class {
       time = v;
       commit();
     });
-    wrap.append(dateField, timeSel);
-    return wrap;
+    wrap2.append(dateField, timeSel);
+    return wrap2;
   }
   /** A fixed-width HH:MM combobox (typeable, plus a 30-minute-step dropdown) used by session + time. */
   timeCombobox(id, current, width, onChange) {
-    const wrap = document.createElement("div");
-    wrap.className = "vela-ind-combo";
-    wrap.style.cssText = `position:relative;width:${width}px;flex:none;`;
+    const wrap2 = document.createElement("div");
+    wrap2.className = "vela-ind-combo";
+    wrap2.style.cssText = `position:relative;width:${width}px;flex:none;`;
     const input = document.createElement("input");
     input.type = "text";
     input.id = id;
@@ -4444,7 +3435,7 @@ var IndicatorInputsDialog = class {
       onChange(v);
     };
     const openList = () => {
-      this.choicePop = toggleSelectList(wrap, TIME_OPTIONS, value, pick, {
+      this.choicePop = toggleSelectList(wrap2, TIME_OPTIONS, value, pick, {
         ...this.listPopover(),
         onClose: () => {
           this.choicePop = null;
@@ -4470,14 +3461,14 @@ var IndicatorInputsDialog = class {
     input.addEventListener("click", open);
     chevron.addEventListener("mousedown", (e) => e.preventDefault());
     chevron.addEventListener("click", open);
-    wrap.append(input, chevron);
-    return wrap;
+    wrap2.append(input, chevron);
+    return wrap2;
   }
   /** A typeable YYYY-MM-DD field that also opens a themed month calendar. */
   dateField(id, current, onChange) {
-    const wrap = document.createElement("div");
-    wrap.className = "vela-ind-combo";
-    wrap.style.cssText = "position:relative;width:128px;flex:none;";
+    const wrap2 = document.createElement("div");
+    wrap2.className = "vela-ind-combo";
+    wrap2.style.cssText = "position:relative;width:128px;flex:none;";
     const input = document.createElement("input");
     input.type = "text";
     input.id = id;
@@ -4521,23 +3512,23 @@ var IndicatorInputsDialog = class {
       }
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        this.openCalendar(wrap, value, pick);
+        this.openCalendar(wrap2, value, pick);
       }
     });
     const open = (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (openPopoverTrigger() === wrap) {
+      if (openPopoverTrigger() === wrap2) {
         closeOpenPopovers();
         return;
       }
-      this.openCalendar(wrap, value, pick);
+      this.openCalendar(wrap2, value, pick);
     };
     input.addEventListener("click", open);
     chevron.addEventListener("mousedown", (e) => e.preventDefault());
     chevron.addEventListener("click", open);
-    wrap.append(input, chevron);
-    return wrap;
+    wrap2.append(input, chevron);
+    return wrap2;
   }
   /** Placement shared by the indicator dialog's dropdowns and the time combobox. */
   listPopover() {
@@ -4627,9 +3618,9 @@ function isFitControl(inp) {
   return isSelectInput(inp) || inp.type === "color" || inp.type === "bool" || inp.type === "session" || inp.type === "time";
 }
 function hugWidest(control, labels, mobile) {
-  const wrap = document.createElement("div");
-  wrap.className = "vela-ind-hug";
-  if (mobile) wrap.dataset.mobile = "";
+  const wrap2 = document.createElement("div");
+  wrap2.className = "vela-ind-hug";
+  if (mobile) wrap2.dataset.mobile = "";
   const sizer = document.createElement("div");
   sizer.className = "vela-ind-hug-sizer";
   sizer.setAttribute("aria-hidden", "true");
@@ -4638,8 +3629,8 @@ function hugWidest(control, labels, mobile) {
     line.textContent = label;
     sizer.appendChild(line);
   }
-  wrap.append(control, sizer);
-  return wrap;
+  wrap2.append(control, sizer);
+  return wrap2;
 }
 function nameOf(inp, i18n) {
   const t9 = inp.display?.title ? textOf(i18n, inp.display.title) : inp.title;
@@ -4999,9 +3990,9 @@ var InputsUI = class {
     if (this.rows.has(id)) this.openDialog(id);
   }
   /** Attach a themed chrome tooltip to a control, recording its disposer under `id`. */
-  tip(store, id, anchor, text, wrap = false) {
+  tip(store, id, anchor, text, wrap2 = false) {
     const list = store.get(id) ?? [];
-    list.push(attachChromeTooltip(anchor, { host: this.container, theme: () => this.theme, text: typeof text === "function" ? text : () => text, wrap }));
+    list.push(attachChromeTooltip(anchor, { host: this.container, theme: () => this.theme, text: typeof text === "function" ? text : () => text, wrap: wrap2 }));
     store.set(id, list);
   }
   disposeTips(store, id) {
@@ -5433,9 +4424,17 @@ var InputsUI = class {
       existing.propValues = { ...opts.propValues ?? {} };
       existing.titleEl.textContent = title;
       if (existing.paneId !== paneId) {
+        const prev2 = existing.paneId;
         existing.paneId = paneId;
         this.attach(this.legendFor(paneId), existing.el, existing.native);
         this.syncFoldToggle();
+        if (prev2 !== "price") {
+          const lg = this.legends.get(prev2);
+          if (lg && lg.childElementCount === 0) {
+            lg.remove();
+            this.legends.delete(prev2);
+          }
+        }
       }
       return;
     }
@@ -13801,13 +12800,13 @@ var SettingsDialog = class {
    * every section edit, so gates elsewhere stay coherent.
    */
   instancesBlock(typeId, instances, bag, put, refreshers) {
-    const wrap = document.createElement("div");
+    const wrap2 = document.createElement("div");
     const strip = document.createElement("div");
     strip.className = "vela-sd-itabs";
-    if (instances.length > 1 || instances[0]?.enableKey !== void 0) wrap.append(strip);
+    if (instances.length > 1 || instances[0]?.enableKey !== void 0) wrap2.append(strip);
     const contents = instances.map((inst, i) => {
       const content = this.groupedRows(`${typeId}/#${i}`, inst.rows, bag, put, refreshers);
-      wrap.append(content);
+      wrap2.append(content);
       return content;
     });
     const present = (inst) => !inst.enableKey || bag[inst.enableKey] === true;
@@ -13858,7 +12857,7 @@ var SettingsDialog = class {
       contents.forEach((c, i) => c.classList.toggle("vela-sd-hide", i !== active));
     };
     refreshers.push(refresh);
-    return wrap;
+    return wrap2;
   }
   /**
    * A GROUPED rows pane: a TOC column of the group labels (from `heading` rows) and
@@ -13875,14 +12874,14 @@ var SettingsDialog = class {
    * pane stays browseable with the feature off.
    */
   groupedRows(paneKey, rows, bag, put, refreshers, enableKey) {
-    const wrap = document.createElement("div");
-    wrap.className = "vela-sd-struct";
+    const wrap2 = document.createElement("div");
+    wrap2.className = "vela-sd-struct";
     const toc = document.createElement("div");
     toc.className = "vela-sd-toc";
     const rowsHost = document.createElement("div");
     rowsHost.dataset.sdRowsHost = "1";
     rowsHost.style.cssText = "flex:1 1 auto;min-width:0;";
-    wrap.append(toc, rowsHost);
+    wrap2.append(toc, rowsHost);
     const entries = [];
     const groups = [];
     const groupLabels = [];
@@ -13926,7 +12925,7 @@ var SettingsDialog = class {
       });
       const anyGroup = live.some(Boolean);
       toc.classList.toggle("vela-sd-hide", !anyGroup);
-      wrap.classList.toggle("no-toc", !anyGroup);
+      wrap2.classList.toggle("no-toc", !anyGroup);
       const enabled = !enableKey || bag[enableKey] === true;
       for (let i = 0; i < entries.length; i++) {
         const e = entries[i];
@@ -13948,7 +12947,7 @@ var SettingsDialog = class {
       }
     };
     refreshers.push(refresh);
-    return wrap;
+    return wrap2;
   }
   /** Vertical breathing space between row clusters — grouping reads from whitespace. */
   separator() {
@@ -14099,6 +13098,371 @@ function normalizeSelectOptions(options) {
   return options.map((o) => typeof o === "string" ? [o, o] : o);
 }
 
+// src/renderers/native/drawings/ShapePainter.ts
+function paintOf(ctx, color) {
+  if (typeof color === "string") return color;
+  const g = color.gradient;
+  const grad = ctx.createLinearGradient(g.from[0], g.from[1], g.to[0], g.to[1]);
+  for (const [offset, c] of g.stops) grad.addColorStop(Math.min(1, Math.max(0, offset)), c);
+  return grad;
+}
+function isHatch(fill2) {
+  return typeof fill2 === "object" && "hatch" in fill2;
+}
+function strokeOf(s, style) {
+  const st = s.stroke;
+  if (st === null) return null;
+  if (st === void 0 || typeof st === "string") return { color: st ?? style.lineColor, width: style.lineWidth, dash: dashPattern(style.lineStyle, style.lineWidth) };
+  const width = st.width ?? style.lineWidth;
+  const dash = st.dash === void 0 ? dashPattern(style.lineStyle, width) : typeof st.dash === "string" ? dashPattern(st.dash, width) : [...st.dash];
+  return { color: st.color ?? style.lineColor, width, dash };
+}
+function hatch(ctx, h, env) {
+  const spacing = Math.max(2, h.spacing ?? 6);
+  const reach = env.width + env.height;
+  ctx.save();
+  ctx.clip();
+  ctx.translate(env.width / 2, env.height / 2);
+  ctx.rotate(h.angle ?? Math.PI / 4);
+  ctx.strokeStyle = h.color;
+  ctx.lineWidth = h.width ?? 1;
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  for (let y = -reach; y <= reach; y += spacing) {
+    ctx.moveTo(-reach, y);
+    ctx.lineTo(reach, y);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+function fillAndStroke(ctx, s, env, trace, strokeTrace = trace) {
+  const fill2 = s.fill === true ? env.style.fillColor : s.fill;
+  if (fill2) {
+    ctx.beginPath();
+    trace();
+    if (isHatch(fill2)) hatch(ctx, fill2.hatch, env);
+    else {
+      ctx.fillStyle = paintOf(ctx, fill2);
+      ctx.fill();
+    }
+  }
+  const st = strokeOf(s, env.style);
+  if (!st) return;
+  ctx.strokeStyle = paintOf(ctx, st.color);
+  ctx.lineWidth = st.width;
+  ctx.setLineDash(st.dash);
+  ctx.beginPath();
+  strokeTrace();
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+function tracePoints(ctx, pts, closed, smooth) {
+  if (pts.length === 0) return;
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  if (smooth && pts.length > 2) {
+    for (let i = 1; i < pts.length - 1; i += 1) {
+      const p = pts[i];
+      const n = pts[i + 1];
+      ctx.quadraticCurveTo(p[0], p[1], (p[0] + n[0]) / 2, (p[1] + n[1]) / 2);
+    }
+    const last = pts[pts.length - 1];
+    ctx.lineTo(last[0], last[1]);
+  } else {
+    for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i][0], pts[i][1]);
+  }
+  if (closed) ctx.closePath();
+}
+function arrowhead(ctx, from, to, st) {
+  const ang = Math.atan2(to[1] - from[1], to[0] - from[0]);
+  const len = Math.max(9, st.width * 3.5);
+  const spread = Math.PI / 7;
+  ctx.fillStyle = paintOf(ctx, st.color);
+  ctx.beginPath();
+  ctx.moveTo(to[0], to[1]);
+  ctx.lineTo(to[0] - len * Math.cos(ang - spread), to[1] - len * Math.sin(ang - spread));
+  ctx.lineTo(to[0] - len * Math.cos(ang + spread), to[1] - len * Math.sin(ang + spread));
+  ctx.closePath();
+  ctx.fill();
+}
+function paintPath(ctx, s, env) {
+  const colors = s.colors;
+  if (!colors || colors.length === 0) {
+    fillAndStroke(ctx, s, env, () => tracePoints(ctx, s.points, s.closed === true, s.smooth === true));
+    return;
+  }
+  fillAndStroke(ctx, { ...s, stroke: null }, env, () => tracePoints(ctx, s.points, s.closed === true, false));
+  const st = strokeOf(s, env.style);
+  if (!st) return;
+  ctx.lineWidth = st.width;
+  ctx.setLineDash(st.dash);
+  ctx.lineCap = "round";
+  const pts = s.closed ? [...s.points, s.points[0]] : s.points;
+  for (let i = 1; i < pts.length; i += 1) {
+    ctx.strokeStyle = colors[i - 1] ?? paintOf(ctx, st.color);
+    ctx.beginPath();
+    ctx.moveTo(pts[i - 1][0], pts[i - 1][1]);
+    ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
+function roundRect(ctx, x, y, w, h, r) {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.arcTo(x + w, y, x + w, y + rr, rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.arcTo(x + w, y + h, x + w - rr, y + h, rr);
+  ctx.lineTo(x + rr, y + h);
+  ctx.arcTo(x, y + h, x, y + h - rr, rr);
+  ctx.lineTo(x, y + rr);
+  ctx.arcTo(x, y, x + rr, y, rr);
+  ctx.closePath();
+}
+function wrap(ctx, lines, maxWidth) {
+  const out = [];
+  for (const line of lines) {
+    let cur = "";
+    for (const word of line.split(" ")) {
+      const next = cur ? `${cur} ${word}` : word;
+      if (cur && ctx.measureText(next).width > maxWidth) {
+        out.push(cur);
+        cur = word;
+      } else cur = next;
+    }
+    out.push(cur);
+  }
+  return out;
+}
+function layoutText(ctx, s, env) {
+  const fs = shapeFontSize(s.size);
+  const font = `${s.italic ? "italic " : ""}${s.bold ? "bold " : ""}${fs}px ${env.theme.font}`;
+  ctx.font = font;
+  const raw = s.text.split("\n");
+  const lines = s.maxWidth ? wrap(ctx, raw, s.maxWidth) : raw;
+  const lh = Math.round(fs * 1.25);
+  const pad = s.plate ? typeof s.plate === "object" ? s.plate.padding ?? 4 : 4 : 0;
+  const w = Math.max(0, ...lines.map((l) => ctx.measureText(l).width)) + pad * 2;
+  const h = lines.length * lh + pad * 2;
+  const x = s.align === "center" ? -w / 2 : s.align === "right" ? -w : 0;
+  const y = s.baseline === "middle" ? -h / 2 : s.baseline === "bottom" ? -h : 0;
+  return { lines, font, lh, x, y, w, h, pad };
+}
+function paintText(ctx, s, env, dy) {
+  const L = layoutText(ctx, s, env);
+  const angle = textAngle(s);
+  ctx.save();
+  ctx.translate(s.at[0], s.at[1] + dy);
+  if (angle) ctx.rotate(angle);
+  const plate = s.plate ? typeof s.plate === "object" ? s.plate : {} : null;
+  const plateFill = plate ? plate.fill ?? env.theme.background : null;
+  if (plate && plateFill) {
+    ctx.beginPath();
+    roundRect(ctx, L.x, L.y, L.w, L.h, plate.radius ?? 3);
+    ctx.fillStyle = plateFill;
+    ctx.fill();
+    if (plate.stroke) {
+      ctx.strokeStyle = plate.stroke;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([]);
+      ctx.stroke();
+    }
+  }
+  ctx.font = L.font;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = s.align ?? "left";
+  const tx = s.align === "center" ? L.x + L.w / 2 : s.align === "right" ? L.x + L.w - L.pad : L.x + L.pad;
+  const ink = s.color === "auto" ? contrastColor(plateFill ?? env.theme.background) : s.color ?? env.theme.text;
+  L.lines.forEach((line, i) => {
+    const ty = L.y + L.pad + L.lh * i + L.lh / 2;
+    if (s.halo) {
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = env.theme.background;
+      ctx.strokeText(line, tx, ty);
+    }
+    ctx.fillStyle = ink;
+    ctx.fillText(line, tx, ty);
+  });
+  ctx.restore();
+}
+function avoidOffsets(ctx, shapes, env) {
+  const out = /* @__PURE__ */ new Map();
+  const texts = shapes.filter((s) => s.kind === "text" && s.avoid === true && !s.angle);
+  if (texts.length < 2) return out;
+  const placed = [];
+  for (const s of [...texts].sort((a, b) => a.at[1] - b.at[1])) {
+    const L = layoutText(ctx, s, env);
+    const box = { x: s.at[0] + L.x, y: s.at[1] + L.y, w: L.w, h: L.h };
+    for (const p of placed) {
+      const overlaps = box.x < p.x + p.w && p.x < box.x + box.w && box.y < p.y + p.h + 2 && p.y < box.y + box.h;
+      if (overlaps) box.y = p.y + p.h + 2;
+    }
+    placed.push(box);
+    const dy = box.y - (s.at[1] + L.y);
+    if (dy !== 0) out.set(s, dy);
+  }
+  return out;
+}
+function paintMarker(ctx, s, env) {
+  const [x, y] = s.at;
+  const size = s.size ?? 8;
+  const r = size / 2;
+  const st = strokeOf(s, env.style);
+  const ink = st ? paintOf(ctx, st.color) : env.style.lineColor;
+  if (s.glyph) {
+    ctx.font = `${size}px ${env.theme.font}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = typeof s.fill === "string" ? s.fill : ink;
+    ctx.fillText(s.glyph, x, y);
+    return;
+  }
+  const shape = s.shape ?? "circle";
+  if (shape === "cross" || shape === "plus") {
+    const d = shape === "cross" ? r * Math.SQRT1_2 : 0;
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = st?.width ?? 1.5;
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    if (shape === "cross") {
+      ctx.moveTo(x - d, y - d);
+      ctx.lineTo(x + d, y + d);
+      ctx.moveTo(x + d, y - d);
+      ctx.lineTo(x - d, y + d);
+    } else {
+      ctx.moveTo(x - r, y);
+      ctx.lineTo(x + r, y);
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x, y + r);
+    }
+    ctx.stroke();
+    return;
+  }
+  const trace = () => {
+    switch (shape) {
+      case "square":
+        ctx.rect(x - r, y - r, size, size);
+        break;
+      case "diamond":
+        tracePoints(ctx, [[x, y - r], [x + r, y], [x, y + r], [x - r, y]], true, false);
+        break;
+      case "triangle":
+        tracePoints(ctx, [[x, y - r], [x + r, y + r], [x - r, y + r]], true, false);
+        break;
+      case "triangleDown":
+        tracePoints(ctx, [[x, y + r], [x + r, y - r], [x - r, y - r]], true, false);
+        break;
+      case "arrowUp":
+        tracePoints(ctx, [[x, y - r], [x + r, y], [x + r / 3, y], [x + r / 3, y + r], [x - r / 3, y + r], [x - r / 3, y], [x - r, y]], true, false);
+        break;
+      case "arrowDown":
+        tracePoints(ctx, [[x, y + r], [x + r, y], [x + r / 3, y], [x + r / 3, y - r], [x - r / 3, y - r], [x - r / 3, y], [x - r, y]], true, false);
+        break;
+      default:
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+    }
+  };
+  const fill2 = s.fill === void 0 ? typeof ink === "string" ? ink : env.style.lineColor : s.fill;
+  fillAndStroke(ctx, { ...s, fill: fill2, stroke: s.stroke === void 0 ? null : s.stroke }, env, trace);
+}
+function paintOne(ctx, s, env, dy) {
+  switch (s.kind) {
+    case "line": {
+      const [x1, y1, x2, y2] = extendEndpoints(s.from[0], s.from[1], s.to[0], s.to[1], s.extend ?? "none", env.width, env.height);
+      fillAndStroke(ctx, { ...s, fill: null }, env, () => {
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+      });
+      const st = s.arrows ? strokeOf(s, env.style) : null;
+      if (st && (s.arrows === "end" || s.arrows === "both")) arrowhead(ctx, s.from, s.to, st);
+      if (st && (s.arrows === "start" || s.arrows === "both")) arrowhead(ctx, s.to, s.from, st);
+      break;
+    }
+    case "path":
+      paintPath(ctx, s, env);
+      break;
+    case "rect": {
+      const x = Math.min(s.from[0], s.to[0]);
+      const y = Math.min(s.from[1], s.to[1]);
+      const w = Math.abs(s.to[0] - s.from[0]);
+      const h = Math.abs(s.to[1] - s.from[1]);
+      fillAndStroke(ctx, s, env, () => s.radius ? roundRect(ctx, x, y, w, h, s.radius) : ctx.rect(x, y, w, h));
+      break;
+    }
+    case "ellipse": {
+      const whole = s.from === void 0 && s.to === void 0;
+      fillAndStroke(ctx, s, env, () => {
+        ctx.ellipse(s.center[0], s.center[1], Math.abs(s.rx), Math.abs(s.ry ?? s.rx), s.rotation ?? 0, s.from ?? 0, s.to ?? Math.PI * 2);
+        if (whole) ctx.closePath();
+      });
+      break;
+    }
+    case "curve":
+      fillAndStroke(ctx, s, env, () => {
+        for (const c of s.d) {
+          if (c[0] === "M") ctx.moveTo(c[1], c[2]);
+          else if (c[0] === "L") ctx.lineTo(c[1], c[2]);
+          else if (c[0] === "Q") ctx.quadraticCurveTo(c[1], c[2], c[3], c[4]);
+          else if (c[0] === "C") ctx.bezierCurveTo(c[1], c[2], c[3], c[4], c[5], c[6]);
+          else ctx.closePath();
+        }
+      });
+      break;
+    case "band":
+      if (s.upper.length > 0 && s.lower.length > 0) {
+        fillAndStroke(ctx, { ...s, stroke: null }, env, () => tracePoints(ctx, [...s.upper, ...[...s.lower].reverse()], true, false));
+      }
+      break;
+    case "rows": {
+      const fill2 = s.fill === true ? env.style.fillColor : s.fill;
+      const base = fill2 && !isHatch(fill2) ? paintOf(ctx, fill2) : env.style.lineColor;
+      for (const r of s.rows) {
+        ctx.fillStyle = r.fill ?? base;
+        ctx.fillRect(Math.min(s.x, s.x + r.w), r.y, Math.abs(r.w), r.h);
+      }
+      break;
+    }
+    case "text":
+      paintText(ctx, s, env, dy);
+      break;
+    case "marker":
+      paintMarker(ctx, s, env);
+      break;
+    case "image": {
+      const img = env.image(s.src);
+      if (img) ctx.drawImage(img, s.at[0] - s.w / 2, s.at[1] - s.h / 2, s.w, s.h);
+      break;
+    }
+    case "drawing":
+      env.embedded(s);
+      break;
+  }
+}
+function paintShapes(ctx, shapes, env) {
+  let offsets;
+  try {
+    offsets = avoidOffsets(ctx, shapes, env);
+  } catch (err) {
+    env.failed(err);
+    offsets = /* @__PURE__ */ new Map();
+  }
+  for (const s of shapes) {
+    if (s.kind === "tag") continue;
+    const front = s.front === true;
+    if (env.pass === "body" && front || env.pass === "front" && !front) continue;
+    ctx.save();
+    try {
+      if (s.opacity !== void 0) ctx.globalAlpha *= Math.min(1, Math.max(0, s.opacity));
+      paintOne(ctx, s, env, offsets.get(s) ?? 0);
+    } catch (err) {
+      env.failed(err);
+    } finally {
+      ctx.restore();
+    }
+  }
+}
+
 // src/core/price-styles/BarTransform.ts
 function barTransformFor(style) {
   return chartType(style)?.barTransform ?? null;
@@ -14144,10 +13508,55 @@ function handleIdsFor(targets) {
   if (targets.mutedLabel) ids.delete(targets.mutedLabel);
   return ids;
 }
+var AXIS_CHIP_H = 16;
+var IMAGES = /* @__PURE__ */ new Map();
+var MAX_IMAGES = 256;
+function loadImage(src, onReady) {
+  let entry = IMAGES.get(src);
+  if (!entry) {
+    if (typeof Image === "undefined") return null;
+    if (IMAGES.size >= MAX_IMAGES) IMAGES.delete(IMAGES.keys().next().value);
+    const img = new Image();
+    const created = { img, ready: false, waiting: /* @__PURE__ */ new Set() };
+    entry = created;
+    IMAGES.set(src, created);
+    img.onload = () => {
+      created.ready = true;
+      for (const cb of created.waiting) cb();
+      created.waiting.clear();
+    };
+    img.onerror = () => {
+      created.waiting.clear();
+      const shown = src.length > 120 ? `${src.slice(0, 120)}…` : src;
+      console.warn(`[vela] a drawing's image could not be loaded: ${shown} (an image from another origin must be served with CORS headers)`);
+    };
+    img.crossOrigin = "anonymous";
+    img.src = src;
+  }
+  if (entry.ready) return entry.img;
+  entry.waiting.add(onReady);
+  return null;
+}
 var DrawingPainter = class {
   constructor() {
     /** The current `paintAll` call's interaction state, visible to the per-type painters. */
     this.targets = {};
+    /** The drawing being painted is a placement ghost. */
+    this.placing = false;
+    /** The shape lists of the frame being painted, by drawing instance, and the targets
+     *  object that frame was painted with (see `shapesOf`). */
+    this.frame = /* @__PURE__ */ new Map();
+    this.frameTargets = null;
+    /** The frame's interaction state as shape drawings read it (see `setTargets`). */
+    this.shapeTargets = {};
+    this.embedDepth = 0;
+    /** Paint only the body of shape drawings: the layer is one under the series, and their
+     *  `front` shapes paint on the top layer instead. */
+    this.bodyOnly = false;
+    /** Called when an image a shape paints has loaded (the caller repaints). */
+    this.onAsset = null;
+    /** One function for this painter's whole life: what `loadImage` keeps while it waits. */
+    this.assetReady = () => this.onAsset?.();
     /** The chart's translator, pushed by the controller: labels painted on drawings read in
      *  its language and their numbers in its digits. */
     this.i18n = englishTranslator();
@@ -14178,14 +13587,14 @@ var DrawingPainter = class {
   /** Paint every visible drawing, then selection handles for the targeted ones.
    *  Each drawing is clipped to its own pane's rect (and skipped entirely while that pane
    *  is hidden — collapsed, or zeroed by another pane's maximize) so panes stay separated. */
-  paintAll(ctx, drawings, proj, theme, targets = {}) {
-    this.targets = targets;
+  paintAll(ctx, drawings, proj, theme, targets = {}, handles = true) {
+    this.setTargets(targets);
     for (const d of drawings) {
       if (!d.visible) continue;
       this.paintClipped(ctx, d, proj, () => this.paintOne(ctx, d, proj, theme));
     }
     this.targets = {};
-    this.paintHighlights(ctx, drawings, proj, handleIdsFor(targets));
+    if (handles) this.paintHighlights(ctx, drawings, proj, handleIdsFor(targets));
   }
   /** Selection handles alone, for drawings whose body was painted elsewhere: the ones sent
    *  behind the series paint on the layer under the data, and handles left down there would be
@@ -14210,8 +13619,11 @@ var DrawingPainter = class {
     ctx.beginPath();
     ctx.rect(0, rect.top, proj.width, rect.height);
     ctx.clip();
-    paint();
-    ctx.restore();
+    try {
+      paint();
+    } finally {
+      ctx.restore();
+    }
   }
   /** Paint the in-progress drawing (during placing) at reduced opacity. */
   paintGhost(ctx, ghost, proj, theme) {
@@ -14220,7 +13632,11 @@ var DrawingPainter = class {
       this.paintTimeSpanGhost(ctx, ghost, proj);
     } else if (ghost instanceof Magnifier) {
       this.paintMagnifierGhost(ctx, ghost, proj, theme);
-    } else this.paintOne(ctx, ghost, proj, theme);
+    } else {
+      this.placing = true;
+      this.paintOne(ctx, ghost, proj, theme);
+      this.placing = false;
+    }
     ctx.globalAlpha = 1;
   }
   /** Placement preview for two time-anchor tools: a full-height dashed vertical guide at each
@@ -14286,7 +13702,155 @@ var DrawingPainter = class {
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
+  /**
+   * The shapes a drawing paints this frame, with the frame's interaction state and theme.
+   * One frame paints a drawing in up to three passes (its body, its front shapes, its axis
+   * tags), all with the same targets object: the list is built once for them. A ghost is
+   * never kept, since it is rebuilt on every pointer move.
+   */
+  shapesOf(d, proj, theme) {
+    if (this.placing) return this.buildShapes(d, proj, theme);
+    if (this.frameTargets !== this.shapeTargets) {
+      this.frame.clear();
+      this.frameTargets = this.shapeTargets;
+    }
+    const kept = this.frame.get(d);
+    if (kept) return kept;
+    const shapes = this.buildShapes(d, proj, theme);
+    this.frame.set(d, shapes);
+    return shapes;
+  }
+  /** A tool whose `shapes()` throws paints nothing this frame, and a shape it returns in a
+   *  form the chart cannot draw is left out: the drawings after it, and the frames after
+   *  this one, are not its to break. */
+  buildShapes(d, proj, theme) {
+    const t9 = this.shapeTargets;
+    const hovered = t9.hovered === d.id;
+    try {
+      return usableShapes(
+        d.type,
+        d.shapes(
+          shapeContext(d.shapeData(proj), proj, {
+            view: { selected: t9.selected?.has(d.id) ?? false, hovered, part: hovered ? t9.hoverPart ?? null : null, placing: this.placing },
+            theme: { text: theme.textColor, background: theme.background, font: theme.fontFamily, up: theme.upColor, down: theme.downColor },
+            price: (p) => this.i18n.format.price(p, { decimals: proj.priceDecimals?.(d.paneId) ?? valueDecimals(p), grouping: true, surface: "drawing" })
+          })
+        )
+      );
+    } catch (err) {
+      reportDrawingError(d.type, "shapes", err);
+      return [];
+    }
+  }
+  /** Set the frame's interaction state. The built-in painters read `targets`; on a layer
+   *  under the series they get none (their frames and handles belong on top), while a shape
+   *  drawing is still told whether it is selected or hovered, wherever its body paints. */
+  setTargets(targets) {
+    this.shapeTargets = targets;
+    this.targets = this.bodyOnly ? {} : targets;
+  }
+  /** Paint a drawing that describes itself as shapes: the one branch every such type shares. */
+  paintShapeList(ctx, d, proj, theme, pass) {
+    paintShapes(ctx, this.shapesOf(d, proj, theme), {
+      style: d.style,
+      theme: { text: theme.textColor, background: theme.background, font: theme.fontFamily },
+      width: proj.width,
+      height: proj.height,
+      pass,
+      embedded: (s) => {
+        if (this.embedDepth >= MAX_EMBED_DEPTH) return;
+        const child = createDrawing(s.type, { paneId: d.paneId, anchors: [...s.anchors], style: s.style, text: s.text, props: s.props });
+        if (!child) return;
+        this.embedDepth += 1;
+        try {
+          this.paintOne(ctx, child, proj, theme);
+        } finally {
+          this.embedDepth -= 1;
+        }
+      },
+      image: (src) => loadImage(src, this.assetReady),
+      failed: (err) => reportDrawingError(d.type, "paint", err)
+    });
+  }
+  /** The `front` shapes of drawings whose body was painted under the series: they come
+   *  back on the top layer, so a label on a zone behind the candles still reads over them. */
+  paintFront(ctx, drawings, proj, theme, targets = {}) {
+    this.setTargets(targets);
+    for (const d of drawings) {
+      if (!d.visible || typeof d.shapes !== "function") continue;
+      this.paintClipped(ctx, d, proj, () => this.paintShapeList(ctx, d, proj, theme, "front"));
+    }
+    this.targets = {};
+  }
+  /**
+   * The axis tags the visible drawings ask for: a chip in the price gutter at a price, or
+   * on the time strip at a time. They paint outside the plot, so they are drawn here and
+   * not with the shapes (which are clipped to their pane).
+   */
+  paintAxisTags(ctx, drawings, proj, theme, timeText, targets = {}) {
+    this.setTargets(targets);
+    ctx.save();
+    ctx.font = `11px ${theme.fontFamily}`;
+    ctx.textBaseline = "middle";
+    ctx.setLineDash([]);
+    for (const d of drawings) {
+      if (!d.visible || typeof d.shapes !== "function") continue;
+      const rect = proj.paneRect ? proj.paneRect(d.paneId) : void 0;
+      if (rect === null || rect && rect.height <= 0) continue;
+      for (const s of this.shapesOf(d, proj, theme)) {
+        if (s.kind !== "tag") continue;
+        const bg = s.color ?? d.style.lineColor;
+        if (s.axis === "price") {
+          const y = proj.yOf(s.value, d.paneId);
+          if (y == null || rect && (y < rect.top || y > rect.top + rect.height)) continue;
+          const text = s.text ?? this.i18n.format.price(s.value, { decimals: proj.priceDecimals?.(d.paneId) ?? valueDecimals(s.value), grouping: true, surface: "drawing" });
+          this.axisChip(ctx, proj.width + 1, y - AXIS_CHIP_H / 2, text, bg, "left");
+        } else {
+          const x = proj.xOf(s.value);
+          if (x < 0 || x > proj.width) continue;
+          this.axisChip(ctx, x, proj.height + 1, s.text ?? timeText(s.value), bg, "center");
+        }
+      }
+    }
+    ctx.restore();
+    this.targets = {};
+  }
+  axisChip(ctx, x, y, text, bg, align) {
+    const w = ctx.measureText(text).width + 8;
+    const rx = align === "left" ? x : x - w / 2;
+    ctx.fillStyle = bg;
+    ctx.fillRect(rx, y, w, AXIS_CHIP_H);
+    ctx.fillStyle = contrastColor(bg);
+    ctx.textAlign = "center";
+    ctx.fillText(text, rx + w / 2, y + AXIS_CHIP_H / 2 + 1);
+  }
+  /** A hovered part's tip: a small plate beside the pointer, kept inside the plot. */
+  paintTip(ctx, text, x, y, theme, width) {
+    ctx.save();
+    ctx.font = `11px ${theme.fontFamily}`;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.setLineDash([]);
+    const w = ctx.measureText(text).width + 12;
+    const h = 20;
+    const left = Math.max(2, Math.min(x + 12, width - w - 2));
+    const top = Math.max(2, y - h - 8);
+    ctx.fillStyle = BADGE_FILL;
+    ctx.strokeStyle = BADGE_STROKE;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    roundRect2(ctx, left, top, w, h, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = contrastColor(BADGE_FILL);
+    ctx.fillText(text, left + 6, top + h / 2 + 1);
+    ctx.restore();
+  }
   paintOne(ctx, d, proj, theme) {
+    if (typeof d.shapes === "function") {
+      this.paintShapeList(ctx, d, proj, theme, this.bodyOnly ? "body" : "all");
+      return;
+    }
     if (d.type === "highlighter" && d instanceof SegmentDrawing) {
       this.paintHighlighter(ctx, d, proj);
       this.paintLabel(ctx, d, proj, theme);
@@ -14597,6 +14161,7 @@ var DrawingPainter = class {
     ctx.textAlign = layout.align;
     const lh = labelLineHeight(fs);
     const lines = text.value.split("\n");
+    if (d.type === "hline" || d.type === "hray") layout.x = keepLabelInside(layout.x, layout.align, Math.max(...lines.map((l) => ctx.measureText(l).width)), proj.width);
     if (d.type !== "text" && d.type !== "box") {
       ctx.lineJoin = "round";
       ctx.lineWidth = 3;
@@ -14621,7 +14186,7 @@ var DrawingPainter = class {
     ctx.setLineDash([]);
     ctx.lineWidth = 1;
     ctx.strokeStyle = withAlpha(theme.textColor, alpha);
-    roundRect(ctx, x - TEXT_FRAME_INSET, top - (lh - fs) / 2 - TEXT_FRAME_RISE, w + TEXT_FRAME_INSET * 2, lines.length * lh + TEXT_FRAME_RISE * 2, 4);
+    roundRect2(ctx, x - TEXT_FRAME_INSET, top - (lh - fs) / 2 - TEXT_FRAME_RISE, w + TEXT_FRAME_INSET * 2, lines.length * lh + TEXT_FRAME_RISE * 2, 4);
     ctx.stroke();
     ctx.restore();
   }
@@ -14886,7 +14451,12 @@ var DrawingPainter = class {
     ctx.textBaseline = "middle";
     const lh = Math.round(fs * 1.35);
     const startY = y + h / 2 - (lines.length - 1) * lh / 2;
-    lines.forEach((line, i) => ctx.fillText(line, x + w / 2, startY + i * lh));
+    const alpha = ctx.globalAlpha;
+    lines.forEach((line, i) => {
+      ctx.globalAlpha = i === 0 ? alpha : alpha * 0.62;
+      ctx.fillText(line, x + w / 2, startY + i * lh);
+    });
+    ctx.globalAlpha = alpha;
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
   }
@@ -14968,7 +14538,7 @@ var DrawingPainter = class {
       const by = L.midY0 - 9;
       ctx.save();
       ctx.globalAlpha = 0.9 * ctx.globalAlpha;
-      roundRect(ctx, bx, by - 8, boxW, 16, 3);
+      roundRect2(ctx, bx, by - 8, boxW, 16, 3);
       ctx.fillStyle = BADGE_FILL;
       ctx.fill();
       ctx.restore();
@@ -15058,7 +14628,7 @@ var DrawingPainter = class {
       const tw = ctx.measureText(label).width;
       const caretW = 11;
       const chipW = tw + 12 + caretW;
-      roundRect(ctx, x0, chipY, chipW, chipH, 3);
+      roundRect2(ctx, x0, chipY, chipW, chipH, 3);
       ctx.fillStyle = theme.background;
       ctx.fill();
       ctx.strokeStyle = withAlpha(theme.textColor, 0.28);
@@ -15176,7 +14746,7 @@ var DrawingPainter = class {
     const pillH = 24;
     const x = (width - pillW) / 2;
     const y = height - pillH - 14;
-    roundRect(ctx, x, y, pillW, pillH, pillH / 2);
+    roundRect2(ctx, x, y, pillW, pillH, pillH / 2);
     ctx.fillStyle = theme.background;
     ctx.fill();
     ctx.strokeStyle = withAlpha(theme.textColor, 0.28);
@@ -15343,11 +14913,11 @@ var DrawingPainter = class {
   paintTextPlate(ctx, d, theme, x, y, w, h, lines, lh, padX, padY) {
     ctx.save();
     ctx.fillStyle = effectiveFillColor(d, theme) ?? theme.background;
-    roundRect(ctx, x, y, w, h, 5);
+    roundRect2(ctx, x, y, w, h, 5);
     ctx.fill();
     ctx.restore();
     this.applyStroke(ctx, d.style);
-    roundRect(ctx, x, y, w, h, 5);
+    roundRect2(ctx, x, y, w, h, 5);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = d.text?.color ?? contrastColor(effectiveFillColor(d, theme) ?? theme.background);
@@ -15402,11 +14972,11 @@ var DrawingPainter = class {
     ctx.fill();
     ctx.save();
     ctx.fillStyle = effectiveFillColor(d, theme) ?? theme.background;
-    roundRect(ctx, x, y, w, h, 5);
+    roundRect2(ctx, x, y, w, h, 5);
     ctx.fill();
     ctx.restore();
     this.applyStroke(ctx, d.style);
-    roundRect(ctx, x, y, w, h, 5);
+    roundRect2(ctx, x, y, w, h, 5);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = text?.color ?? contrastColor(effectiveFillColor(d, theme) ?? theme.background);
@@ -15461,11 +15031,11 @@ var DrawingPainter = class {
     ctx.lineTo(ax + ptr, ay + 5);
     ctx.closePath();
     ctx.fill();
-    roundRect(ctx, ax + ptr, y, w, h, 4);
+    roundRect2(ctx, ax + ptr, y, w, h, 4);
     ctx.fill();
     ctx.restore();
     this.applyStroke(ctx, d.style);
-    roundRect(ctx, ax + ptr, y, w, h, 4);
+    roundRect2(ctx, ax + ptr, y, w, h, 4);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = text?.color ?? contrastColor(fill2);
@@ -15623,7 +15193,7 @@ var DrawingPainter = class {
     const by = my - bh - 4;
     ctx.save();
     ctx.globalAlpha = 0.9 * ctx.globalAlpha;
-    roundRect(ctx, bx, by, bw, bh, 3);
+    roundRect2(ctx, bx, by, bw, bh, 3);
     ctx.fillStyle = BADGE_FILL;
     ctx.fill();
     ctx.strokeStyle = BADGE_STROKE;
@@ -15761,7 +15331,7 @@ var DrawingPainter = class {
     }
   }
 };
-function roundRect(ctx, x, y, w, h, r) {
+function roundRect2(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
   ctx.moveTo(x + rr, y);
@@ -15820,6 +15390,13 @@ function formatMachRatio(ratio) {
   const rounded = Math.round(ratio * 1e3) / 1e3;
   return Number.isInteger(rounded) ? String(rounded) : String(rounded);
 }
+var LEVEL_LABEL_INSET = 8;
+function keepLabelInside(x, align, width, plotWidth) {
+  const start = align === "center" ? x - width / 2 : align === "right" || align === "end" ? x - width : x;
+  const lo = LEVEL_LABEL_INSET;
+  const hi = Math.max(lo, plotWidth - LEVEL_LABEL_INSET - width);
+  return x + (Math.min(Math.max(start, lo), hi) - start);
+}
 function labelLayout(d, proj) {
   const text = d.text;
   if (!text) return null;
@@ -15836,8 +15413,30 @@ function labelLayout(d, proj) {
     case "text":
       return pts[0] ? { x: pts[0][0] + 2, top: pts[0][1] + 2, align: "left" } : null;
     case "hline":
-      return pts[0] ? { x: pts[0][0] + 8, top: pts[0][1] - 4 - lh * lines, align: "left" } : null;
-    // above the line
+    case "hray": {
+      if (!pts[0]) return null;
+      const [ax, y] = pts[0];
+      if (d.type === "hray" && ax >= proj.width) return null;
+      const blockH = lh * lines;
+      const above = y - 4 - blockH;
+      const below = y + 4;
+      const pane = proj.paneRect?.(d.paneId);
+      const fitsAbove = !pane || above >= pane.top;
+      const fitsBelow = !pane || below + blockH <= pane.top + pane.height;
+      const top = text.side === "below" ? fitsBelow || !fitsAbove ? below : above : fitsAbove || !fitsBelow ? above : below;
+      const left = d.type === "hline" ? 0 : Math.max(0, ax);
+      const right = proj.width;
+      switch (text.place ?? (d.type === "hray" ? "start" : void 0)) {
+        case "start":
+          return { x: left + LEVEL_LABEL_INSET, top, align: "left" };
+        case "middle":
+          return { x: (left + right) / 2, top, align: "center" };
+        case "end":
+          return { x: right - LEVEL_LABEL_INSET, top, align: "right" };
+        default:
+          return { x: ax + LEVEL_LABEL_INSET, top, align: "left" };
+      }
+    }
     case "trendline":
     case "ray":
     case "extendedline":
@@ -15926,7 +15525,7 @@ var DrawingInteraction = class {
       this.snapAt = null;
       return raw;
     }
-    const snapped = this.deps.snap(raw, paneId, mode, { x, y });
+    const snapped = this.deps.snap(raw, paneId, mode, { x, y }, this.state.kind === "pressed" ? this.state.id : void 0);
     const changed = snapped.time !== raw.time || snapped.price !== raw.price;
     this.snapAt = changed ? { point: snapped, paneId } : null;
     return snapped;
@@ -15965,7 +15564,7 @@ var DrawingInteraction = class {
   /** The pivot the free endpoint angle-snaps around while placing `draft`, or null when
    *  the tool is not a two-point segment (or no anchor is committed yet). */
   placingPivot(draft) {
-    if (!ANGLE_SNAP_TYPES.has(draft.type)) return null;
+    if (!ANGLE_SNAP_TYPES.has(draft.type) && !draft.angleSnaps()) return null;
     return draft.anchors[draft.anchors.length - 1] ?? null;
   }
   /** Should the drawing layer win this press (vs pan)? Armed/placing/pressed, or over a drawing/handle. */
@@ -16025,8 +15624,9 @@ var DrawingInteraction = class {
       if (this.state.draft.placementMode() !== "click") return;
       const pivot = shift2 ? this.placingPivot(this.state.draft) : null;
       const point = pivot ? this.resolveAngleSnapped(pivot, this.state.draft.paneId, x, y) : this.resolve(x, y, this.state.draft.paneId, mode);
-      this.state.draft.anchors.push(this.placementAnchor(this.state.draft, point));
-      if (this.state.draft.anchors.length >= this.state.need) this.finalize();
+      const draft = this.state.draft;
+      draft.anchors.push(draft.placeAnchor(draft.anchors.length, point, proj, false));
+      if (draft.anchors.length >= this.state.need || draft.placementFinished()) this.finalize();
       else this.deps.changed();
       return;
     }
@@ -16036,8 +15636,10 @@ var DrawingInteraction = class {
       const draft = createDrawing(tool, { paneId, anchors: [this.resolve(x, y, paneId, mode)] });
       if (!draft) return;
       applyToolDefaults(draft, this.deps.toolDefaults());
+      const first = draft.anchors[0];
+      if (first) draft.anchors[0] = draft.placeAnchor(0, first, proj, false);
       this.state = { kind: "placing", draft, need: draft.anchorSchema().max, cursor: null };
-      if (draft.placementMode() === "click" && draft.anchors.length >= this.state.need) this.finalize();
+      if (draft.placementMode() === "click" && (draft.anchors.length >= this.state.need || draft.placementFinished())) this.finalize();
       else this.deps.changed();
       return;
     }
@@ -16129,7 +15731,7 @@ var DrawingInteraction = class {
     if (this.state.handle < 0) {
       this.dragBody(d, x, y);
     } else {
-      const pivot = shift2 && ANGLE_SNAP_TYPES.has(d.type) && d.anchors.length === 2 ? d.anchors[1 - this.state.handle] : void 0;
+      const pivot = shift2 && (ANGLE_SNAP_TYPES.has(d.type) || d.angleSnaps()) && d.anchors.length === 2 ? d.anchors[1 - this.state.handle] : void 0;
       const point = pivot ? this.resolveAngleSnapped(pivot, d.paneId, x, y) : this.resolve(x, y, d.paneId, mode);
       d.dragHandle(this.state.handle, point);
       d.constrainHandleDrag(this.state.handle);
@@ -16143,7 +15745,8 @@ var DrawingInteraction = class {
     if (this.state.kind === "placing") {
       const mode = this.state.draft.placementMode();
       if (mode === "drag") {
-        if (this.state.cursor) this.state.draft.anchors.push(this.state.cursor);
+        const draft = this.state.draft;
+        if (this.state.cursor) draft.anchors.push(draft.placeAnchor(draft.anchors.length, this.state.cursor, this.deps.projector(), false));
         if (this.state.draft.anchors.length >= this.state.draft.anchorSchema().min) this.finalize();
         else this.discardPlacing();
       } else if (mode === "freehand") {
@@ -16232,23 +15835,13 @@ var DrawingInteraction = class {
     const { draft, cursor } = this.state;
     if (!cursor) return draft.anchors.length >= 1 && draft.type === "hline" ? draft : null;
     const { paneId, style, text, props } = draft.serialize();
-    return createDrawing(draft.type, { paneId, anchors: [...draft.anchors, this.placementAnchor(draft, cursor)], style, text, props });
+    const next = draft.placeAnchor(draft.anchors.length, cursor, this.deps.projector(), true);
+    return createDrawing(draft.type, { paneId, anchors: [...draft.anchors, next], style, text, props });
   }
-  /** Map a raw placement cursor to the anchor the drawing actually stores.
-   *  Parallel channel: its 3rd anchor is the parallel-line price measured AT THE
-   *  BASELINE MIDPOINT (its time is ignored). The cursor, though, sits near p2, so
-   *  storing it raw would read as an offset of ≈ half the baseline's price span and
-   *  snap the channel wide open. Instead measure the cursor's vertical gap from the
-   *  baseline at its own time and re-express that as the midpoint price, so the
-   *  channel line simply passes through the cursor. Every other type is unchanged. */
-  placementAnchor(draft, cursor) {
-    if (draft.type !== "parallelchannel" || draft.anchors.length !== 2) return cursor;
-    const a = draft.anchors[0];
-    const b = draft.anchors[1];
-    const span = b.time - a.time;
-    const baseAtCursor = span === 0 ? a.price : a.price + (b.price - a.price) * (cursor.time - a.time) / span;
-    const gap = cursor.price - baseAtCursor;
-    return { time: (a.time + b.time) / 2, price: (a.price + b.price) / 2 + gap };
+  /** How many points the placement in flight has committed (the step about to be clicked),
+   *  with its draft; null when nothing is being placed. */
+  placingStep() {
+    return this.state.kind === "placing" ? { draft: this.state.draft, index: this.state.draft.anchors.length } : null;
   }
   /** Sample a freehand point while dragging (raw / unsnapped), capped at the path max. */
   captureFreehand(x, y) {
@@ -16657,19 +16250,27 @@ var TEXT9 = {
   deleteStyle: msg("drawing.settings.deleteStyle", "Delete {name}"),
   styleName: msg("drawing.settings.styleName", "Style name"),
   save: msg("drawing.settings.save", "Save"),
-  normal: msg("drawing.settings.normal", "Normal")
+  normal: msg("drawing.settings.normal", "Normal"),
+  unit: msg("drawing.settings.unit", "{field} unit"),
+  unitPrice: msg("drawing.settings.unitPrice", "Price"),
+  unitPoints: msg("drawing.settings.unitPoints", "Points"),
+  unitPercent: msg("drawing.settings.unitPercent", "Percent"),
+  unitTicks: msg("drawing.settings.unitTicks", "Ticks")
 };
-var LINE_LABEL_TYPES = /* @__PURE__ */ new Set(["trendline", "ray", "extendedline", "infoline", "trendangle"]);
+var UNIT_LABELS = { price: TEXT9.unitPrice, points: TEXT9.unitPoints, percent: TEXT9.unitPercent, ticks: TEXT9.unitTicks };
+var LINE_LABEL_TYPES = /* @__PURE__ */ new Set(["trendline", "ray", "extendedline", "infoline", "trendangle", "hline", "hray"]);
+var LEVEL_LINE_TYPES = /* @__PURE__ */ new Set(["hline", "hray"]);
 var NO_POINTS = /* @__PURE__ */ new Set(["freehand", "highlighter", "vline", "position"]);
 var MAX_POINTS = 8;
 var MIN_ROOM = 200;
 var POSITION_PATHS = /* @__PURE__ */ new Set(["riskPercent", "accountBalance", "quantity", "direction", "entryPrice", "stopPrice", "targetPrice", "showText", "showHeader", "showLossSize", "showTargetLabel", "showStopLabel", "showPrices"]);
 var LEVEL_PATHS = /* @__PURE__ */ new Set(["showRatios"]);
+var builtinLevels = (d) => d instanceof FibRatios || d instanceof MachFigure;
 var INTRADAY = ["s", "1", "5", "15", "60", "240"];
 var HIGHER = ["60", "240", "D", "W", "M"];
 var openFolds = /* @__PURE__ */ new Map();
 var STYLE_ID4 = "vela-dsp-styles";
-var STYLE_REV = "1";
+var STYLE_REV = "2";
 var CHEVRON = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 2.5 3.5 3.5-3.5 3.5"/></svg>';
 var CHEVRON_DOWN = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>';
 var CROSS = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>';
@@ -16704,6 +16305,8 @@ function ensureStyles4() {
 .vela-dsp-lab { flex: 0 0 96px; color: ${t.fg.muted}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vela-dsp-row > .vela-dsp-lab + * { min-width: 0; }
 .vela-dsp-spacer { flex: 1; }
+.vela-dsp-out { color: ${t.fg.bright}; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vela-dsp-unit { display: flex; align-items: center; gap: 8px; }
 .vela-dsp-fold-h { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 8px; padding: 11px 16px; cursor: pointer; }
 .vela-dsp-fold-h:hover { background: ${t.hover}; }
 .vela-dsp-fold-h:focus-visible { outline: 2px solid ${t.selected.bg}; outline-offset: -2px; }
@@ -16946,6 +16549,7 @@ var DrawingSettingsPanel = class {
     if (d instanceof FixedRangeVolumeProfile) out.push(this.richBlock(this.t(TEXT9.profile), (grid) => buildProfileSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
     const own = this.optionsBlock(b, fields, d);
     if (own) out.push(own);
+    out.push(...this.sectionBlocks(b, fields, d));
     if (!schema.textIsContent && fields.some((f) => f.path.startsWith("text."))) out.push(this.textFold(b, has));
     const points = this.pointsFold(b);
     if (points) out.push(points);
@@ -16991,12 +16595,44 @@ var DrawingSettingsPanel = class {
     if (!has("text.value") && has("text.color")) rows.push(row(this.t(TEXT9.text), ...this.textStyling(b, has)));
     return rows.length ? block(null, ...rows) : null;
   }
-  /** The tool's own options — every schema field the shared look and the rich sections
-   *  don't cover, each as the control its kind calls for. */
+  /** The schema fields the shared look and the rich sections don't cover. */
+  ownFields(fields, d) {
+    const skip = (f) => f.path.startsWith("style.") || f.path.startsWith("text.") || f.path.startsWith("frvp.") || d instanceof PositionTool && POSITION_PATHS.has(f.path) || builtinLevels(d) && LEVEL_PATHS.has(f.path);
+    return fields.filter((f) => !skip(f));
+  }
+  /** The tool's own options — every field of its own that names no section, each as the
+   *  control its kind calls for. */
   optionsBlock(b, fields, d) {
-    const skip = (f) => f.path.startsWith("style.") || f.path.startsWith("text.") || f.path.startsWith("frvp.") || d instanceof PositionTool && POSITION_PATHS.has(f.path) || d.editableLevels() != null && LEVEL_PATHS.has(f.path);
+    const rows = this.fieldRows(b, this.ownFields(fields, d).filter((f) => !f.section));
+    if (d instanceof FibRatios) {
+      const sizes = TEXT_SIZE_OPTIONS.map((o) => ({ value: o.value, html: this.t(o.label) }));
+      const fib = () => b.live();
+      rows.push(row(this.t(TEXT9.numbers), this.seg(b, this.t(TEXT9.numbersSize), sizes, () => fib().numbersSize ?? "small", (v) => b.edit({ numbersSize: v }), true)));
+      rows.push(row(this.t(TEXT9.labels), this.seg(b, this.t(TEXT9.labelsSize), sizes, () => fib().labelsSize ?? "normal", (v) => b.edit({ labelsSize: v }), true)));
+    }
+    return rows.length ? block(null, ...rows) : null;
+  }
+  /** The fields that name a section: one titled block per section, in the order the
+   *  sections first appear. */
+  sectionBlocks(b, fields, d) {
+    const groups = /* @__PURE__ */ new Map();
+    for (const f of this.ownFields(fields, d)) {
+      if (!f.section) continue;
+      const key = typeof f.section === "string" ? f.section : f.section.id;
+      const group = groups.get(key) ?? { title: this.t(f.section), fields: [] };
+      group.fields.push(f);
+      groups.set(key, group);
+    }
+    const out = [];
+    for (const { title, fields: list } of groups.values()) {
+      const rows = this.fieldRows(b, list);
+      if (rows.length) out.push(block(title, ...rows));
+    }
+    return out;
+  }
+  /** One row per field, a pair of fields sharing theirs. */
+  fieldRows(b, own) {
     const rows = [];
-    const own = fields.filter((f) => !skip(f));
     for (let i = 0; i < own.length; i += 1) {
       const f = own[i];
       const next = own[i + 1];
@@ -17015,11 +16651,7 @@ var DrawingSettingsPanel = class {
       if (cond) b.watch(() => r.hidden = !cond.in.includes(readPath(b.live(), cond.path)));
       rows.push(r);
     }
-    const props = d.serialize().props ?? {};
-    const sizes = TEXT_SIZE_OPTIONS.map((o) => ({ value: o.value, html: this.t(o.label) }));
-    if ("numbersSize" in props) rows.push(row(this.t(TEXT9.numbers), this.seg(b, this.t(TEXT9.numbersSize), sizes, () => b.live().serialize().props?.numbersSize ?? "small", (v) => b.edit({ numbersSize: v }), true)));
-    if ("labelsSize" in props) rows.push(row(this.t(TEXT9.labels), this.seg(b, this.t(TEXT9.labelsSize), sizes, () => b.live().serialize().props?.labelsSize ?? "normal", (v) => b.edit({ labelsSize: v }), true)));
-    return rows.length ? block(null, ...rows) : null;
+    return rows;
   }
   /** The label of the one row a field shares with the next: a color and its line style, or
    *  an upper and a lower color. A field declares it (`rowLabel`); plain English labels
@@ -17040,8 +16672,19 @@ var DrawingSettingsPanel = class {
       case "boolean":
         return this.switch(b, () => read() !== false && read() != null, (v) => b.edit({ [f.path]: v }));
       case "number":
+        if (f.unit) return this.unitNumber(b, f, f.unit.base);
+        return this.number(b, this.t(f.label), () => Number(read() ?? 0), f.path, f);
       case "opacity":
         return this.number(b, this.t(f.label), () => Number(read() ?? 0), f.path, f);
+      case "readout": {
+        const out = document.createElement("span");
+        out.className = "vela-dsp-out";
+        b.watch(() => {
+          const v = read();
+          out.textContent = v == null || v === "" ? "–" : String(v);
+        });
+        return out;
+      }
       case "select": {
         const choices2 = f.path === "magnifier.timeframe" ? magnifierTimeframesBelow(this.env.chartBarMs()) : f.options ?? [];
         if (choices2.length === 0) return null;
@@ -17082,7 +16725,7 @@ var DrawingSettingsPanel = class {
       last = key();
       disposeWithin(grid);
       grid.replaceChildren();
-      const free = b.live() instanceof FibLevels;
+      const free = b.live() instanceof FibLevels || !builtinLevels(b.live());
       (b.live().editableLevels() ?? []).forEach((lv, i) => {
         const cell = document.createElement("div");
         cell.className = "vela-dsp-lv-c";
@@ -17198,13 +16841,15 @@ var DrawingSettingsPanel = class {
       if (has("text.value")) rows.push(this.textArea(b, this.t(TEXT9.addALabel), 1));
       rows.push(row(this.t(TEXT9.style), ...this.textStyling(b, has)));
       if (LINE_LABEL_TYPES.has(type) && has("text.value")) {
+        const level = LEVEL_LINE_TYPES.has(type);
+        const defaultPlace = type === "hline" ? void 0 : type === "hray" ? "start" : "middle";
         const place = row(
           this.t(TEXT9.place),
           this.seg(b, this.t(TEXT9.positionAlongTheLine), [
-            { value: "start", html: this.t(TEXT9.start) },
+            { value: "start", html: this.t(level ? TEXT9.left : TEXT9.start) },
             { value: "middle", html: this.t(TEXT9.middle) },
-            { value: "end", html: this.t(TEXT9.end) }
-          ], () => b.live().text?.place ?? "middle", (v) => b.edit({ "text.place": v }), true)
+            { value: "end", html: this.t(level ? TEXT9.right : TEXT9.end) }
+          ], () => b.live().text?.place ?? defaultPlace, (v) => b.edit({ "text.place": v }), true)
         );
         const side = row(
           this.t(TEXT9.side),
@@ -17523,7 +17168,7 @@ var DrawingSettingsPanel = class {
   }
   /** "Save as style…": a menu row that turns into a name field. */
   saveRow(b, refill, refresh) {
-    const wrap = document.createElement("div");
+    const wrap2 = document.createElement("div");
     const start = document.createElement("button");
     start.type = "button";
     start.className = "vela-dsp-mi";
@@ -17553,11 +17198,11 @@ var DrawingSettingsPanel = class {
         if (ev.key === "Escape") refill();
       });
       form.append(input, save);
-      wrap.replaceChildren(form);
+      wrap2.replaceChildren(form);
       input.focus();
     });
-    wrap.appendChild(start);
-    return wrap;
+    wrap2.appendChild(start);
+    return wrap2;
   }
   // ── controls ──
   /** A fold: a one-line header saying what's set, opening to its rows. */
@@ -17565,8 +17210,8 @@ var DrawingSettingsPanel = class {
     const type = b.live().type;
     const open = openFolds.get(type) ?? /* @__PURE__ */ new Set();
     openFolds.set(type, open);
-    const wrap = document.createElement("div");
-    wrap.className = "vela-dsp-fold";
+    const wrap2 = document.createElement("div");
+    wrap2.className = "vela-dsp-fold";
     const head = document.createElement("button");
     head.type = "button";
     head.className = "vela-dsp-fold-h";
@@ -17585,7 +17230,7 @@ var DrawingSettingsPanel = class {
     const setOpen = (on) => {
       if (on) open.add(key);
       else open.delete(key);
-      wrap.toggleAttribute("data-open", on);
+      wrap2.toggleAttribute("data-open", on);
       head.setAttribute("aria-expanded", String(on));
       if (on && !built) {
         built = true;
@@ -17595,8 +17240,8 @@ var DrawingSettingsPanel = class {
     head.addEventListener("click", () => setOpen(!open.has(key)));
     b.watch(() => s.textContent = summary());
     setOpen(open.has(key));
-    wrap.append(head, content);
-    return wrap;
+    wrap2.append(head, content);
+    return wrap2;
   }
   seg(b, label, options, read, pick, full = false) {
     const el = document.createElement("div");
@@ -17648,10 +17293,10 @@ var DrawingSettingsPanel = class {
   switch(b, read, set) {
     const sw = buildFieldControl({ kind: "switch", checked: read(), onChange: set });
     b.watch(() => sw.setValue?.(read()));
-    const wrap = document.createElement("div");
-    wrap.style.cssText = "display:flex;flex:1;justify-content:flex-end;";
-    wrap.appendChild(sw.el);
-    return wrap;
+    const wrap2 = document.createElement("div");
+    wrap2.style.cssText = "display:flex;flex:1;justify-content:flex-end;";
+    wrap2.appendChild(sw.el);
+    return wrap2;
   }
   number(b, title, read, path, f) {
     const step = f.step ?? 1;
@@ -17672,6 +17317,70 @@ var DrawingSettingsPanel = class {
       if (document.activeElement !== input) ni.setValue?.(read());
     });
     return ni.el;
+  }
+  /** A price field with its unit switch: the input shows the price in the picked unit and
+   *  writes a price back. The unit belongs to the row, never to the drawing, and only the
+   *  units the reference price and the tick size allow are offered. */
+  unitNumber(b, f, basePath) {
+    const title = this.t(f.label);
+    const base = () => {
+      const v = readPath(b.live(), basePath);
+      return typeof v === "number" ? v : null;
+    };
+    const tick = () => {
+      const decimals = this.env.priceDecimals();
+      return decimals == null ? null : 10 ** -decimals;
+    };
+    const units = () => priceUnits(base(), tick());
+    let unit = "price";
+    const shown = () => {
+      const v = priceInUnit(Number(readPath(b.live(), f.path) ?? 0), base(), unit, tick());
+      const digits = unit === "percent" ? 4 : unit === "ticks" ? 2 : this.env.priceDecimals();
+      return digits == null ? v : Number(v.toFixed(Math.min(digits, 10)));
+    };
+    const wrap2 = document.createElement("div");
+    wrap2.className = "vela-dsp-unit";
+    const field = () => buildFieldControl({
+      kind: "number",
+      value: shown(),
+      step: unit === "ticks" ? 1 : unit === "percent" ? 0.01 : f.step ?? tick() ?? void 0,
+      fill: false,
+      commit: "blur",
+      title,
+      onChange: (v) => {
+        const price = priceFromUnit(v, base(), unit, tick());
+        b.edit({ [f.path]: Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, price)) });
+      }
+    });
+    let ni = field();
+    wrap2.appendChild(ni.el);
+    let sel = null;
+    const pick = (next) => {
+      unit = units().includes(next) ? next : "price";
+      if (unit !== next) sel?.setValue?.(unit);
+      const old = ni;
+      ni = field();
+      old.el.replaceWith(ni.el);
+      old.destroy();
+    };
+    const offered = units();
+    if (offered.length > 1) {
+      sel = buildFieldControl({
+        kind: "select",
+        options: offered.map((u) => ({ value: u, label: this.t(UNIT_LABELS[u]) })),
+        value: unit,
+        fill: false,
+        theme: this.theme,
+        title: this.t(TEXT9.unit, { field: title }),
+        onChange: (v) => pick(v)
+      });
+      wrap2.appendChild(sel.el);
+    }
+    b.watch(() => {
+      if (!units().includes(unit)) pick(unit);
+      if (document.activeElement !== ni.el.querySelector("input")) ni.setValue?.(shown());
+    });
+    return wrap2;
   }
 };
 function block(title, ...rows) {
@@ -17819,14 +17528,53 @@ var TEXT10 = {
 };
 var MIXED = /* @__PURE__ */ Symbol("mixed");
 function sharedPaths(drawings) {
+  const editable = (d) => d.schema().fields.filter((f) => f.kind !== "readout").map((f) => f.path);
   const [first, ...rest] = drawings;
-  const paths = new Set(first?.schema().fields.map((f) => f.path) ?? []);
+  const paths = new Set(first ? editable(first) : []);
   for (const d of rest) {
-    const own = new Set(d.schema().fields.map((f) => f.path));
+    const own = new Set(editable(d));
     for (const p of paths) if (!own.has(p)) paths.delete(p);
   }
   return paths;
 }
+var BAR_PATHS = /* @__PURE__ */ new Set([
+  "glyph",
+  "size",
+  "magnifier.timeframe",
+  "magnifier.upColor",
+  "magnifier.downColor",
+  "style.lineColor",
+  "style.lineWidth",
+  "style.lineStyle",
+  "style.fillColor",
+  "profitColor",
+  "lossColor",
+  "reg.midColor",
+  "reg.midStyle",
+  "reg.upperColor",
+  "reg.upperStyle",
+  "reg.lowerColor",
+  "reg.lowerStyle",
+  "reg.upperFill",
+  "reg.lowerFill",
+  "reg.showR2",
+  "vwap.midColor",
+  "vwap.midStyle",
+  "vwap.multiplier",
+  "vwap.upperColor",
+  "vwap.lowerColor",
+  "vwap.bandFill",
+  "maxCurvature",
+  "mach",
+  "waveCount",
+  "showPrice",
+  "showDate",
+  "text.value",
+  "text.color",
+  "text.size",
+  "text.bold",
+  "text.italic"
+]);
 function commonValue(drawings, read) {
   const first = read(drawings[0]);
   return drawings.every((d) => read(d) === first) ? first : MIXED;
@@ -18013,7 +17761,7 @@ var DrawingSettingsPopup = class {
         return f?.kind === "number" && (f.min ?? 1) > 1;
       });
       if (markers && wf?.kind === "number") {
-        bar.appendChild(this.widthInput(this.t(TEXT10.lineWidth), width, wf.min ?? 1, wf.max ?? 60, wf.step ?? 1, (v) => actions.patch({ "style.lineWidth": v })));
+        bar.appendChild(this.numberInput(this.t(TEXT10.lineWidth), width, wf.min ?? 1, wf.max ?? 60, wf.step ?? 1, (v) => actions.patch({ "style.lineWidth": v })));
       } else {
         bar.appendChild(this.dropdown(this.t(TEXT10.lineWidth), [1, 2, 3, 4], width, (w) => lineIcon(w, "solid"), (v) => actions.patch({ "style.lineWidth": v }), { label: (v) => `${v}px`, labelInTrigger: true }));
       }
@@ -18093,12 +17841,18 @@ var DrawingSettingsPopup = class {
     if (paths.has("text.bold") && !textField) bar.appendChild(this.toggle(this.t(TEXT10.bold), BOLD_ICON, common((d) => !!d.text?.bold), (v) => actions.patch({ "text.bold": v })));
     if (paths.has("text.italic") && !textField) bar.appendChild(this.toggle(this.t(TEXT10.italic), ITALIC_ICON, common((d) => !!d.text?.italic), (v) => actions.patch({ "text.italic": v })));
     if (textField) bar.appendChild(this.iconBtn(this.t(TEXT10.text), TYPE_ICON, () => this.toggleTextPanel(drawing, actions, !textOnBar)));
-    const editableLevels = drawing.editableLevels();
-    if (editableLevels && every((d) => d.editableLevels() != null && !(d instanceof MachFigure))) {
+    if (every((d) => d instanceof FibRatios)) {
       const fib = (d) => d;
       const sizes = TEXT_SIZE_OPTIONS.map((o) => o.value);
       bar.appendChild(this.dropdown(this.t(TEXT10.numbersSize), sizes, common((d) => fib(d).numbersSize ?? "small"), (s) => numbersSizeIcon(s), (v) => actions.patch({ numbersSize: v }), { label: (v) => this.sizeLabel(v) }));
       bar.appendChild(this.dropdown(this.t(TEXT10.labelSize), sizes, common((d) => fib(d).labelsSize ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ labelsSize: v }), { label: (v) => this.sizeLabel(v) }));
+    }
+    for (const f of schema.fields) {
+      if (!f.quick || !paths.has(f.path) || BAR_PATHS.has(f.path)) continue;
+      const control = this.quickControl(f, drawings, actions);
+      if (!control) continue;
+      control.dataset.quick = f.path;
+      bar.appendChild(control);
     }
     bar.appendChild(this.divider());
     if (!multi) {
@@ -18115,7 +17869,7 @@ var DrawingSettingsPopup = class {
     const del = this.iconBtn(this.t(TEXT10.delete), TRASH_ICON, () => actions.remove());
     del.style.color = "var(--vela-danger)";
     bar.appendChild(del);
-    bar.appendChild(this.kebabButton(actions));
+    bar.appendChild(this.kebabButton(actions, multi));
     el.append(bar);
     this.host.appendChild(el);
     this.el = el;
@@ -18300,8 +18054,10 @@ var DrawingSettingsPopup = class {
     });
     return b;
   }
-  /** The trailing kebab overflow — duplicate, z-order actions, reset settings. */
-  kebabButton(actions) {
+  /** The trailing kebab overflow — duplicate, z-order actions, reset settings, then the
+   *  host-contributed menu actions. Those act on one drawing, so a multi-selection has
+   *  none, and they are read each time the menu opens. */
+  kebabButton(actions, multi) {
     const b = this.base(this.t(TEXT10.more));
     b.innerHTML = sized(KEBAB_ICON);
     b.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -18315,7 +18071,8 @@ var DrawingSettingsPopup = class {
         { icon: CLONE_ICON, label: this.t(TEXT10.duplicate), onClick: () => actions.duplicate() },
         { icon: FRONT_ICON, label: this.t(TEXT10.bringToFront), onClick: () => actions.reorder("front") },
         { icon: BACK_ICON, label: this.t(TEXT10.sendToBack), onClick: () => actions.reorder("back") },
-        { icon: RESET_ICON, label: this.t(TEXT10.resetSettings), onClick: () => actions.resetSettings() }
+        { icon: RESET_ICON, label: this.t(TEXT10.resetSettings), onClick: () => actions.resetSettings() },
+        ...(multi ? [] : actions.extras?.() ?? []).filter((extra) => extra.menu).map((extra) => ({ icon: icon(extra.icon), label: extra.label, action: extra.id, onClick: () => extra.run() }))
       ]);
     });
     return b;
@@ -18407,7 +18164,8 @@ var DrawingSettingsPopup = class {
     });
     this.menuOwner = anchor;
   }
-  /** A floating list of one-shot actions (icon + label rows) opened by the kebab. */
+  /** A floating list of one-shot actions (icon + label rows) opened by the kebab. `action`
+   *  is the id of a host-contributed row. */
   openActionMenu(anchor, rows) {
     this.menuPop = this.hostFloat(anchor, {
       align: "end",
@@ -18419,6 +18177,7 @@ var DrawingSettingsPopup = class {
           item.type = "button";
           item.className = "vela-dpop-item";
           item.style.cssText = "display:flex;align-items:center;gap:9px;min-width:150px;padding:6px 9px;border:none;border-radius:5px;color:inherit;cursor:pointer;text-align:left;font:inherit;";
+          if (row2.action) item.dataset.drawingAction = row2.action;
           const ic = document.createElement("span");
           ic.style.cssText = "display:flex;flex:none;width:20px;justify-content:center;";
           ic.innerHTML = sized(row2.icon, 18);
@@ -18488,17 +18247,70 @@ var DrawingSettingsPopup = class {
     });
     return b;
   }
-  /** An inline numeric width field for tools whose stroke range outgrows the 1–4px
-   *  ladder — the value is clamped to the schema's declared min/max on commit. A mixed
-   *  value shows an empty field with a dash until a number is typed for all. */
-  widthInput(tip, value, min, max, step, onChange) {
+  /** The bar control of a schema field marked `quick`, by its kind. Null for a kind the bar
+   *  has no compact control for: a text field needs room to type in, and a read-only row
+   *  is not a setting. */
+  quickControl(f, drawings, actions) {
+    const tip = this.t(f.label);
+    const set = (v) => actions.patch({ [f.path]: v });
+    const read = (d) => readPath(d, f.path);
+    switch (f.kind) {
+      case "color": {
+        const color = (d) => read(d) || (f.fallback ? readPath(d, f.fallback) : void 0) || DEFAULT_DRAWING_COLOR;
+        return this.colorButton(tip, BRUSH_ICON, commonValue(drawings, color), set, void 0, distinctValues(drawings, color));
+      }
+      case "boolean":
+        return this.labelToggle(tip, commonValue(drawings, (d) => read(d) !== false && read(d) != null), set);
+      case "lineStyle":
+        return this.dropdown(tip, LINE_STYLE_OPTIONS.map((o) => o.value), commonValue(drawings, (d) => String(read(d) ?? "solid")), (s) => lineIcon(2, s), set, { label: (v) => this.styleLabel(v) });
+      case "select": {
+        const options = f.options ?? [];
+        if (options.length === 0) return null;
+        const label = (v) => {
+          const opt = options.find((o) => o.value === v);
+          return opt ? this.t(opt.label) : String(v);
+        };
+        return this.dropdown(tip, options.map((o) => o.value), commonValue(drawings, (d) => String(read(d) ?? options[0].value)), () => "", set, { label, labelInTrigger: true });
+      }
+      case "number":
+      case "opacity":
+        return this.numberInput(tip, commonValue(drawings, (d) => Number(read(d) ?? 0)), f.min, f.max, f.step ?? 1, set);
+      default:
+        return null;
+    }
+  }
+  /** An on/off button that reads as its label: a tool's own flag has no glyph to show.
+   *  Mixed reads half-lit, and the first click turns it on for every drawing. */
+  labelToggle(label, active, onChange) {
+    const b = this.base(label);
+    b.style.width = "auto";
+    b.style.padding = "0 8px";
+    b.style.whiteSpace = "nowrap";
+    b.textContent = label;
+    let on = active;
+    const paint = () => {
+      b.dataset.active = on === MIXED ? "mixed" : on ? "1" : "0";
+      b.setAttribute("aria-pressed", on === MIXED ? "mixed" : String(on));
+    };
+    paint();
+    b.addEventListener("click", () => {
+      on = on === MIXED ? true : !on;
+      paint();
+      onChange(on);
+    });
+    return b;
+  }
+  /** An inline numeric field: a stroke width that outgrows the 1–4px ladder, or a tool's
+   *  own number. The value is clamped to the declared min/max on commit. A mixed value
+   *  shows an empty field with a dash until a number is typed for all. */
+  numberInput(tip, value, min, max, step, onChange) {
     const ni = new NumberInput({
       i18n: this.i18n?.() ?? null,
-      value: value === MIXED ? min : value,
+      value: value === MIXED ? min ?? 0 : value,
       min,
       max,
       step,
-      integer: step >= 1,
+      integer: step >= 1 && Number.isInteger(step),
       size: "sm",
       fill: false,
       compact: true,
@@ -18752,16 +18564,10 @@ function sized(svg, size = ICON) {
 }
 
 // src/renderers/native/drawings/MeasureOverlay.ts
-var TEXT11 = {
-  priceChange: msg("drawing.ruler.priceChange", "{change} ({percent}%)"),
-  barsAndDuration: msg("drawing.ruler.barsAndDuration", "{count, plural, one {{bars} bar} other {{bars} bars}}, {duration}")
-};
-function signed(n) {
-  return `${n >= 0 ? "+" : ""}${n.toFixed(2)}`;
-}
 var UP = BULLISH;
 var DOWN = BEARISH;
 var DRAG_SLOP3 = 3;
+var DETAIL_ALPHA = 0.62;
 var MeasureOverlay = class {
   /** `projector` reads the chart's CURRENT projector: pixels in and out go through it. */
   constructor(projector) {
@@ -18845,8 +18651,6 @@ var MeasureOverlay = class {
     const p1 = this.start;
     const p2 = this.end;
     const priceDiff = p2.price - p1.price;
-    const pct = p1.price !== 0 ? priceDiff / p1.price * 100 : 0;
-    const bars = proj.barsBetween ? Math.round(proj.barsBetween(p1.time, p2.time)) : null;
     const up = priceDiff >= 0;
     const color = up ? UP : DOWN;
     const left = Math.min(x1, x2);
@@ -18880,13 +18684,10 @@ var MeasureOverlay = class {
     ctx.closePath();
     ctx.fill();
     ctx.restore();
-    const duration = i18n.format.duration(p2.time - p1.time, { style: "span", surface: "drawing" });
-    this.paintLabel(ctx, proj, theme, midX, top, bot, color, [
-      i18n.t(TEXT11.priceChange, { change: localizeNumberText(signed(priceDiff), i18n), percent: localizeNumberText(signed(pct), i18n) }),
-      bars != null ? i18n.t(TEXT11.barsAndDuration, { count: bars, bars: localizeNumberText(String(bars), i18n), duration }) : duration
-    ]);
+    this.paintLabel(ctx, proj, theme, midX, top, bot, color, measureLines(p1, p2, proj, this.paneId ?? "", i18n));
   }
-  /** A bordered, two-line label centered under the box (flipped above if it would overflow). */
+  /** A bordered, two-line label centered under the box (flipped above if it would overflow,
+   *  shifted to stay inside the plot). */
   paintLabel(ctx, proj, theme, midX, boxTop, boxBot, color, lines) {
     ctx.save();
     ctx.font = `12px ${theme.fontFamily}`;
@@ -18895,7 +18696,9 @@ var MeasureOverlay = class {
     const h = lines.length * lh + 8;
     let y = boxBot + 8;
     if (y + h > proj.height) y = boxTop - h - 8;
-    const x = midX - w / 2;
+    y = Math.max(2, Math.min(y, proj.height - h - 2));
+    const x = Math.max(2, Math.min(midX - w / 2, proj.width - w - 2));
+    const cx = x + w / 2;
     ctx.fillStyle = theme.background;
     ctx.strokeStyle = color;
     ctx.lineWidth = 1;
@@ -18907,7 +18710,10 @@ var MeasureOverlay = class {
     ctx.fillStyle = theme.textColor;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    lines.forEach((line, i) => ctx.fillText(line, midX, y + 8 + lh / 2 + i * lh));
+    lines.forEach((line, i) => {
+      ctx.globalAlpha = i === 0 ? 1 : DETAIL_ALPHA;
+      ctx.fillText(line, cx, y + 8 + lh / 2 + i * lh);
+    });
     ctx.restore();
   }
 };
@@ -18963,7 +18769,7 @@ var EDITOR_BORDER = 1;
 function isInlineEditable(d) {
   return d instanceof Callout || d instanceof TextLabel;
 }
-var EMPTY_TARGETS = {};
+var SNAP_TARGET_PX = 8;
 function sliceKeyFor(zIndex, boundaries) {
   if (boundaries.length === 0 || zIndex > boundaries[boundaries.length - 1]) return null;
   return boundaries.find((b) => b >= zIndex);
@@ -18990,6 +18796,14 @@ var UserDrawingController = class {
     // selected drawings (handles shown); [first] drives the popup
     this.hoveredId = null;
     // the drawing under the cursor (its handles show)
+    this.hoverPart = null;
+    // the named part of it under the cursor
+    this.hoverCursor = null;
+    // that part's cursor, when it names one
+    this.hoverTip = null;
+    // that part's tip, at the pointer
+    this.snapSources = [];
+    // the host's extra magnet targets
     this.activeTool = null;
     // the armed tool's remembered settings (seed the placement ghost)
     this.toolTemplates = {};
@@ -19032,6 +18846,12 @@ var UserDrawingController = class {
     this.popupMulti = false;
     /** Host-contributed actions of one drawing, resolved each time its toolbar opens. */
     this.drawingActions = null;
+    /** Something a drawing paints from arrived late (a computed result, an image): repaint
+     *  both this layer and the layers under the series. */
+    this.invalidate = () => {
+      this.invalidateSlices();
+      this.render();
+    };
     /** Dismiss-on-outside-press also clears the selection — except when the press is ABOUT the
      *  selection: it carries a multi-select modifier (Shift / Ctrl / Cmd — it will add to the
      *  selection or sweep a marquee onto it), or it landed on a drawing that is already selected
@@ -19081,10 +18901,107 @@ var UserDrawingController = class {
         this.syncLift();
         this.render();
       },
-      openSettings: (id, x, y) => this.openSettingsById(id, x, y),
-      snap: (pt, paneId, mode, cursorPx) => this.deps.snap(pt, paneId, mode, cursorPx),
+      openSettings: (id, x, y) => this.onDrawingClick(id, x, y),
+      snap: (pt, paneId, mode, cursorPx, skipId) => this.snapPoint(pt, paneId, mode, cursorPx, skipId),
       toolDefaults: () => this.activeToolDefaults
     });
+    this.painter.onAsset = this.invalidate;
+  }
+  /** Core push: the host's extra magnet targets. */
+  setSnapSources(sources) {
+    this.snapSources = [...sources];
+  }
+  /**
+   * The magnet, with more to snap to than the candles: the host's sources and the points
+   * the other drawings offer. A target takes the point from close by, in weak and strong
+   * mode alike, and only when it is nearer than the candle point the magnet found. A level
+   * (a price alone) or a time alone snaps that axis and leaves the other to the candle.
+   */
+  snapPoint(pt, paneId, mode, cursorPx, skipId) {
+    const candle = this.deps.snap(pt, paneId, mode, cursorPx);
+    if (mode === "off") return candle;
+    const targets = [];
+    for (const source of this.snapSources) {
+      try {
+        targets.push(...source({ paneId, time: pt.time, price: pt.price }));
+      } catch (err) {
+        reportDrawingError("snap source", "targets", err);
+      }
+    }
+    for (const d of this.onScreen()) {
+      if (!d.visible || d.paneId !== paneId || d.id === skipId) continue;
+      try {
+        targets.push(...d.snapTargets());
+      } catch (err) {
+        reportDrawingError(d.type, "snapTargets", err);
+      }
+    }
+    if (targets.length === 0) return candle;
+    const proj = this.deps.projector();
+    const cx = cursorPx?.x ?? proj.xOf(pt.time);
+    const cy = cursorPx?.y ?? proj.yOf(pt.price, paneId) ?? 0;
+    const snapped = candle.time !== pt.time || candle.price !== pt.price;
+    const candleY = proj.yOf(candle.price, paneId);
+    let best = candle;
+    let bestDist = snapped && candleY != null ? Math.hypot(proj.xOf(candle.time) - cx, candleY - cy) : Infinity;
+    for (const t9 of targets) {
+      const y = t9.price !== void 0 ? proj.yOf(t9.price, paneId) : cy;
+      if (y == null) continue;
+      const dist = Math.hypot(t9.time !== void 0 ? proj.xOf(t9.time) - cx : 0, y - cy);
+      if (!(dist <= SNAP_TARGET_PX) || !(dist < bestDist)) continue;
+      best = { time: t9.time ?? candle.time, price: t9.price ?? candle.price };
+      bestDist = dist;
+    }
+    return best;
+  }
+  /** A click on a drawing (press and release, no drag): tell the host where it landed,
+   *  let the drawing act on it, and otherwise open its settings bar. */
+  onDrawingClick(id, x, y) {
+    const proj = this.deps.projector();
+    const hit = this.drawings.find((d2) => d2.id === id);
+    if (!hit) return;
+    const part = hit.hitInfo(x, y, proj, HIT_TOLERANCE)?.part ?? null;
+    const pt = proj.pxToPoint(x, y, hit.paneId);
+    this.emit({ kind: "click", id, part, time: pt.time, price: pt.price });
+    const d = this.drawings.find((x2) => x2.id === id);
+    if (!d) return;
+    if (!d.locked && d.onClick(part)) {
+      this.render();
+      this.emit({ kind: "edit", doc: d.serialize() });
+      return;
+    }
+    this.openSettingsById(id, x, y);
+  }
+  /** The drawing under a plot pixel and the part of it there. */
+  drawingAt(x, y) {
+    const proj = this.deps.projector();
+    const hit = topDrawingAt(this.onScreen(), x, y, proj, HIT_TOLERANCE);
+    return hit ? { id: hit.id, part: hit.hitInfo(x, y, proj, HIT_TOLERANCE)?.part ?? null } : null;
+  }
+  hoveredDrawing() {
+    return this.hoveredId ? { id: this.hoveredId, part: this.hoverPart } : null;
+  }
+  /** A drawing's price at a time, from the instance painted here (it holds what the
+   *  drawing computed from the chart's bars). */
+  drawingValueAt(id, time) {
+    return this.drawings.find((d) => d.id === id)?.valueAt(time, this.deps.projector()) ?? null;
+  }
+  drawingReadout(id) {
+    return this.drawings.find((d) => d.id === id)?.readout() ?? [];
+  }
+  /** The values the visible drawings report, one group per drawing that reports any. */
+  readoutGroups() {
+    const out = [];
+    for (const d of this.onScreen()) {
+      if (!d.visible) continue;
+      const rows = d.readout();
+      if (rows.length === 0) continue;
+      out.push({
+        name: getDrawingType(d.type, this.i18n())?.label ?? d.type,
+        rows: rows.map((r) => ({ label: this.t(r.label), value: r.value, color: r.color ?? "" }))
+      });
+    }
+    return out;
   }
   /** The chart's translator (English until the renderer hands one over). */
   i18n() {
@@ -19149,7 +19066,10 @@ var UserDrawingController = class {
     this.render();
   }
   syncDrawings(docs) {
-    this.drawings = docs.map((d) => deserializeDrawing(d)).filter((d) => d != null);
+    const prev2 = new Map(this.drawings.map((d) => [d.id, d]));
+    this.drawings = docs.map((doc) => reviveDrawing(doc));
+    for (const d of this.drawings) d.mount({ prev: prev2.get(d.id) ?? null, invalidate: this.invalidate });
+    if (this.hoveredId && !this.drawings.some((d) => d.id === this.hoveredId)) this.setHover(null, null, 0, 0);
     if (this.textEditor && !this.editedDrawing(this.textEditor.id)) this.closeTextEditor();
     this.invalidateSlices();
     this.render();
@@ -19165,22 +19085,33 @@ var UserDrawingController = class {
   /**
    * Union of the visible drawings' price ranges on `paneId` whose time extent
    * intersects [fromTime, toTime]. Hidden drawings and full-width references
-   * (hline → null extent) are handled too. Kept as the seam for a future
-   * per-drawing autoscale opt-in — the renderer does not fold this in today.
+   * (hline → null extent) are handled too. `only` narrows it to some of the drawings.
+   * The pane's scale does not use this as it is (see {@link autoscaleRangeForPane}): it
+   * answers "what do the drawings span", for a caller that wants to frame them.
    */
-  priceRangeForPane(paneId, fromTime, toTime) {
+  priceRangeForPane(paneId, fromTime, toTime, only) {
     let lo = Infinity;
     let hi = -Infinity;
     for (const d of this.drawings) {
-      if (!d.visible || d.paneId !== paneId) continue;
+      if (!d.visible || d.paneId !== paneId || only && !only(d)) continue;
       const ext = d.timeExtent();
       if (ext && (ext.max < fromTime || ext.min > toTime)) continue;
       const pr = d.priceRange();
-      if (!pr) continue;
+      if (!pr || !Number.isFinite(pr.min) || !Number.isFinite(pr.max)) continue;
       if (pr.min < lo) lo = pr.min;
       if (pr.max > hi) hi = pr.max;
     }
     return lo <= hi ? { min: lo, max: hi } : null;
+  }
+  /**
+   * What the pane's price scale has to keep in view for its drawings: the range of the
+   * ones that ask for it (`Drawing.autoscales()`) and show on this timeframe. An ordinary
+   * drawing never widens the scale: placing one in the empty margin must not pull the
+   * window after the cursor.
+   */
+  autoscaleRangeForPane(paneId, fromTime, toTime) {
+    const barMs = this.deps.chartBarMs();
+    return this.priceRangeForPane(paneId, fromTime, toTime, (d) => d.autoscales() && shownOnTimeframe(d.showOn, barMs));
   }
   setActiveTool(type, lastStyle, defaults2) {
     if (type != null) {
@@ -19248,6 +19179,8 @@ var UserDrawingController = class {
     if (after !== before) this.emit({ kind: "mode", mode: after });
   }
   setSelection(ids) {
+    const changed = [...ids.filter((id) => !this.selectedIds.has(id)), ...[...this.selectedIds].filter((id) => !ids.includes(id))];
+    if (changed.some((id) => this.underSeries(id))) this.invalidateSlices();
     this.selectedIds = new Set(ids);
     if (ids.length >= 2) this.openSettingsForSelection(ids);
     else if (this.popupMulti) {
@@ -19384,19 +19317,41 @@ var UserDrawingController = class {
    *  selected, so a hovered candidate doesn't already read as selected. */
   updateHover(x, y, mod = false) {
     let id = null;
+    let info = null;
     if (!mod && this.activeTool == null && !this.interaction.isPlacing() && !this.interaction.isDragging()) {
-      id = topDrawingAt(this.onScreen(), x, y, this.deps.projector(), HIT_TOLERANCE)?.id ?? null;
+      const proj = this.deps.projector();
+      const hit = topDrawingAt(this.onScreen(), x, y, proj, HIT_TOLERANCE);
+      id = hit?.id ?? null;
+      info = hit ? hit.hitInfo(x, y, proj, HIT_TOLERANCE) : null;
     }
-    if (id !== this.hoveredId) {
+    this.setHover(id, info, x, y);
+  }
+  /** Record what the pointer is over: the drawing, the part of it, and that part's cursor
+   *  and tip. A change of drawing or part is reported upstream; a tip follows the pointer. */
+  setHover(id, info, x, y) {
+    const part = info?.part ?? null;
+    const hadTip = this.hoverTip != null;
+    this.hoverCursor = info?.cursor ?? null;
+    this.hoverTip = info?.tip ? { text: info.tip, x, y } : null;
+    const changed = id !== this.hoveredId || part !== this.hoverPart;
+    if (changed) {
+      const before = this.hoveredId;
       this.hoveredId = id;
-      this.render();
+      this.hoverPart = part;
+      if (this.underSeries(before) || this.underSeries(id)) this.invalidateSlices();
+      this.intentCb?.({ kind: "hover", id, part });
     }
+    if (changed || hadTip || this.hoverTip) this.render();
+  }
+  /** Whether the drawing paints (as shapes) on a layer under the series. */
+  underSeries(id) {
+    const d = id ? this.drawings.find((x) => x.id === id) : null;
+    return !!d && typeof d.shapes === "function" && this.isInterleaved(d);
   }
   /** Drop the hover (its handles) — the pointer no longer reaches the drawings. */
   clearHover() {
-    if (this.hoveredId == null) return;
-    this.hoveredId = null;
-    this.render();
+    if (this.hoveredId == null && !this.hoverTip) return;
+    this.setHover(null, null, 0, 0);
   }
   pointerUp(x, y, snap = "off") {
     if (this.eraserMode) {
@@ -19595,7 +19550,8 @@ var UserDrawingController = class {
   cursorAt(x, y) {
     if (this.eraserMode) return "pointer";
     if (this.activeTool == null && this.magnifierChipAt(x, y)) return "pointer";
-    return this.interaction.cursorAt(x, y);
+    const cursor = this.interaction.cursorAt(x, y);
+    return cursor && this.hoverCursor ? this.hoverCursor : cursor;
   }
   /** Right-click: an explicit escape back to the pointer. Cancels an in-progress
    *  placement or measurement, and also plain-disarms an armed-but-idle drawing
@@ -19803,7 +19759,12 @@ var UserDrawingController = class {
       sctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
       this.painter.seriesLook = this.deps.seriesLook();
       this.painter.i18n = this.i18n();
-      this.painter.paintAll(sctx, drawings, proj, theme, EMPTY_TARGETS);
+      this.painter.bodyOnly = true;
+      try {
+        this.painter.paintAll(sctx, drawings, proj, theme, { selected: this.selectedIds, hovered: this.hoveredId, hoverPart: this.hoverPart }, false);
+      } finally {
+        this.painter.bodyOnly = false;
+      }
       const slices = out.get(paneId) ?? [];
       slices.push({ beforeZ, canvas });
       out.set(paneId, slices);
@@ -19827,6 +19788,7 @@ var UserDrawingController = class {
     const targets = {
       selected: this.selectedIds,
       hovered: this.hoveredId,
+      hoverPart: this.hoverPart,
       dragged: this.interaction.activeDragId(),
       mutedLabel: edited instanceof TextLabel ? edited.id : null
     };
@@ -19835,7 +19797,9 @@ var UserDrawingController = class {
     const onTop = (d) => !this.isInterleaved(d) || this.lifted.has(d.id);
     const shown = this.onScreen();
     this.painter.paintAll(ctx, shown.filter(onTop), proj, this.deps.theme(), targets);
-    this.painter.paintHighlights(ctx, shown.filter((d) => !onTop(d)), proj, handleIdsFor(targets));
+    const under = shown.filter((d) => !onTop(d));
+    this.painter.paintFront(ctx, under, proj, this.deps.theme(), targets);
+    this.painter.paintHighlights(ctx, under, proj, handleIdsFor(targets));
     const clones = this.interaction.dragClones();
     if (clones) this.painter.paintAll(ctx, clones, proj, this.deps.theme(), { selected: new Set(clones.map((c) => c.id)) });
     this.layoutTextEditor();
@@ -19843,7 +19807,10 @@ var UserDrawingController = class {
     if (ghost) this.painter.paintGhost(ctx, ghost, proj, this.deps.theme());
     if (this.externalGhost) this.painter.paintGhost(ctx, this.externalGhost, proj, this.deps.theme());
     this.emitDraft(ghost);
-    if (this.activeTool && !ghost) {
+    const step = this.interaction.placingStep();
+    const stepHint = step ? step.draft.stepHint(step.index) : null;
+    if (stepHint) this.painter.paintPlacementHint(ctx, this.t(stepHint), this.deps.theme(), proj.width, proj.height);
+    else if (this.activeTool && !ghost) {
       const hint = getDrawingType(this.activeTool, this.i18n())?.placementHint;
       if (hint) this.painter.paintPlacementHint(ctx, hint, this.deps.theme(), proj.width, proj.height);
     }
@@ -19855,6 +19822,10 @@ var UserDrawingController = class {
     if (this.measure.isActive()) this.measure.paint(ctx, proj, this.deps.theme(), this.i18n());
     const marquee = this.interaction.marqueeRect();
     if (marquee) this.painter.paintMarquee(ctx, marquee);
+    const zone = this.deps.timeZone?.() ?? "UTC";
+    const barMs = this.deps.chartBarMs();
+    this.painter.paintAxisTags(ctx, shown, proj, this.deps.theme(), (time) => formatTimeStamp(time, zone, barMs, this.i18n().format), targets);
+    if (this.hoverTip) this.painter.paintTip(ctx, this.hoverTip.text, this.hoverTip.x, this.hoverTip.y, this.deps.theme(), proj.width);
   }
   destroy() {
     this.closeTextEditor();
@@ -20382,8 +20353,11 @@ function mergeSlices(indicator, user) {
 }
 
 // src/renderers/native/drawings/Projector.ts
-function createProjector(coords, paneOf, paneIdAtY, barsInRange, seriesInRange, priceDecimals2) {
+function createProjector(coords, paneOf, paneIdAtY, barsInRange, seriesInRange, priceDecimals2, priceSteps, data) {
   return {
+    barsKey: data?.barsKey,
+    barMs: data && data.barMs > 0 ? data.barMs : void 0,
+    timeZone: data?.timeZone,
     xOf: (time) => coords.timeToX(time),
     yOf: (price, paneId) => {
       const p = paneOf(paneId);
@@ -20405,6 +20379,7 @@ function createProjector(coords, paneOf, paneIdAtY, barsInRange, seriesInRange, 
     barsInRange: barsInRange ? (from, to) => barsInRange(from, to) : void 0,
     seriesInRange,
     priceDecimals: priceDecimals2,
+    priceSteps,
     width: coords.width,
     height: coords.height
   };
@@ -20527,7 +20502,7 @@ var MARKS_CSS = css`@layer vela.chrome {
 .vela-marks-loading, .vela-marks-error { color: ${t.fg.muted}; font-style: italic; }
 
 }`;
-var TEXT12 = {
+var TEXT11 = {
   loading: msg("chart.marks.loading", "Loading…"),
   failed: msg("chart.marks.failed", "Couldn’t load this entry.")
 };
@@ -20646,7 +20621,7 @@ var MarkPopover = class {
       if (typeof content === "function") {
         const slot = doc.createElement("div");
         slot.className = "vela-marks-loading";
-        slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT12.loading);
+        slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT11.loading);
         section.appendChild(slot);
         pending.push({ el: section, resolve: () => this.resolveLazy(content, slot, gen) });
       } else if (content !== void 0) {
@@ -20676,7 +20651,7 @@ var MarkPopover = class {
       () => {
         if (gen !== this.generation) return;
         slot.className = "vela-marks-error";
-        slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT12.failed);
+        slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT11.failed);
       }
     );
   }
@@ -21527,7 +21502,7 @@ function frameNow() {
 var PRICE_SCALE_K = 4e-3;
 var KEY_ZOOM_STEP = 0.2;
 var SEPARATOR_HIT_PX = 4;
-var TEXT13 = {
+var TEXT12 = {
   chartSettings: msg("chart.settingsButton", "Chart settings"),
   scrollToLatest: msg("chart.scrollToLatest.label", "Scroll to most recent bar"),
   scrollToLatestTitle: msg("chart.scrollToLatest.title", "Scroll to most recent bar (Alt+Shift+→)"),
@@ -21815,6 +21790,9 @@ var NativeRenderer = class {
       this.watchDpr();
       this.resize();
     };
+    /** How many times the whole series was set (`setBars`): another series on the same time
+     *  grid (a symbol switch) is then told apart from a tick of the same one. */
+    this.barsGeneration = 0;
     /** EXTERNAL (synced) crosshair — a ghost marker driven by another chart. Kept in
      *  DATA space (epoch-ms + optional price) so it stays glued through pan/zoom. */
     this.externalCross = null;
@@ -22224,10 +22202,11 @@ var NativeRenderer = class {
   /** Port surface: the active symbol's style-deciding facts. A chosen style they rule out
    *  draws as its fallback, and an open settings dialog re-greys its style list. */
   setSymbolFacts(facts) {
+    const pipChanged = this.symbolFacts?.pipsize !== facts?.pipsize;
     this.symbolFacts = facts ? { ...facts } : null;
     const before = this.scene.priceStyle;
     this.showPriceStyle();
-    if (this.scene.priceStyle !== before) this.scheduler?.invalidate(4 /* Full */);
+    if (this.scene.priceStyle !== before || pipChanged) this.scheduler?.invalidate(4 /* Full */);
     if (this.settingsDialog?.isOpen()) this.settingsDialog.refresh(this.getConfig());
   }
   /** Port surface: the active symbol's short display name (bare ticker) for axis badges. */
@@ -22507,7 +22486,7 @@ var NativeRenderer = class {
   makeSettingsButton() {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.title = this.t(TEXT13.chartSettings);
+    btn.title = this.t(TEXT12.chartSettings);
     btn.innerHTML = iconAt("gear", 14);
     Object.assign(btn.style, {
       position: "absolute",
@@ -22602,8 +22581,8 @@ var NativeRenderer = class {
   makeScrollToRealtimeButton() {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.title = this.t(TEXT13.scrollToLatestTitle);
-    btn.setAttribute("aria-label", this.t(TEXT13.scrollToLatest));
+    btn.title = this.t(TEXT12.scrollToLatestTitle);
+    btn.setAttribute("aria-label", this.t(TEXT12.scrollToLatest));
     btn.innerHTML = this.scrollButtonIcon();
     Object.assign(btn.style, {
       position: "absolute",
@@ -23045,7 +23024,7 @@ var NativeRenderer = class {
         kind: p.kind,
         // A study pane is named after its master indicator ("Move to RSI"), not a
         // positional "Pane N" (which shifts as panes reorder and means little).
-        label: p.kind === "price" ? this.t(TEXT13.mainChart) : this.paneMasterTitle(p.id) ?? this.t(TEXT13.pane, { n: i }),
+        label: p.kind === "price" ? this.t(TEXT12.mainChart) : this.paneMasterTitle(p.id) ?? this.t(TEXT12.pane, { n: i }),
         top: p.bounds.top,
         height: p.bounds.height
       })),
@@ -23236,12 +23215,12 @@ var NativeRenderer = class {
   }
   /** Re-read the chrome text the renderer owns in the current language. */
   relabel() {
-    if (this.settingsButton) this.settingsButton.title = this.t(TEXT13.chartSettings);
+    if (this.settingsButton) this.settingsButton.title = this.t(TEXT12.chartSettings);
     if (this.scrollButton) {
-      this.scrollButton.title = this.t(TEXT13.scrollToLatestTitle);
-      this.scrollButton.setAttribute("aria-label", this.t(TEXT13.scrollToLatest));
+      this.scrollButton.title = this.t(TEXT12.scrollToLatestTitle);
+      this.scrollButton.setAttribute("aria-label", this.t(TEXT12.scrollToLatest));
     }
-    if (this.keyboardEnabled && this.dataCanvas?.hasAttribute("aria-label")) this.dataCanvas.setAttribute("aria-label", this.t(TEXT13.keyboardHelp));
+    if (this.keyboardEnabled && this.dataCanvas?.hasAttribute("aria-label")) this.dataCanvas.setAttribute("aria-label", this.t(TEXT12.keyboardHelp));
     this.paneControls?.refresh();
     this.axisScaleButtons?.relabel();
     if (this.attributionEl && this.attributionHtml === null) this.rebuildAttribution();
@@ -23356,6 +23335,7 @@ var NativeRenderer = class {
       this.modelAlpha = 1;
     }
     this.liveEaseTime = 0;
+    this.barsGeneration += 1;
     const prevBars = this.bars;
     const prevHeadTime = prevBars[0]?.time;
     this.scene.variableDuration = opts?.variableDuration === true;
@@ -23416,7 +23396,9 @@ var NativeRenderer = class {
       if (holdView) this.coords.setViewport({ ...vp, rightOffset: vp.rightOffset - 1 });
       if (!this.scene.variableDuration) clockCorrection.observeCandle(bar.time, this.coords.barInterval);
     } else {
-      return;
+      const i = this.scene.variableDuration ? -1 : closedBarIndex(this.bars, bar);
+      if (i < 0) return;
+      this.bars[i] = bar;
     }
     this.scene.bars = this.bars;
     this.scheduler.invalidate(4 /* Full */);
@@ -24393,7 +24375,7 @@ var NativeRenderer = class {
     if (enabled) {
       this.dataCanvas.tabIndex = 0;
       this.dataCanvas.setAttribute("role", "application");
-      this.dataCanvas.setAttribute("aria-label", this.t(TEXT13.keyboardHelp));
+      this.dataCanvas.setAttribute("aria-label", this.t(TEXT12.keyboardHelp));
       if (!this.liveRegion && this.wrapper) {
         this.liveRegion = document.createElement("div");
         this.liveRegion.setAttribute("aria-live", "polite");
@@ -24464,9 +24446,9 @@ var NativeRenderer = class {
     const ohlc = this.dataWindowOHLC(bar, pricePane);
     const parts = [];
     if (bar) parts.push(formatStamp(bar.time, displayZone(this.scene.timezone, this.coords.barInterval)));
-    if (ohlc) parts.push(this.t(TEXT13.barSummary, { open: ohlc.o, high: ohlc.h, low: ohlc.l, close: ohlc.c }));
+    if (ohlc) parts.push(this.t(TEXT12.barSummary, { open: ohlc.o, high: ohlc.h, low: ohlc.l, close: ohlc.c }));
     for (const group of this.dataWindowGroups(idx, pricePane)) {
-      for (const row2 of group.rows) parts.push(this.t(TEXT13.valueSummary, { name: row2.label, value: row2.value }));
+      for (const row2 of group.rows) parts.push(this.t(TEXT12.valueSummary, { name: row2.label, value: row2.value }));
     }
     this.liveRegion.textContent = parts.join(". ");
   }
@@ -24481,7 +24463,8 @@ var NativeRenderer = class {
     const bar = this.bars[idx];
     const pricePane = this.dataWindowPricePane();
     const parts = bar ? formatStampParts(bar.time, displayZone(this.scene.timezone, this.coords.barInterval)) : { date: "", time: "" };
-    return { date: parts.date, time: parts.time, ohlc: this.dataWindowOHLC(bar, pricePane), groups: this.dataWindowGroups(idx, pricePane) };
+    const groups = [...this.dataWindowGroups(idx, pricePane), ...this.userDrawings?.readoutGroups() ?? []];
+    return { date: parts.date, time: parts.time, ohlc: this.dataWindowOHLC(bar, pricePane), groups };
   }
   dataWindowPricePane() {
     return this.scene.orderedPanes().find((p) => p.kind === "price") ?? null;
@@ -24726,8 +24709,23 @@ var NativeRenderer = class {
       (y) => this.paneNodeAtY(y)?.id ?? null,
       (from, to) => this.barsInTimeRange(from, to),
       this.userDrawings?.seriesGateway ? (tf, from, to) => this.userDrawings.seriesGateway.seriesInRange(tf, from, to) : void 0,
-      (paneId) => paneId === PRICE_PANE_ID && this.scene.priceMintick ? tickDecimals(this.scene.priceMintick) || 2 : void 0
+      (paneId) => paneId === PRICE_PANE_ID && this.scene.priceMintick ? tickDecimals(this.scene.priceMintick) || 2 : void 0,
+      (paneId) => paneId === PRICE_PANE_ID && this.scene.priceMintick ? { tick: this.scene.priceMintick, pip: this.symbolFacts?.pipsize } : void 0,
+      { barsKey: this.barsKey(), barMs: this.coords.barInterval, timeZone: this.scene.timezone }
     );
+  }
+  /**
+   * A fingerprint of the bars drawings compute from: it changes when they do, and tells
+   * a moved newest bar from added bars from another series (see `Projector.barsKey`).
+   * It reads the bars as they are painted, so while the forming bar glides toward a tick
+   * a drawing computes along with it and ends on the true values, like the candle does.
+   */
+  barsKey() {
+    const n = this.bars.length;
+    const first = this.bars[0];
+    const last = this.bars[n - 1];
+    if (!first || !last) return `0|0|0|${this.barsGeneration}|`;
+    return `${n}|${first.time}|${last.time}|${this.barsGeneration}|${last.open},${last.high},${last.low},${last.close},${last.volume ?? ""}`;
   }
   /** OHLC bars whose open-time falls within `[from, to]` (inclusive) — the data a regression
    *  (or other statistical) drawing fits against. `this.bars` is ascending, so a linear scan is fine. */
@@ -24836,6 +24834,7 @@ var NativeRenderer = class {
     const i1 = Math.min(n - 1, Math.ceil(vr.to));
     if (i1 < i0) return;
     const s1 = Math.max(i1, Math.ceil(vr.to));
+    const visibleTime = this.coords.visibleTimeRange();
     this.scene.percentBaseline = this.bars[i0]?.close ?? 0;
     this.scene.modelPercentBaselines.clear();
     const panes = this.scene.orderedPanes();
@@ -24859,6 +24858,8 @@ var NativeRenderer = class {
         continue;
       }
       let dr = this.chrome.paneDrawingsRange(masterModels, this.scene, pane === pricePane, vr);
+      const ur = this.userDrawings?.autoscaleRangeForPane(pane.id, visibleTime.from, visibleTime.to) ?? null;
+      if (ur) dr = dr ? { min: Math.min(dr.min, ur.min), max: Math.max(dr.max, ur.max) } : ur;
       if (pane === pricePane) {
         const or = overlaySeriesRange(this.scene.indicators.values(), i0, s1, (id) => this.scene.offsetOf(id));
         if (or) dr = dr ? { min: Math.min(dr.min, or.min), max: Math.max(dr.max, or.max) } : or;
@@ -26116,6 +26117,9 @@ var CHUNK_BARS = 1e4;
 var FIRST_PAINT_BARS = 20;
 var GAP_FACTOR = 1.5;
 var HEAL_COOLDOWN_MS = 5e3;
+var REFILL_MIN_MS = 5e3;
+var REFILL_MAX_MS = 6e4;
+var REFILL_MAX_ATTEMPTS = 8;
 var MIN_TICK_UPDATE_MS = 16;
 var EngineOrchestrator = class _EngineOrchestrator {
   constructor(container, renderer, feed, engines, config, dataControl) {
@@ -26174,6 +26178,18 @@ var EngineOrchestrator = class _EngineOrchestrator {
     this.healing = false;
     this.healBuffer = [];
     this.lastHealAt = 0;
+    // ── history refill (a load that came back empty while the source streams bars) ──
+    /** The load ended with no bars from a provider-backed source; live bars re-request it. */
+    this.historyMissing = false;
+    /** A refill fetch is in flight; live bars apply as usual and are kept here to re-apply. */
+    this.refilling = false;
+    this.refillBuffer = [];
+    this.lastRefillAt = 0;
+    this.refillDelayMs = REFILL_MIN_MS;
+    this.refillAttempts = 0;
+    /** The layers that start on the chart's first candles have started (see {@link activateBarLayers}).
+     *  A streamed first load that ends with no candle never starts them. */
+    this.barLayersActive = false;
     /** The `visibilitychange` catch-up listener (removed on destroy). */
     this.onVisible = null;
     // ── bar replay: `rawBars` holds the history up to the cursor, the rest waits here ──
@@ -26515,7 +26531,12 @@ var EngineOrchestrator = class _EngineOrchestrator {
           if (full == null) return signal(false);
           if (this.generation !== gen) return signal(true);
           paint(full, true);
-          this.completeHistory(full.length >= requested ? "depth" : "genesis");
+          if (full.length > 0 && full.length < requested && this.feed.loadRange && !this.replayQueue) {
+            this.historyState = "backfill";
+            void this.backfillHistory(gen, requested);
+          } else {
+            this.completeHistory(full.length >= requested ? "depth" : "genesis");
+          }
           signal(true);
         }).catch((e) => {
           if (this.progressiveAbort === abort) this.progressiveAbort = null;
@@ -26562,6 +26583,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
    *  market the source refused (nothing would ever stream). */
   startLive() {
     if (!this.config.live || this.unavailableGen === this.generation) return;
+    this.historyMissing = this.rawBars.length === 0 && !this.config.market.data?.length;
     this.live = new LiveSession(this.feed, this.config.market, (bar) => this.onBar(bar));
     this.live.start();
     if (typeof document !== "undefined") {
@@ -26583,6 +26605,12 @@ var EngineOrchestrator = class _EngineOrchestrator {
     this.healing = false;
     this.healBuffer = [];
     this.lastHealAt = 0;
+    this.historyMissing = false;
+    this.refilling = false;
+    this.refillBuffer = [];
+    this.lastRefillAt = 0;
+    this.refillDelayMs = REFILL_MIN_MS;
+    this.refillAttempts = 0;
   }
   /** Re-arm per-load history tracking: resolve the PREVIOUS load's promise (awaiters must
    *  never hang on a superseded load), then start a fresh completed-once cycle. */
@@ -26788,6 +26816,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
    * cycle — waiting for the deep chunk (as the end of init() used to) only delayed them.
    */
   activateBarLayers() {
+    this.barLayersActive = true;
     this.maybeAutoAddVolume();
   }
   /**
@@ -27327,7 +27356,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
   applySymbolFacts(facts) {
     const prev2 = this.facts;
     const mintickChanged = prev2?.mintick !== facts?.mintick;
-    if (prev2 === facts || prev2 && facts && prev2.ohlc === facts.ohlc && prev2.volume === facts.volume && !mintickChanged) return;
+    if (prev2 === facts || prev2 && facts && prev2.ohlc === facts.ohlc && prev2.volume === facts.volume && prev2.pipsize === facts.pipsize && !mintickChanged) return;
     this.facts = facts;
     if (mintickChanged) this.renderer.setPricePrecision?.(facts?.mintick);
     this.renderer.setSymbolFacts?.(facts);
@@ -27451,6 +27480,11 @@ var EngineOrchestrator = class _EngineOrchestrator {
     }
   }
   onBar(bar) {
+    if (this.refilling) this.refillBuffer.push(bar);
+    else if (this.historyMissing && Date.now() - this.lastRefillAt >= this.refillDelayMs) {
+      this.refillBuffer = [bar];
+      void this.refillHistory();
+    }
     if (this.healing) {
       this.healBuffer.push(bar);
       return;
@@ -27503,10 +27537,34 @@ var EngineOrchestrator = class _EngineOrchestrator {
         viewBar = this.barTransform.next(bar, this.bars[this.bars.length - 1]);
         this.bars.push(viewBar);
       }
-    } else return;
+    } else {
+      this.reviseClosedBar(bar);
+      return;
+    }
     this.renderer.updateBar(viewBar);
     this.events.emit("bar", bar);
     if (notify) this.notifySessionsBars(this.historyState === "backfill" ? "backfill" : void 0);
+  }
+  /**
+   * A bar for a candle that already closed: its final values, which some sources confirm
+   * only after the next candle has opened. It replaces that candle, so the live chart ends
+   * up matching what a reload of the history shows. No `'bar'` event (hosts read the latest
+   * price from it) and no session notification: scripts read the corrected candle from the
+   * canonical array on their next run. A bar that matches no held candle is dropped.
+   */
+  reviseClosedBar(bar) {
+    if (isVariableDurationTimeframe(this.config.market.timeframe ?? "")) return;
+    const i = closedBarIndex(this.rawBars, bar);
+    if (i < 0 || sameBarValues(this.rawBars[i], bar)) return;
+    this.rawBars[i] = bar;
+    if (!this.barTransform) {
+      this.renderer.updateBar(bar);
+      return;
+    }
+    for (let k = i; k < this.rawBars.length; k += 1) {
+      this.bars[k] = this.barTransform.next(this.rawBars[k], this.bars[k - 1]);
+      this.renderer.updateBar(this.bars[k]);
+    }
   }
   /**
    * Signal every live session that the bars changed: streamed sessions markDirty (re-execute
@@ -27589,6 +27647,46 @@ var EngineOrchestrator = class _EngineOrchestrator {
         this.healBuffer = [];
         for (const b of pending) this.applyBar(b, false);
         this.notifySessionsBars(this.historyState === "backfill" ? "backfill" : void 0);
+      }
+    }
+  }
+  /**
+   * Fetch the history again after a load that came back empty while live bars arrive. On
+   * success the history replaces the bars streamed so far (those received meanwhile are
+   * re-applied on top) and every consumer re-runs over it, as after a load. An answer that
+   * is still empty leaves the live bars in place and doubles the wait before the next try;
+   * after {@link REFILL_MAX_ATTEMPTS} of them the source is taken to have no history.
+   */
+  async refillHistory() {
+    const gen = this.generation;
+    this.refilling = true;
+    this.lastRefillAt = Date.now();
+    this.refillAttempts += 1;
+    try {
+      let bars = [];
+      try {
+        bars = await this.feed.load(this.config.market);
+      } catch (e) {
+        if (isDataUnavailableError(e)) return this.marketUnavailable(gen, e);
+      }
+      if (this.generation !== gen || !this.refilling || this.replayQueue) return;
+      if (bars.length === 0) {
+        if (this.refillAttempts >= REFILL_MAX_ATTEMPTS) this.historyMissing = false;
+        else this.refillDelayMs = Math.min(this.refillDelayMs * 2, REFILL_MAX_MS);
+        return;
+      }
+      this.historyMissing = false;
+      const streamed = this.refillBuffer;
+      this.beginLoad(false);
+      this.setBarSeries(bars);
+      for (const b of streamed) this.applyBar(b, false);
+      if (!this.barLayersActive) this.activateBarLayers();
+      this.restartBarConsumers({ blank: false });
+      this.events.emit("history:complete", { reason: "depth", oldestTime: this.rawBars[0]?.time ?? 0, barsLoaded: this.rawBars.length });
+    } finally {
+      if (this.generation === gen) {
+        this.refilling = false;
+        this.refillBuffer = [];
       }
     }
   }
@@ -28017,6 +28115,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
       const engine = this.engineFor(options.language);
       record.engine = engine;
       const prepared = await engine.prepare(source, id);
+      if (this.registry.get(id) !== record) return;
       if (record.source !== source) return;
       record.prepared = prepared;
       const defaults2 = {};
@@ -28030,6 +28129,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
       this.mountLoadingPlaceholder(id, record);
       this.executeIndicator(id, handle);
     } catch (err) {
+      if (this.handles.get(id) !== handle) return;
       this.fail(id, handle, err);
     }
   }
@@ -28837,6 +28937,12 @@ function symbolFactsOf(info) {
   if (typeof mintick === "number" && Number.isFinite(mintick) && mintick > 0) facts.mintick = mintick;
   if (typeof info.ohlc === "boolean") facts.ohlc = info.ohlc;
   if (typeof info.volume === "boolean") facts.volume = info.volume;
+  const { pipsize } = info;
+  if (typeof pipsize === "number" && Number.isFinite(pipsize) && pipsize > 0) facts.pipsize = pipsize;
+  else if (typeof info.type === "string" && info.type.toLowerCase() === "forex" && facts.mintick) {
+    const d = tickDecimals(facts.mintick);
+    if (d >= 2) facts.pipsize = d >= 4 ? 1e-4 : 0.01;
+  }
   return facts;
 }
 
@@ -33380,7 +33486,7 @@ var vfi = {
     const vol = volumes(bars);
     const avgVolume = shift(sma(vol, len), 1);
     const typicalChange = change(typical);
-    const signed2 = bars.map((b, i) => {
+    const signed = bars.map((b, i) => {
       const sd = volatility[i];
       const m = typicalChange[i];
       const v = vol[i];
@@ -33390,7 +33496,7 @@ var vfi = {
       const capped = Number.isFinite(avg) ? Math.min(v, avg * volCoef) : v;
       return m > cutoff ? capped : m < -cutoff ? -capped : 0;
     });
-    const raw = zip(sum(signed2, len), avgVolume, (f, a) => a > 0 ? f / a : Number.NaN);
+    const raw = zip(sum(signed, len), avgVolume, (f, a) => a > 0 ? f / a : Number.NaN);
     const values = bool(inputs, "smooth", true) ? ema(raw, num3(inputs, "smoothLength", 3)) : raw;
     const bull = str3(inputs, "color", BULLISH);
     const extraPlots = bool(inputs, "showSignal", true) ? [{ key: "signal", title: msg("indicator.volumeFlowIndicator.plot.signal", "Signal Line"), values: ema(values, num3(inputs, "signalLength", 5)), color: str3(inputs, "signalColor", WARNING) }] : [];
@@ -34852,4 +34958,4 @@ function resolveElement(container) {
   return element;
 }
 
-export { BUILTIN_PRICE_STYLES, BarStore, CANDLE_OVERRIDE_KEYS, CachingDataFeed, ClockCorrection, DARK_THEME, DataControl, DrawingStore, DrawingToolbar, DrawingsControl, LEGEND_AT_TOP_ATTR, LIGHT_THEME, MarksControl, MultiProviderFeed, NativeRenderer, PRICE_STYLE_UNAVAILABLE, RendererControl, ReplayControl, SecondClock, TypedEventBus, Vela, applyAttributionMarkTheme, buildToolbar, clockCorrection, compareDescriptor, createAttributionMark, createCustomMark, defaultMemberOf, defaultToolbar, groupKeyOf, groupMembers, isGroupRow, normalizeSession, parseSymbol, priceStyleIds, priceStyleMessage, registerBuiltinChartTypes, registerTheme, registeredThemes, relabelAttributionMark, resolveTheme, sharedBarStore };
+export { BUILTIN_PRICE_STYLES, BarStore, CANDLE_OVERRIDE_KEYS, CachingDataFeed, DARK_THEME, DataControl, DrawingToolbar, DrawingsControl, LEGEND_AT_TOP_ATTR, LIGHT_THEME, MarksControl, MultiProviderFeed, NativeRenderer, PRICE_STYLE_UNAVAILABLE, RendererControl, ReplayControl, TypedEventBus, Vela, applyAttributionMarkTheme, compareDescriptor, createAttributionMark, createCustomMark, defaultMemberOf, groupKeyOf, groupMembers, isGroupRow, normalizeSession, parseSymbol, priceStyleIds, priceStyleMessage, registerBuiltinChartTypes, registerTheme, registeredThemes, relabelAttributionMark, resolveTheme, sharedBarStore };

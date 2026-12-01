@@ -1,5 +1,5 @@
-import { msg, sourceText, textOf, localizeNumberText, englishTranslator, withValues } from './chunk-TU3IUIQG.js';
-import { NEUTRAL, BEARISH, WARNING, BULLISH, INFO, ACCENT_BRIGHT, VALID, INVALID, MARKER, ACCENT } from '@luxalgo/vela-ui/palette';
+import { msg, sourceText, formatSettingsOf, formatGrouped, englishTranslator, textOf, localizeNumberText, withValues, tickDecimals } from './chunk-QFAGOXE7.js';
+import { NEUTRAL, BEARISH, WARNING, BULLISH, INFO, ACCENT_BRIGHT, INVALID, VALID, MARKER, ACCENT } from '@luxalgo/vela-ui/palette';
 export { ACCENT, ACCENT_BRIGHT, BEARISH, BULLISH, CATEGORICAL, CHIP_PLATE, CROSSHAIR, HIGHLIGHT, INFO, INVALID, MARKER, NEUTRAL, SERIES_LINE, SESSION_OFF, SESSION_POST, SESSION_PRE, SLATE, SLATE_DEEP, TRADE_EXIT, TRADE_LONG, TRADE_SHORT, VALID, WARNING, categoricalColor } from '@luxalgo/vela-ui/palette';
 import { svg24, iconEl } from '@luxalgo/vela-ui/icons';
 export { icon, iconAt, iconMarkup, svg16, svg24, svg24Solid } from '@luxalgo/vela-ui/icons';
@@ -19,6 +19,22 @@ function isNewerBar(bar, last) {
   if (bar.time > last.time) return true;
   if (bar.time === last.time && bar.seq !== void 0 && last.seq !== void 0) return bar.seq > last.seq;
   return false;
+}
+function closedBarIndex(bars, bar) {
+  if (bar.seq !== void 0) return -1;
+  let lo = 0;
+  let hi = bars.length - 2;
+  while (lo <= hi) {
+    const mid = lo + hi >> 1;
+    const at = bars[mid];
+    if (at.time === bar.time) return at.seq === void 0 ? mid : -1;
+    if (at.time < bar.time) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return -1;
+}
+function sameBarValues(a, b) {
+  return a.time === b.time && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
 }
 
 // src/core/model/series.ts
@@ -70,7 +86,7 @@ function nativeIndicatorEntries() {
 // src/core/drawings/style.ts
 function isTransparentStrokeColor(color) {
   const value = color.trim().toLowerCase();
-  if (value === "" || value === "transparent" || /^#(?:[0-9a-f]{3}0|[0-9a-f]{6}00)$/.test(value)) return true;
+  if (value === "transparent" || /^#(?:[0-9a-f]{3}0|[0-9a-f]{6}00)$/.test(value)) return true;
   const alpha = (/\/\s*([^()/]+)\)$/.exec(value)?.[1] ?? /^(?:rgba?|hsla?)\([^,]+,[^,]+,[^,]+,([^,()]+)\)$/.exec(value)?.[1])?.trim();
   return alpha === "none" || alpha !== void 0 && Number.parseFloat(alpha) <= 0;
 }
@@ -155,6 +171,79 @@ var _Drawing = class _Drawing {
    * Default: no-op.
    */
   onPlaced(_proj) {
+  }
+  /**
+   * Map the point of placement step `index` to the anchor the drawing stores: constrain it
+   * (the same price as the first point, the nearest bar), or read the chart at it. Called
+   * for each click and, with `preview`, for the cursor between clicks, so the ghost shows
+   * what the click would commit. Default: the point as given.
+   */
+  placeAnchor(_index, point, _proj, _preview) {
+    return point;
+  }
+  /** True when placement should end before `anchorSchema().max` points are in (a tool
+   *  whose sequence depends on what was clicked). Checked after every committed point. */
+  placementFinished() {
+    return false;
+  }
+  /** The prompt for placement step `index` (the point about to be clicked), shown while
+   *  placing; null keeps the type's one `placementHint`. */
+  stepHint(_index) {
+    return null;
+  }
+  /** Whether holding Shift locks a two-point drawing of this type to 45° steps. */
+  angleSnaps() {
+    return false;
+  }
+  /** The drawing's data as `shapes()` and the other hooks read it. `proj` is the frame's
+   *  projector, when the read happens inside one. */
+  shapeData(proj) {
+    return {
+      id: this.id,
+      type: this.type,
+      paneId: this.paneId,
+      anchors: this.anchors,
+      props: this.writeProps() ?? {},
+      style: this.style,
+      text: this.text,
+      state: void 0,
+      pending: false,
+      bars: (from, to) => proj?.barsInRange?.(from, to) ?? []
+    };
+  }
+  /** What (px, py) hits on this drawing beyond "the body": a named part, its cursor and its
+   *  tip. Null when the type has no parts. */
+  hitInfo(_px, _py, _proj, _tol) {
+    return null;
+  }
+  /** A click landed on the drawing (on `part`, or on its plain body). Return true when the
+   *  click changed the drawing: the chart then saves the change in place of opening the
+   *  settings bar. */
+  onClick(_part) {
+    return false;
+  }
+  /** The drawing's price at `time` (a line's level there, a curve's value), or null where
+   *  it has none: what an alert on the drawing compares the price with. `proj` is the
+   *  chart's projector when the read comes through a renderer: a straight line is then
+   *  read as it is painted, whatever the price scale and the gaps in the time axis. */
+  valueAt(_time, _proj) {
+    return null;
+  }
+  /** The values the drawing reports, for the data window and `chart.drawings.readout()`. */
+  readout() {
+    return [];
+  }
+  /** Points and levels this drawing offers the magnet while ANOTHER drawing is placed or
+   *  reshaped. */
+  snapTargets() {
+    return [];
+  }
+  /** Whether the pane's price scale widens to keep this drawing in view. */
+  autoscales() {
+    return false;
+  }
+  /** The renderer starts painting this instance. */
+  mount(_host) {
   }
   /**
    * Move handle `index` to `pt`. By default handle `i` IS anchor `i`, moved along the axes its slot
@@ -326,6 +415,9 @@ function pointInBox(px, py, x1, y1, x2, y2, pad = 0) {
   const bot = Math.max(y1, y2) + pad;
   return px >= lo && px <= hi && py >= top && py <= bot;
 }
+function pointInCircle(px, py, cx, cy, r) {
+  return Math.hypot(px - cx, py - cy) <= r;
+}
 function pointInPolygon(px, py, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) {
@@ -372,6 +464,1009 @@ function extendRay(x1, y1, x2, y2, extend, width, height) {
   return [lx, yAt(lx), rx, yAt(rx)];
 }
 
+// src/core/drawings/shapes.ts
+var MAX_EMBED_DEPTH = 4;
+var reported = /* @__PURE__ */ new Set();
+function reportDrawingError(type, hook, err) {
+  const key = `${type}:${hook}`;
+  if (reported.has(key)) return;
+  reported.add(key);
+  console.error(`[vela] drawing type "${type}": ${hook} failed`, err);
+}
+var present = (value) => value != null;
+var listOf = (value) => Array.isArray(value) && value.every(present);
+function isDrawable(s) {
+  switch (s.kind) {
+    case "line":
+    case "rect":
+      return present(s.from) && present(s.to);
+    case "path":
+      return listOf(s.points);
+    case "ellipse":
+      return present(s.center);
+    case "curve":
+      return listOf(s.d);
+    case "band":
+      return listOf(s.upper) && listOf(s.lower);
+    case "rows":
+      return listOf(s.rows);
+    case "text":
+      return present(s.at) && typeof s.text === "string";
+    case "marker":
+      return present(s.at);
+    case "image":
+      return present(s.at) && typeof s.src === "string";
+    case "tag":
+      return (s.axis === "price" || s.axis === "time") && typeof s.value === "number";
+    case "drawing":
+      return typeof s.type === "string" && listOf(s.anchors);
+    default:
+      return false;
+  }
+}
+function usableShapes(type, returned) {
+  if (!Array.isArray(returned)) {
+    reportDrawingError(type, "shapes", new TypeError("shapes() did not return a list of shapes"));
+    return [];
+  }
+  const list = returned;
+  let kept = null;
+  for (let i = 0; i < list.length; i += 1) {
+    const s = list[i];
+    if (s != null && typeof s === "object" && isDrawable(s)) {
+      kept?.push(s);
+      continue;
+    }
+    kept ?? (kept = list.slice(0, i));
+    const kind = s != null && typeof s === "object" ? String(s.kind) : String(s);
+    reportDrawingError(type, "shapes", new TypeError(`shapes() returned a shape the chart cannot draw, at index ${i} (kind: ${kind})`));
+  }
+  return kept ?? list;
+}
+var DEFAULT_THEME = { text: NEUTRAL, background: "#ffffff", font: "sans-serif", up: BULLISH, down: BEARISH };
+function shapeContext(data, proj, env = {}) {
+  const y = (price) => proj.yOf(price, data.paneId) ?? NaN;
+  const point = (p) => [proj.xOf(p.time), y(p.price)];
+  const points = [];
+  for (const a of data.anchors) {
+    const p = point(a);
+    if (Number.isFinite(p[1])) points.push(p);
+  }
+  return {
+    ...data,
+    bars: data.bars,
+    proj,
+    timeZone: proj.timeZone ?? "UTC",
+    points,
+    width: proj.width,
+    height: proj.height,
+    view: { selected: false, hovered: false, part: null, placing: false, ...env.view },
+    theme: { ...DEFAULT_THEME, ...env.theme },
+    x: (time) => proj.xOf(time),
+    y,
+    point,
+    price: env.price ?? ((p) => p.toFixed(proj.priceDecimals?.(data.paneId) ?? 2))
+  };
+}
+function lineValueAt(p1, p2, time, opts = {}) {
+  if (p1.time === p2.time) return null;
+  const [a, b] = p1.time < p2.time ? [p1, p2] : [p2, p1];
+  const along = (time - a.time) / (b.time - a.time);
+  const extend = opts.extend ?? "none";
+  if (along < 0 && extend !== "left" && extend !== "both") return null;
+  if (along > 1 && extend !== "right" && extend !== "both") return null;
+  const proj = opts.proj;
+  const paneId = opts.paneId ?? "price";
+  const ya = proj?.yOf(a.price, paneId);
+  const yb = proj?.yOf(b.price, paneId);
+  if (proj && ya != null && yb != null) {
+    const xa = proj.xOf(a.time);
+    const xb = proj.xOf(b.time);
+    if (xa !== xb) {
+      const x = proj.xOf(time);
+      return proj.pxToPoint(x, ya + (yb - ya) * (x - xa) / (xb - xa), paneId).price;
+    }
+  }
+  return a.price + (b.price - a.price) * along;
+}
+var TAU = Math.PI * 2;
+function ellipsePoints(s, steps = 48) {
+  const ry = s.ry ?? s.rx;
+  const a0 = s.from ?? 0;
+  const a1 = s.to ?? a0 + TAU;
+  const rot = s.rotation ?? 0;
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
+  const out = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const a = a0 + (a1 - a0) * i / steps;
+    const ex = s.rx * Math.cos(a);
+    const ey = ry * Math.sin(a);
+    out.push([s.center[0] + ex * cos - ey * sin, s.center[1] + ex * sin + ey * cos]);
+  }
+  return out;
+}
+function flattenCurve(d, steps = 16) {
+  const out = [];
+  let cur = null;
+  const start = (x, y) => {
+    cur = [[x, y]];
+    out.push({ points: cur, closed: false });
+    return cur;
+  };
+  for (const c of d) {
+    if (c[0] === "M") {
+      start(c[1], c[2]);
+      continue;
+    }
+    if (c[0] === "Z") {
+      const last = out[out.length - 1];
+      if (last) last.closed = true;
+      continue;
+    }
+    const pts = cur ?? start(0, 0);
+    const [x0, y0] = pts[pts.length - 1];
+    if (c[0] === "L") pts.push([c[1], c[2]]);
+    else if (c[0] === "Q") {
+      for (let i = 1; i <= steps; i += 1) {
+        const t2 = i / steps;
+        const u = 1 - t2;
+        pts.push([u * u * x0 + 2 * u * t2 * c[1] + t2 * t2 * c[3], u * u * y0 + 2 * u * t2 * c[2] + t2 * t2 * c[4]]);
+      }
+    } else {
+      for (let i = 1; i <= steps; i += 1) {
+        const t2 = i / steps;
+        const u = 1 - t2;
+        pts.push([
+          u * u * u * x0 + 3 * u * u * t2 * c[1] + 3 * u * t2 * t2 * c[3] + t2 * t2 * t2 * c[5],
+          u * u * u * y0 + 3 * u * u * t2 * c[2] + 3 * u * t2 * t2 * c[4] + t2 * t2 * t2 * c[6]
+        ]);
+      }
+    }
+  }
+  return out;
+}
+function shapeFontSize(size) {
+  if (typeof size === "number") return size;
+  switch (size) {
+    case "tiny":
+      return 8;
+    case "small":
+      return 10;
+    case "large":
+      return 16;
+    case "huge":
+      return 24;
+    default:
+      return 12;
+  }
+}
+function textAngle(s) {
+  let angle = s.angle ?? 0;
+  if (s.upright && angle) {
+    if (angle > Math.PI / 2) angle -= Math.PI;
+    if (angle < -Math.PI / 2) angle += Math.PI;
+  }
+  return angle;
+}
+function textBox(s) {
+  const fs = shapeFontSize(s.size);
+  const lines = s.text.split("\n");
+  const pad = s.plate ? typeof s.plate === "object" ? s.plate.padding ?? 4 : 4 : 0;
+  const widest = Math.max(1, ...lines.map((l) => l.length));
+  const w = Math.min(s.maxWidth ?? Infinity, widest * fs * 0.58) + pad * 2;
+  const h = lines.length * fs * 1.25 + pad * 2;
+  const x = s.align === "center" ? s.at[0] - w / 2 : s.align === "right" ? s.at[0] - w : s.at[0];
+  const y = s.baseline === "middle" ? s.at[1] - h / 2 : s.baseline === "bottom" ? s.at[1] - h : s.at[1];
+  return { x, y, w, h };
+}
+function strokeWidthOf(s, fallback) {
+  const st = s.stroke;
+  return st && typeof st === "object" ? st.width ?? fallback : fallback;
+}
+function hitOne(s, px, py, tol, env) {
+  const reach = tol + strokeWidthOf(s, env.lineWidth ?? 1) / 2;
+  switch (s.kind) {
+    case "line": {
+      const [x1, y1, x2, y2] = extendRay(s.from[0], s.from[1], s.to[0], s.to[1], s.extend ?? "none", env.width, env.height);
+      return distToSegment(px, py, x1, y1, x2, y2) <= reach;
+    }
+    case "path": {
+      if (s.points.length === 0) return false;
+      if (s.closed && s.fill && pointInPolygon(px, py, s.points)) return true;
+      const pts = s.closed ? [...s.points, s.points[0]] : s.points;
+      return pts.length === 1 ? Math.hypot(px - pts[0][0], py - pts[0][1]) <= reach : distToPolyline(px, py, pts) <= reach;
+    }
+    case "rect": {
+      if (s.fill) return pointInBox(px, py, s.from[0], s.from[1], s.to[0], s.to[1], tol);
+      return pointInBox(px, py, s.from[0], s.from[1], s.to[0], s.to[1], reach) && !pointInBox(px, py, s.from[0], s.from[1], s.to[0], s.to[1], -reach);
+    }
+    case "ellipse": {
+      const pts = ellipsePoints(s);
+      if (s.fill && s.from === void 0 && pointInPolygon(px, py, pts)) return true;
+      return distToPolyline(px, py, pts) <= reach;
+    }
+    case "curve":
+      return flattenCurve(s.d).some((sub) => sub.closed && s.fill && pointInPolygon(px, py, sub.points) || distToPolyline(px, py, sub.closed ? [...sub.points, sub.points[0]] : sub.points) <= reach);
+    case "band":
+      return !!s.fill && pointInPolygon(px, py, [...s.upper, ...[...s.lower].reverse()]);
+    case "rows":
+      return s.rows.some((r) => pointInBox(px, py, s.x, r.y, s.x + r.w, r.y + r.h, tol));
+    case "text": {
+      let x = px;
+      let y = py;
+      const angle = textAngle(s);
+      if (angle) {
+        const cos = Math.cos(-angle);
+        const sin = Math.sin(-angle);
+        x = s.at[0] + (px - s.at[0]) * cos - (py - s.at[1]) * sin;
+        y = s.at[1] + (px - s.at[0]) * sin + (py - s.at[1]) * cos;
+      }
+      const b = textBox(s);
+      return pointInBox(x, y, b.x, b.y, b.x + b.w, b.y + b.h, tol);
+    }
+    case "marker":
+      return Math.hypot(px - s.at[0], py - s.at[1]) <= (s.size ?? 8) / 2 + tol;
+    case "image":
+      return pointInBox(px, py, s.at[0] - s.w / 2, s.at[1] - s.h / 2, s.at[0] + s.w / 2, s.at[1] + s.h / 2, tol);
+    case "drawing":
+      return env.embedded?.(s) ?? false;
+    case "tag":
+      return false;
+  }
+}
+function hitShapes(shapes, px, py, tol, env) {
+  for (let i = shapes.length - 1; i >= 0; i -= 1) {
+    const s = shapes[i];
+    if (s.kind === "tag" || s.hit === false) continue;
+    if (hitOne(s, px, py, tol, env)) return s;
+  }
+  return null;
+}
+function outline(s) {
+  switch (s.kind) {
+    case "line":
+      return [s.from, s.to];
+    case "path":
+      return [...s.points];
+    case "rect":
+      return [s.from, s.to];
+    case "ellipse":
+      return ellipsePoints(s, 12);
+    case "curve":
+      return flattenCurve(s.d, 6).flatMap((sub) => sub.points);
+    case "band":
+      return [...s.upper, ...s.lower];
+    case "rows":
+      return s.rows.flatMap((r) => [[s.x, r.y], [s.x + r.w, r.y + r.h]]);
+    case "text": {
+      const b = textBox(s);
+      return [[b.x, b.y], [b.x + b.w, b.y + b.h]];
+    }
+    case "marker": {
+      const r = (s.size ?? 8) / 2;
+      return [[s.at[0] - r, s.at[1] - r], [s.at[0] + r, s.at[1] + r]];
+    }
+    case "image":
+      return [[s.at[0] - s.w / 2, s.at[1] - s.h / 2], [s.at[0] + s.w / 2, s.at[1] + s.h / 2]];
+    default:
+      return [];
+  }
+}
+function shapesBounds(shapes, extra = []) {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  const add = (p) => {
+    if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) return;
+    if (p[0] < x0) x0 = p[0];
+    if (p[0] > x1) x1 = p[0];
+    if (p[1] < y0) y0 = p[1];
+    if (p[1] > y1) y1 = p[1];
+  };
+  for (const s of shapes) for (const p of outline(s)) add(p);
+  for (const p of extra) add(p);
+  return x0 <= x1 && y0 <= y1 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+
+// src/core/drawings/types/TwoPointLine.ts
+var TwoPointLine = class extends Drawing {
+  anchorSchema() {
+    return { min: 2, max: 2, slots: [{ role: "p1", free: "both" }, { role: "p2", free: "both" }] };
+  }
+  pixels(proj) {
+    const a = this.anchors[0];
+    const b = this.anchors[1];
+    if (!a || !b) return null;
+    const y1 = proj.yOf(a.price, this.paneId);
+    const y2 = proj.yOf(b.price, this.paneId);
+    if (y1 == null || y2 == null) return null;
+    return [proj.xOf(a.time), y1, proj.xOf(b.time), y2];
+  }
+  hitTest(px, py, proj, tol) {
+    const p = this.pixels(proj);
+    return p != null && distToSegment(px, py, p[0], p[1], p[2], p[3]) <= tol;
+  }
+  handlePoints(proj) {
+    const p = this.pixels(proj);
+    return p ? [[p[0], p[1]], [p[2], p[3]]] : [];
+  }
+  hitHandle(px, py, proj, tol) {
+    return handleAt(px, py, this.handlePoints(proj), tol + 3);
+  }
+  bounds(proj) {
+    const p = this.pixels(proj);
+    if (!p) return null;
+    return { x: Math.min(p[0], p[2]), y: Math.min(p[1], p[3]), w: Math.abs(p[2] - p[0]), h: Math.abs(p[3] - p[1]) };
+  }
+  priceRange() {
+    const a = this.anchors[0];
+    const b = this.anchors[1];
+    if (!a || !b) return null;
+    return { min: Math.min(a.price, b.price), max: Math.max(a.price, b.price) };
+  }
+  schema() {
+    return { fields: [...LINE_FIELDS, ...TEXT_FIELDS] };
+  }
+};
+
+// src/core/drawings/types/PinnedLabel.ts
+var SIZE_PX = { tiny: 10, small: 12, normal: 14, large: 18, huge: 24, auto: 14 };
+var PinnedLabel = class extends Drawing {
+  /** The placeholder text when no text has been entered yet. */
+  defaultLabel() {
+    return msg("drawing.text.placeholder", "Text");
+  }
+  placeholderText() {
+    return this.defaultLabel();
+  }
+  /** The string used to size the approximate hit box (subclasses with computed text override it). */
+  labelText() {
+    return this.text?.value ?? sourceText(this.defaultLabel());
+  }
+  anchorSchema() {
+    return { min: 1, max: 1, slots: [{ role: "p", free: "both" }] };
+  }
+  /** Approximate pixel box of the label (the painter renders the precise glyphs). */
+  box(proj) {
+    const a = this.anchors[0];
+    if (!a) return null;
+    const y = proj.yOf(a.price, this.paneId);
+    if (y == null) return null;
+    const fs = SIZE_PX[this.text?.size ?? "normal"] ?? 14;
+    const lines = this.labelText().split("\n");
+    const cols = Math.max(1, ...lines.map((l) => l.length));
+    return { x: proj.xOf(a.time), y, w: Math.max(12, cols * fs * 0.6) + 8, h: lines.length * fs * 1.4 + 4 };
+  }
+  hitTest(px, py, proj, _tol) {
+    const b = this.box(proj);
+    return b != null && pointInBox(px, py, b.x, b.y, b.x + b.w, b.y + b.h);
+  }
+  handlePoints(proj) {
+    const a = this.anchors[0];
+    const y = a ? proj.yOf(a.price, this.paneId) : null;
+    return a && y != null ? [[proj.xOf(a.time), y]] : [];
+  }
+  hitHandle(px, py, proj, tol) {
+    return handleAt(px, py, this.handlePoints(proj), tol + 3);
+  }
+  bounds(proj) {
+    return this.box(proj);
+  }
+  priceRange() {
+    const a = this.anchors[0];
+    return a ? { min: a.price, max: a.price } : null;
+  }
+};
+
+// src/core/drawings/types/CalloutBase.ts
+var SIZE_PX2 = { tiny: 10, small: 12, normal: 14, large: 18, huge: 24, auto: 14 };
+var CalloutBase = class extends Drawing {
+  constructor(init) {
+    super(init);
+    if (!this.text) this.text = defaultText(sourceText(this.defaultLabel()));
+  }
+  /** The placeholder text seeded for a fresh annotation. */
+  defaultLabel() {
+    return msg("drawing.callout.placeholder", "Callout");
+  }
+  placeholderText() {
+    const label = this.defaultLabel();
+    return sourceText(label) === "" ? null : label;
+  }
+  /** The string used to size the approximate hit box (auto-text subclasses override it). */
+  labelText() {
+    return this.text?.value ?? sourceText(this.defaultLabel());
+  }
+  anchorSchema() {
+    return { min: 2, max: 2, slots: [{ role: "target", free: "both" }, { role: "box", free: "both" }] };
+  }
+  /** Approximate pixel box around the box anchor (the painter renders the precise glyphs). */
+  box(proj) {
+    const c = this.anchors[1];
+    if (!c) return null;
+    const cy = proj.yOf(c.price, this.paneId);
+    if (cy == null) return null;
+    const fs = SIZE_PX2[this.text?.size ?? "normal"] ?? 14;
+    const lines = this.labelText().split("\n");
+    const cols = Math.max(1, ...lines.map((l) => l.length));
+    const w = Math.max(20, cols * fs * 0.6) + 16;
+    const h = lines.length * fs * 1.4 + 12;
+    return { x: proj.xOf(c.time) - w / 2, y: cy - h / 2, w, h };
+  }
+  /** The target tip + box-center pixels (drives the painter, hit-test, and the tip handle). */
+  points(proj) {
+    const t2 = this.anchors[0];
+    const c = this.anchors[1];
+    if (!t2 || !c) return null;
+    const ty = proj.yOf(t2.price, this.paneId);
+    const cy = proj.yOf(c.price, this.paneId);
+    if (ty == null || cy == null) return null;
+    return [
+      [proj.xOf(t2.time), ty],
+      [proj.xOf(c.time), cy]
+    ];
+  }
+  hitTest(px, py, proj, tol) {
+    const b = this.box(proj);
+    if (b && pointInBox(px, py, b.x, b.y, b.x + b.w, b.y + b.h, tol)) return true;
+    const p = this.points(proj);
+    return p != null && distToSegment(px, py, p[0][0], p[0][1], p[1][0], p[1][1]) <= tol;
+  }
+  /** Only the pointer tip is a draggable handle — the box is moved by dragging its body, so no
+   *  handle dot sits over the text. */
+  handlePoints(proj) {
+    const p = this.points(proj);
+    return p ? [p[0]] : [];
+  }
+  hitHandle(px, py, proj, tol) {
+    return handleAt(px, py, this.handlePoints(proj), tol + 3);
+  }
+  /** A body drag moves only the box; the pointer tip stays pinned at its target. */
+  translateBody(dt, dp, orig) {
+    const t2 = orig[0];
+    const b = orig[1];
+    if (!t2 || !b) return orig.map((o) => ({ time: o.time + dt, price: o.price + dp }));
+    return [
+      { time: t2.time, price: t2.price },
+      { time: b.time + dt, price: b.price + dp }
+    ];
+  }
+  bounds(proj) {
+    return this.box(proj);
+  }
+  priceRange() {
+    const a = this.anchors[0];
+    const b = this.anchors[1];
+    if (!a || !b) return null;
+    return { min: Math.min(a.price, b.price), max: Math.max(a.price, b.price) };
+  }
+  schema() {
+    return { fields: [...LINE_FIELDS, ...FILL_FIELDS, ...TEXT_FIELDS], textIsContent: true };
+  }
+};
+
+// src/core/drawings/types/SegmentDrawing.ts
+var SegmentDrawing = class extends Drawing {
+  hitTest(px, py, proj, tol) {
+    const g = this.geometry(proj);
+    if (!g) return false;
+    if (this.style.fillColor && g.fill && pointInPolygon(px, py, g.fill)) return true;
+    return g.segments.some((s) => distToSegment(px, py, s[0], s[1], s[2], s[3]) <= tol);
+  }
+  handlePoints(proj) {
+    const pts = [];
+    for (const a of this.anchors) {
+      const y = proj.yOf(a.price, this.paneId);
+      if (y == null) return [];
+      pts.push([proj.xOf(a.time), y]);
+    }
+    return pts;
+  }
+  hitHandle(px, py, proj, tol) {
+    return handleAt(px, py, this.handlePoints(proj), tol + 3);
+  }
+  bounds(proj) {
+    const pts = this.handlePoints(proj);
+    if (pts.length === 0) return null;
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  }
+};
+
+// src/core/drawings/types/GlyphStamp.ts
+var GLYPH_OPTIONS = ["★", "☆", "●", "◆", "▲", "▼", "➤", "⚑", "✚", "✕", "❤", "♦"];
+var STAMP_SIZE_OPTIONS = ["small", "normal", "large", "huge"];
+var STAMP_PX = { small: 16, normal: 22, large: 32, huge: 44 };
+var GlyphStamp = class extends Drawing {
+  constructor(init) {
+    super(init);
+    if (!this.glyph) this.glyph = this.defaultGlyph();
+    if (!this.size) this.size = "normal";
+  }
+  /** The on-screen glyph size in px for the current named size. */
+  sizePx() {
+    return STAMP_PX[this.size] ?? STAMP_PX.normal;
+  }
+  anchorSchema() {
+    return { min: 1, max: 1, slots: [{ role: "p", free: "both" }] };
+  }
+  /** The anchor pixel (the glyph box is sizePx() square, centered here). */
+  center(proj) {
+    const a = this.anchors[0];
+    if (!a) return null;
+    const y = proj.yOf(a.price, this.paneId);
+    return y == null ? null : [proj.xOf(a.time), y];
+  }
+  hitTest(px, py, proj, tol) {
+    const c = this.center(proj);
+    if (!c) return false;
+    const r = this.sizePx() / 2 + tol;
+    return Math.abs(px - c[0]) <= r && Math.abs(py - c[1]) <= r;
+  }
+  handlePoints(proj) {
+    const c = this.center(proj);
+    return c ? [c] : [];
+  }
+  hitHandle(px, py, proj, tol) {
+    return handleAt(px, py, this.handlePoints(proj), tol + 3);
+  }
+  bounds(proj) {
+    const c = this.center(proj);
+    if (!c) return null;
+    const s = this.sizePx();
+    return { x: c[0] - s / 2, y: c[1] - s / 2, w: s, h: s };
+  }
+  priceRange() {
+    const a = this.anchors[0];
+    return a ? { min: a.price, max: a.price } : null;
+  }
+  schema() {
+    return {
+      fields: [
+        { path: "glyph", label: msg("drawing.flagmark.glyph", "Icon"), kind: "select", options: GLYPH_OPTIONS.map((g) => ({ value: g, label: g })), group: "line" },
+        { path: "size", label: msg("drawing.flagmark.size", "Size"), kind: "select", options: STAMP_SIZE_OPTIONS.map((s) => ({ value: s, label: s })), group: "line" },
+        { path: "style.lineColor", label: msg("drawing.flagmark.lineColor", "Color"), kind: "color", group: "line" },
+        ...TEXT_FIELDS
+      ]
+    };
+  }
+  writeProps() {
+    return { glyph: this.glyph, size: this.size };
+  }
+  readProps(props) {
+    if (typeof props.glyph === "string") this.glyph = props.glyph;
+    if (typeof props.size === "string") this.size = props.size;
+  }
+};
+var FlagMark = class extends GlyphStamp {
+  constructor() {
+    super(...arguments);
+    this.type = "flagmark";
+  }
+  defaultGlyph() {
+    return "⚑";
+  }
+};
+var IconStamp = class extends GlyphStamp {
+  constructor() {
+    super(...arguments);
+    this.type = "iconstamp";
+  }
+  defaultGlyph() {
+    return "★";
+  }
+};
+
+// src/core/drawings/types/FibRatios.ts
+var isFibSize = (v) => v === "small" || v === "normal" || v === "large" || v === "huge";
+function sanitizeLevel(v) {
+  if (!v || typeof v !== "object") return null;
+  const o = v;
+  if (typeof o.ratio !== "number" || typeof o.color !== "string") return null;
+  return {
+    ratio: o.ratio,
+    color: o.color,
+    enabled: o.enabled !== false,
+    ...typeof o.label === "string" && o.label ? { label: o.label } : {}
+  };
+}
+var FibRatios = class extends Drawing {
+  constructor(init) {
+    super(init);
+    if (!this.levels) this.levels = this.defaultLevels().map((l) => ({ ...l }));
+    if (!this.numbersSize) this.numbersSize = "small";
+    if (!this.labelsSize) this.labelsSize = "normal";
+  }
+  /** Optional fill bands between entries (retracement/extension override); default none. */
+  fillBands(_proj) {
+    return [];
+  }
+  editableLevels() {
+    return this.levels;
+  }
+  anchorSchema() {
+    return { min: 2, max: 2, slots: [{ role: "p1", free: "both" }, { role: "p2", free: "both" }] };
+  }
+  hitTest(px, py, proj, tol) {
+    const lines = this.entryLines(proj);
+    return lines != null && lines.some((l) => distToSegment(px, py, l.x1, l.y1, l.x2, l.y2) <= tol);
+  }
+  handlePoints(proj) {
+    const pts = [];
+    for (const a of this.anchors) {
+      const y = proj.yOf(a.price, this.paneId);
+      if (y == null) return [];
+      pts.push([proj.xOf(a.time), y]);
+    }
+    return pts;
+  }
+  hitHandle(px, py, proj, tol) {
+    return handleAt(px, py, this.handlePoints(proj), tol + 3);
+  }
+  bounds(proj) {
+    const pts = this.handlePoints(proj);
+    if (pts.length === 0) return null;
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  }
+  schema() {
+    return { fields: LINE_FIELDS.filter((f) => f.path !== "style.lineColor") };
+  }
+  writeProps() {
+    return { levels: this.levels.map((l) => ({ ...l })), numbersSize: this.numbersSize, labelsSize: this.labelsSize };
+  }
+  /**
+   * Labels this tool used to seed on its default levels and no longer does. A saved level
+   * that still carries one is read without it, so its number follows its ratio. Only these
+   * exact labels are dropped: any other label, a number included, is the user's own.
+   */
+  retiredLevelLabels() {
+    return null;
+  }
+  readProps(props) {
+    if (Array.isArray(props.levels)) {
+      const parsed = props.levels.map(sanitizeLevel).filter((l) => l != null);
+      const retired = this.retiredLevelLabels();
+      if (retired) {
+        for (const level of parsed) if (level.label !== void 0 && retired.has(level.label)) delete level.label;
+      }
+      if (parsed.length) this.levels = parsed;
+    }
+    if (isFibSize(props.numbersSize)) this.numbersSize = props.numbersSize;
+    if (isFibSize(props.labelsSize)) this.labelsSize = props.labelsSize;
+  }
+};
+
+// src/core/drawings/types/FibLevels.ts
+var FibLevels = class extends FibRatios {
+  // `declare`d: the base constructor reads saved props before these could be initialized.
+  constructor(init) {
+    super(init);
+    if (this.showRatios === void 0) this.showRatios = true;
+    if (this.showPrices === void 0) this.showPrices = true;
+    if (this.labelSide === void 0) this.labelSide = "left";
+    if (this.background === void 0) this.background = true;
+  }
+  /** Price of a level for the two anchor prices; subclasses override to change which anchor ratio 0 sits on. */
+  levelPrice(ratio, p1, p2) {
+    return p1 + ratio * (p2 - p1);
+  }
+  /** Per-level pixel line + price for the ENABLED levels, spanning the anchors' time range. */
+  levelLines(proj) {
+    const a = this.anchors[0];
+    const b = this.anchors[1];
+    if (!a || !b) return null;
+    const xa = proj.xOf(a.time);
+    const xb = proj.xOf(b.time);
+    const x1 = this.style.extendLeft ? 0 : Math.min(xa, xb);
+    const x2 = this.style.extendRight ? proj.width : Math.max(xa, xb);
+    const out = [];
+    for (const lv of this.levels) {
+      if (!lv.enabled) continue;
+      const price = this.levelPrice(lv.ratio, a.price, b.price);
+      const y = proj.yOf(price, this.paneId);
+      if (y == null) continue;
+      out.push({ ratio: lv.ratio, color: lv.color, label: lv.label, price, x1, x2, y });
+    }
+    return out;
+  }
+  entryLines(proj) {
+    const lines = this.levelLines(proj);
+    if (!lines) return null;
+    const right = this.labelSide === "right";
+    const decimals = proj.priceDecimals?.(this.paneId) ?? 2;
+    return lines.map((l) => ({
+      color: l.color,
+      label: l.label,
+      x1: l.x1,
+      y1: l.y,
+      x2: l.x2,
+      y2: l.y,
+      numberText: this.levelText(l.ratio, l.price, decimals),
+      numberX: right ? l.x2 - 4 : l.x1 + 4,
+      numberY: l.y - 7,
+      numberAlign: right ? "right" : "left",
+      labelX: (l.x1 + l.x2) / 2,
+      labelY: l.y - 7
+    }));
+  }
+  /** The text beside a level: its ratio, its price, both, or nothing. */
+  levelText(ratio, price, decimals) {
+    const p = price.toFixed(decimals);
+    if (this.showRatios && this.showPrices) return `${ratio} (${p})`;
+    if (this.showRatios) return String(ratio);
+    return this.showPrices ? p : "";
+  }
+  fillBands(proj) {
+    if (!this.background) return [];
+    const lines = this.levelLines(proj)?.sort((p, q) => p.ratio - q.ratio);
+    if (!lines) return [];
+    const bands = [];
+    for (let i = 1; i < lines.length; i += 1) {
+      const a = lines[i - 1];
+      const b = lines[i];
+      bands.push({ color: b.color, x: a.x1, y: Math.min(a.y, b.y), w: a.x2 - a.x1, h: Math.abs(b.y - a.y) });
+    }
+    return bands;
+  }
+  priceRange() {
+    const a = this.anchors[0];
+    const b = this.anchors[1];
+    if (!a || !b) return null;
+    const prices = this.levels.filter((l) => l.enabled).map((l) => this.levelPrice(l.ratio, a.price, b.price));
+    if (prices.length === 0) return null;
+    return { min: Math.min(...prices), max: Math.max(...prices) };
+  }
+  schema() {
+    const base = super.schema();
+    return {
+      fields: [
+        ...base.fields,
+        { path: "style.extendLeft", label: msg("drawing.field.extendLeft", "Extend left"), kind: "boolean", group: "line" },
+        { path: "style.extendRight", label: msg("drawing.field.extendRight", "Extend right"), kind: "boolean", group: "line" }
+      ]
+    };
+  }
+  writeProps() {
+    return { ...super.writeProps(), showRatios: this.showRatios, showPrices: this.showPrices, labelSide: this.labelSide, background: this.background };
+  }
+  readProps(props) {
+    super.readProps(props);
+    if (typeof props.showRatios === "boolean") this.showRatios = props.showRatios;
+    if (typeof props.showPrices === "boolean") this.showPrices = props.showPrices;
+    if (props.labelSide === "left" || props.labelSide === "right") this.labelSide = props.labelSide;
+    if (typeof props.background === "boolean") this.background = props.background;
+  }
+};
+
+// src/core/drawings/types/RadialFib.ts
+function angleInSweep(ang, a0, a1) {
+  if (a1 - a0 >= Math.PI * 2 - 1e-3) return true;
+  let d = ang - a0;
+  const TWO_PI = Math.PI * 2;
+  while (d < 0) d += TWO_PI;
+  while (d >= TWO_PI) d -= TWO_PI;
+  return d <= a1 - a0 + 1e-6;
+}
+var RadialFib = class extends FibRatios {
+  /** Straight lines drawn alongside the rings (baseline / wedge rays); previewed before `radial` resolves. */
+  boundingLines(_proj) {
+    return [];
+  }
+  // Ring tools hit-test by radius, not line segments → entryLines is unused (the painter dispatches
+  // them to the arc branch). Satisfy the abstract with an empty set.
+  entryLines(_proj) {
+    return [];
+  }
+  hitTest(px, py, proj, tol) {
+    const g = this.radial(proj);
+    if (g) {
+      const dist = Math.hypot(px - g.cx, py - g.cy);
+      const ang = Math.atan2(py - g.cy, px - g.cx);
+      if (angleInSweep(ang, g.a0, g.a1)) {
+        for (const lv of this.levels) {
+          if (lv.enabled && Math.abs(dist - g.R0 * lv.ratio) <= tol) return true;
+        }
+      }
+    }
+    return this.boundingLines(proj).some((b) => distToSegment(px, py, b[0], b[1], b[2], b[3]) <= tol);
+  }
+  priceRange() {
+    if (this.anchors.length === 0) return null;
+    const ps = this.anchors.map((a) => a.price);
+    return { min: Math.min(...ps), max: Math.max(...ps) };
+  }
+};
+
+// src/core/drawings/types/PatternDrawing.ts
+var PatternDrawing = class extends Drawing {
+  /** Show consecutive-leg retracement ratios (harmonic patterns). */
+  legRatios() {
+    return false;
+  }
+  /** Vertex-index triples to tint (the harmonic body), or none. */
+  fillTriangles() {
+    return [];
+  }
+  /** Two vertex indices whose line is drawn as an extended neckline (head & shoulders), or null. */
+  necklineIndices() {
+    return null;
+  }
+  anchorSchema() {
+    const n = this.vertexLabels().length;
+    const slots = [];
+    for (let i = 0; i < n; i += 1) slots.push({ role: `p${i}`, free: "both" });
+    return { min: n, max: n, slots };
+  }
+  handlePoints(proj) {
+    const pts = [];
+    for (const a of this.anchors) {
+      const y = proj.yOf(a.price, this.paneId);
+      if (y == null) return [];
+      pts.push([proj.xOf(a.time), y]);
+    }
+    return pts;
+  }
+  hitTest(px, py, proj, tol) {
+    const pts = this.handlePoints(proj);
+    return pts.length >= 2 && distToPolyline(px, py, pts) <= tol;
+  }
+  hitHandle(px, py, proj, tol) {
+    return handleAt(px, py, this.handlePoints(proj), tol + 3);
+  }
+  bounds(proj) {
+    const pts = this.handlePoints(proj);
+    if (pts.length === 0) return null;
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  }
+  priceRange() {
+    if (this.anchors.length === 0) return null;
+    const ps = this.anchors.map((a) => a.price);
+    return { min: Math.min(...ps), max: Math.max(...ps) };
+  }
+  // ── harmonic validation hooks (overridden by HarmonicPattern; null = not a validated pattern) ──
+  /** The harmonic pattern's name (drawn as a badge), or null for a plain pattern. */
+  patternName() {
+    return null;
+  }
+  /** Whether the leg ratio shown at vertex `i` is within the pattern's ideal band (null = no rule). */
+  ratioOk(_i) {
+    return null;
+  }
+  /** Whether ALL the pattern's defining ratios are satisfied (null = not enough points / not harmonic). */
+  valid() {
+    return null;
+  }
+  /** Consecutive-leg ratio at vertex `i` (≥2): |leg(i-1,i)| / |leg(i-2,i-1)| in price. */
+  ratioAt(i) {
+    const a = this.anchors[i - 2];
+    const b = this.anchors[i - 1];
+    const c = this.anchors[i];
+    if (!a || !b || !c) return null;
+    const prev = Math.abs(b.price - a.price);
+    return prev < 1e-9 ? null : Math.abs(c.price - b.price) / prev;
+  }
+  schema() {
+    return { fields: [...LINE_FIELDS, ...this.fillTriangles().length ? FILL_FIELDS : []] };
+  }
+};
+
+// src/core/drawings/types/HarmonicPattern.ts
+var HarmonicPattern = class extends PatternDrawing {
+  vertexLabels() {
+    return ["X", "A", "B", "C", "D"];
+  }
+  legRatios() {
+    return true;
+  }
+  fillTriangles() {
+    return [
+      [0, 1, 2],
+      [2, 3, 4]
+    ];
+  }
+  /** A named leg ratio in price space (absolute), or null if a leg is degenerate. */
+  legValue(name) {
+    const [x, a, b, c, d] = this.anchors;
+    if (!x || !a || !b || !c || !d) return null;
+    const leg = (p, q) => Math.abs(q.price - p.price);
+    const xa = leg(x, a);
+    const ab = leg(a, b);
+    const bc = leg(b, c);
+    switch (name) {
+      case "ab":
+        return xa < 1e-9 ? null : ab / xa;
+      case "bc":
+        return ab < 1e-9 ? null : bc / ab;
+      case "cd":
+        return bc < 1e-9 ? null : leg(c, d) / bc;
+      default:
+        return xa < 1e-9 ? null : leg(a, d) / xa;
+    }
+  }
+  inBand(v, b) {
+    return v != null && v >= b.min && v <= b.max;
+  }
+  ratioOk(i) {
+    const r = this.ranges();
+    if (i === 2) return this.inBand(this.legValue("ab"), r.ab);
+    if (i === 3) return this.inBand(this.legValue("bc"), r.bc);
+    if (i === 4) return this.inBand(this.legValue("cd"), r.cd);
+    return null;
+  }
+  valid() {
+    if (this.anchors.length < 5) return null;
+    const r = this.ranges();
+    return this.inBand(this.legValue("ab"), r.ab) && this.inBand(this.legValue("bc"), r.bc) && this.inBand(this.legValue("cd"), r.cd) && this.inBand(this.legValue("ad"), r.ad);
+  }
+};
+
+// src/core/drawings/types/UnknownDrawing.ts
+var UnknownDrawing = class extends Drawing {
+  constructor(init) {
+    super(init);
+    this.type = init.type ?? "unknown";
+  }
+  anchorSchema() {
+    return { min: 0, max: this.anchors.length, slots: [] };
+  }
+  hitTest(px, py, proj, tol) {
+    const pts = this.handlePoints(proj);
+    if (pts.length === 1) return Math.hypot(px - pts[0][0], py - pts[0][1]) <= tol + 4;
+    return distToPolyline(px, py, pts) <= tol;
+  }
+  hitHandle(px, py, proj, tol) {
+    return handleAt(px, py, this.handlePoints(proj), tol + 3);
+  }
+  handlePoints(proj) {
+    const out = [];
+    for (const a of this.anchors) {
+      const y = proj.yOf(a.price, this.paneId);
+      if (y == null) return [];
+      out.push([proj.xOf(a.time), y]);
+    }
+    return out;
+  }
+  bounds(proj) {
+    const pts = this.handlePoints(proj);
+    if (pts.length === 0) return null;
+    const xs = pts.map((p) => p[0]);
+    const ys = pts.map((p) => p[1]);
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  }
+  priceRange() {
+    return null;
+  }
+  schema() {
+    return { fields: [] };
+  }
+  shapes(ctx) {
+    const stroke = { color: ctx.theme.text, width: 1, dash: "dashed" };
+    if (ctx.points.length === 1) return [{ kind: "marker", at: ctx.points[0], shape: "diamond", size: 9, stroke, fill: null, opacity: 0.7 }];
+    return [{ kind: "path", points: ctx.points, stroke, opacity: 0.7 }];
+  }
+  writeProps() {
+    return this.saved;
+  }
+  readProps(props) {
+    this.saved = props;
+  }
+};
+
 // src/core/drawings/types/TrendLine.ts
 var TrendLine = class extends Drawing {
   constructor() {
@@ -394,6 +1489,10 @@ var TrendLine = class extends Drawing {
   extension() {
     const { extendLeft: l, extendRight: r } = this.style;
     return l && r ? "both" : l ? "left" : r ? "right" : "none";
+  }
+  valueAt(time, proj) {
+    const [a, b] = this.anchors;
+    return a && b ? lineValueAt(a, b, time, { extend: this.extension(), paneId: this.paneId, proj }) : null;
   }
   hitTest(px, py, proj, tol) {
     const p = this.pixels(proj);
@@ -447,6 +1546,9 @@ var HorizontalLine = class extends Drawing {
     const a = this.anchors[0];
     return a ? proj.yOf(a.price, this.paneId) : null;
   }
+  valueAt() {
+    return this.anchors[0]?.price ?? null;
+  }
   hitTest(_px, py, proj, tol) {
     const y = this.y(proj);
     return y != null && Math.abs(py - y) <= tol;
@@ -495,52 +1597,15 @@ var Ray = class extends Drawing {
     if (y1 == null || y2 == null) return null;
     return [proj.xOf(a.time), y1, proj.xOf(b.time), y2];
   }
+  valueAt(time, proj) {
+    const [a, b] = this.anchors;
+    return a && b ? lineValueAt(a, b, time, { extend: "right", paneId: this.paneId, proj }) : null;
+  }
   hitTest(px, py, proj, tol) {
     const p = this.pixels(proj);
     if (!p) return false;
     const [ex1, ey1, ex2, ey2] = extendRay(p[0], p[1], p[2], p[3], "right", proj.width, proj.height);
     return distToSegment(px, py, ex1, ey1, ex2, ey2) <= tol;
-  }
-  handlePoints(proj) {
-    const p = this.pixels(proj);
-    return p ? [[p[0], p[1]], [p[2], p[3]]] : [];
-  }
-  hitHandle(px, py, proj, tol) {
-    return handleAt(px, py, this.handlePoints(proj), tol + 3);
-  }
-  bounds(proj) {
-    const p = this.pixels(proj);
-    if (!p) return null;
-    return { x: Math.min(p[0], p[2]), y: Math.min(p[1], p[3]), w: Math.abs(p[2] - p[0]), h: Math.abs(p[3] - p[1]) };
-  }
-  priceRange() {
-    const a = this.anchors[0];
-    const b = this.anchors[1];
-    if (!a || !b) return null;
-    return { min: Math.min(a.price, b.price), max: Math.max(a.price, b.price) };
-  }
-  schema() {
-    return { fields: [...LINE_FIELDS, ...TEXT_FIELDS] };
-  }
-};
-
-// src/core/drawings/types/TwoPointLine.ts
-var TwoPointLine = class extends Drawing {
-  anchorSchema() {
-    return { min: 2, max: 2, slots: [{ role: "p1", free: "both" }, { role: "p2", free: "both" }] };
-  }
-  pixels(proj) {
-    const a = this.anchors[0];
-    const b = this.anchors[1];
-    if (!a || !b) return null;
-    const y1 = proj.yOf(a.price, this.paneId);
-    const y2 = proj.yOf(b.price, this.paneId);
-    if (y1 == null || y2 == null) return null;
-    return [proj.xOf(a.time), y1, proj.xOf(b.time), y2];
-  }
-  hitTest(px, py, proj, tol) {
-    const p = this.pixels(proj);
-    return p != null && distToSegment(px, py, p[0], p[1], p[2], p[3]) <= tol;
   }
   handlePoints(proj) {
     const p = this.pixels(proj);
@@ -576,6 +1641,10 @@ var ExtendedLine = class extends TwoPointLine {
     if (!p) return false;
     const [ex1, ey1, ex2, ey2] = extendRay(p[0], p[1], p[2], p[3], "both", proj.width, proj.height);
     return distToSegment(px, py, ex1, ey1, ex2, ey2) <= tol;
+  }
+  valueAt(time, proj) {
+    const [a, b] = this.anchors;
+    return a && b ? lineValueAt(a, b, time, { extend: "both", paneId: this.paneId, proj }) : null;
   }
   // Spans the full width in both directions → never cull by time.
   timeExtent() {
@@ -636,6 +1705,10 @@ var HorizontalRay = class extends Drawing {
     if (!a) return null;
     const y = proj.yOf(a.price, this.paneId);
     return y == null ? null : [proj.xOf(a.time), y];
+  }
+  valueAt(time) {
+    const a = this.anchors[0];
+    return a && time >= a.time ? a.price : null;
   }
   hitTest(px, py, proj, tol) {
     const p = this.pt(proj);
@@ -854,55 +1927,6 @@ var Box = class extends Drawing {
   }
 };
 
-// src/core/drawings/types/PinnedLabel.ts
-var SIZE_PX = { tiny: 10, small: 12, normal: 14, large: 18, huge: 24, auto: 14 };
-var PinnedLabel = class extends Drawing {
-  /** The placeholder text when no text has been entered yet. */
-  defaultLabel() {
-    return msg("drawing.text.placeholder", "Text");
-  }
-  placeholderText() {
-    return this.defaultLabel();
-  }
-  /** The string used to size the approximate hit box (subclasses with computed text override it). */
-  labelText() {
-    return this.text?.value ?? sourceText(this.defaultLabel());
-  }
-  anchorSchema() {
-    return { min: 1, max: 1, slots: [{ role: "p", free: "both" }] };
-  }
-  /** Approximate pixel box of the label (the painter renders the precise glyphs). */
-  box(proj) {
-    const a = this.anchors[0];
-    if (!a) return null;
-    const y = proj.yOf(a.price, this.paneId);
-    if (y == null) return null;
-    const fs = SIZE_PX[this.text?.size ?? "normal"] ?? 14;
-    const lines = this.labelText().split("\n");
-    const cols = Math.max(1, ...lines.map((l) => l.length));
-    return { x: proj.xOf(a.time), y, w: Math.max(12, cols * fs * 0.6) + 8, h: lines.length * fs * 1.4 + 4 };
-  }
-  hitTest(px, py, proj, _tol) {
-    const b = this.box(proj);
-    return b != null && pointInBox(px, py, b.x, b.y, b.x + b.w, b.y + b.h);
-  }
-  handlePoints(proj) {
-    const a = this.anchors[0];
-    const y = a ? proj.yOf(a.price, this.paneId) : null;
-    return a && y != null ? [[proj.xOf(a.time), y]] : [];
-  }
-  hitHandle(px, py, proj, tol) {
-    return handleAt(px, py, this.handlePoints(proj), tol + 3);
-  }
-  bounds(proj) {
-    return this.box(proj);
-  }
-  priceRange() {
-    const a = this.anchors[0];
-    return a ? { min: a.price, max: a.price } : null;
-  }
-};
-
 // src/core/drawings/types/TextLabel.ts
 var TextLabel = class extends PinnedLabel {
   constructor(init) {
@@ -944,93 +1968,6 @@ var PriceLabel = class extends PinnedLabel {
   /** The label value is auto (the price), so expose only styling — not a `text.value` field. */
   schema() {
     return { fields: [...LINE_FIELDS, ...FILL_FIELDS, ...TEXT_FIELDS.filter((f) => f.path !== "text.value")] };
-  }
-};
-
-// src/core/drawings/types/CalloutBase.ts
-var SIZE_PX2 = { tiny: 10, small: 12, normal: 14, large: 18, huge: 24, auto: 14 };
-var CalloutBase = class extends Drawing {
-  constructor(init) {
-    super(init);
-    if (!this.text) this.text = defaultText(sourceText(this.defaultLabel()));
-  }
-  /** The placeholder text seeded for a fresh annotation. */
-  defaultLabel() {
-    return msg("drawing.callout.placeholder", "Callout");
-  }
-  placeholderText() {
-    const label = this.defaultLabel();
-    return sourceText(label) === "" ? null : label;
-  }
-  /** The string used to size the approximate hit box (auto-text subclasses override it). */
-  labelText() {
-    return this.text?.value ?? sourceText(this.defaultLabel());
-  }
-  anchorSchema() {
-    return { min: 2, max: 2, slots: [{ role: "target", free: "both" }, { role: "box", free: "both" }] };
-  }
-  /** Approximate pixel box around the box anchor (the painter renders the precise glyphs). */
-  box(proj) {
-    const c = this.anchors[1];
-    if (!c) return null;
-    const cy = proj.yOf(c.price, this.paneId);
-    if (cy == null) return null;
-    const fs = SIZE_PX2[this.text?.size ?? "normal"] ?? 14;
-    const lines = this.labelText().split("\n");
-    const cols = Math.max(1, ...lines.map((l) => l.length));
-    const w = Math.max(20, cols * fs * 0.6) + 16;
-    const h = lines.length * fs * 1.4 + 12;
-    return { x: proj.xOf(c.time) - w / 2, y: cy - h / 2, w, h };
-  }
-  /** The target tip + box-center pixels (drives the painter, hit-test, and the tip handle). */
-  points(proj) {
-    const t2 = this.anchors[0];
-    const c = this.anchors[1];
-    if (!t2 || !c) return null;
-    const ty = proj.yOf(t2.price, this.paneId);
-    const cy = proj.yOf(c.price, this.paneId);
-    if (ty == null || cy == null) return null;
-    return [
-      [proj.xOf(t2.time), ty],
-      [proj.xOf(c.time), cy]
-    ];
-  }
-  hitTest(px, py, proj, tol) {
-    const b = this.box(proj);
-    if (b && pointInBox(px, py, b.x, b.y, b.x + b.w, b.y + b.h, tol)) return true;
-    const p = this.points(proj);
-    return p != null && distToSegment(px, py, p[0][0], p[0][1], p[1][0], p[1][1]) <= tol;
-  }
-  /** Only the pointer tip is a draggable handle — the box is moved by dragging its body, so no
-   *  handle dot sits over the text. */
-  handlePoints(proj) {
-    const p = this.points(proj);
-    return p ? [p[0]] : [];
-  }
-  hitHandle(px, py, proj, tol) {
-    return handleAt(px, py, this.handlePoints(proj), tol + 3);
-  }
-  /** A body drag moves only the box; the pointer tip stays pinned at its target. */
-  translateBody(dt, dp, orig) {
-    const t2 = orig[0];
-    const b = orig[1];
-    if (!t2 || !b) return orig.map((o) => ({ time: o.time + dt, price: o.price + dp }));
-    return [
-      { time: t2.time, price: t2.price },
-      { time: b.time + dt, price: b.price + dp }
-    ];
-  }
-  bounds(proj) {
-    return this.box(proj);
-  }
-  priceRange() {
-    const a = this.anchors[0];
-    const b = this.anchors[1];
-    if (!a || !b) return null;
-    return { min: Math.min(a.price, b.price), max: Math.max(a.price, b.price) };
-  }
-  schema() {
-    return { fields: [...LINE_FIELDS, ...FILL_FIELDS, ...TEXT_FIELDS], textIsContent: true };
   }
 };
 
@@ -1084,37 +2021,6 @@ var Signpost = class extends CalloutBase {
   }
 };
 
-// src/core/drawings/types/SegmentDrawing.ts
-var SegmentDrawing = class extends Drawing {
-  hitTest(px, py, proj, tol) {
-    const g = this.geometry(proj);
-    if (!g) return false;
-    if (this.style.fillColor && g.fill && pointInPolygon(px, py, g.fill)) return true;
-    return g.segments.some((s) => distToSegment(px, py, s[0], s[1], s[2], s[3]) <= tol);
-  }
-  handlePoints(proj) {
-    const pts = [];
-    for (const a of this.anchors) {
-      const y = proj.yOf(a.price, this.paneId);
-      if (y == null) return [];
-      pts.push([proj.xOf(a.time), y]);
-    }
-    return pts;
-  }
-  hitHandle(px, py, proj, tol) {
-    return handleAt(px, py, this.handlePoints(proj), tol + 3);
-  }
-  bounds(proj) {
-    const pts = this.handlePoints(proj);
-    if (pts.length === 0) return null;
-    const xs = pts.map((p) => p[0]);
-    const ys = pts.map((p) => p[1]);
-    const x = Math.min(...xs);
-    const y = Math.min(...ys);
-    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
-  }
-};
-
 // src/core/drawings/types/ParallelChannel.ts
 var ParallelChannel = class extends SegmentDrawing {
   constructor() {
@@ -1132,6 +2038,21 @@ var ParallelChannel = class extends SegmentDrawing {
         // width only — drag the midpoint handle vertically
       ]
     };
+  }
+  /**
+   * The 3rd anchor is the parallel line's price AT THE BASELINE MIDPOINT (its time is
+   * ignored). The cursor, though, sits near p2, so storing it raw would read as an offset
+   * of about half the baseline's price span and snap the channel wide open. Measure the
+   * cursor's vertical gap from the baseline at its own time and re-express it as the
+   * midpoint price, so the channel line passes through the cursor.
+   */
+  placeAnchor(index, point) {
+    const a = this.anchors[0];
+    const b = this.anchors[1];
+    if (index !== 2 || !a || !b) return point;
+    const span = b.time - a.time;
+    const baseAtCursor = span === 0 ? a.price : a.price + (b.price - a.price) * (point.time - a.time) / span;
+    return { time: (a.time + b.time) / 2, price: (a.price + b.price) / 2 + (point.price - baseAtCursor) };
   }
   /** Price delta of the parallel line from the baseline, measured at the midpoint. */
   offset() {
@@ -2802,263 +3723,6 @@ var ArrowMarkDown = class extends ArrowMark {
   }
 };
 
-// src/core/drawings/types/GlyphStamp.ts
-var GLYPH_OPTIONS = ["★", "☆", "●", "◆", "▲", "▼", "➤", "⚑", "✚", "✕", "❤", "♦"];
-var STAMP_SIZE_OPTIONS = ["small", "normal", "large", "huge"];
-var STAMP_PX = { small: 16, normal: 22, large: 32, huge: 44 };
-var GlyphStamp = class extends Drawing {
-  constructor(init) {
-    super(init);
-    if (!this.glyph) this.glyph = this.defaultGlyph();
-    if (!this.size) this.size = "normal";
-  }
-  /** The on-screen glyph size in px for the current named size. */
-  sizePx() {
-    return STAMP_PX[this.size] ?? STAMP_PX.normal;
-  }
-  anchorSchema() {
-    return { min: 1, max: 1, slots: [{ role: "p", free: "both" }] };
-  }
-  /** The anchor pixel (the glyph box is sizePx() square, centered here). */
-  center(proj) {
-    const a = this.anchors[0];
-    if (!a) return null;
-    const y = proj.yOf(a.price, this.paneId);
-    return y == null ? null : [proj.xOf(a.time), y];
-  }
-  hitTest(px, py, proj, tol) {
-    const c = this.center(proj);
-    if (!c) return false;
-    const r = this.sizePx() / 2 + tol;
-    return Math.abs(px - c[0]) <= r && Math.abs(py - c[1]) <= r;
-  }
-  handlePoints(proj) {
-    const c = this.center(proj);
-    return c ? [c] : [];
-  }
-  hitHandle(px, py, proj, tol) {
-    return handleAt(px, py, this.handlePoints(proj), tol + 3);
-  }
-  bounds(proj) {
-    const c = this.center(proj);
-    if (!c) return null;
-    const s = this.sizePx();
-    return { x: c[0] - s / 2, y: c[1] - s / 2, w: s, h: s };
-  }
-  priceRange() {
-    const a = this.anchors[0];
-    return a ? { min: a.price, max: a.price } : null;
-  }
-  schema() {
-    return {
-      fields: [
-        { path: "glyph", label: msg("drawing.flagmark.glyph", "Icon"), kind: "select", options: GLYPH_OPTIONS.map((g) => ({ value: g, label: g })), group: "line" },
-        { path: "size", label: msg("drawing.flagmark.size", "Size"), kind: "select", options: STAMP_SIZE_OPTIONS.map((s) => ({ value: s, label: s })), group: "line" },
-        { path: "style.lineColor", label: msg("drawing.flagmark.lineColor", "Color"), kind: "color", group: "line" },
-        ...TEXT_FIELDS
-      ]
-    };
-  }
-  writeProps() {
-    return { glyph: this.glyph, size: this.size };
-  }
-  readProps(props) {
-    if (typeof props.glyph === "string") this.glyph = props.glyph;
-    if (typeof props.size === "string") this.size = props.size;
-  }
-};
-var FlagMark = class extends GlyphStamp {
-  constructor() {
-    super(...arguments);
-    this.type = "flagmark";
-  }
-  defaultGlyph() {
-    return "⚑";
-  }
-};
-var IconStamp = class extends GlyphStamp {
-  constructor() {
-    super(...arguments);
-    this.type = "iconstamp";
-  }
-  defaultGlyph() {
-    return "★";
-  }
-};
-
-// src/core/drawings/types/FibRatios.ts
-var isFibSize = (v) => v === "small" || v === "normal" || v === "large" || v === "huge";
-function sanitizeLevel(v) {
-  if (!v || typeof v !== "object") return null;
-  const o = v;
-  if (typeof o.ratio !== "number" || typeof o.color !== "string") return null;
-  return {
-    ratio: o.ratio,
-    color: o.color,
-    enabled: o.enabled !== false,
-    ...typeof o.label === "string" && o.label ? { label: o.label } : {}
-  };
-}
-var FibRatios = class extends Drawing {
-  constructor(init) {
-    super(init);
-    if (!this.levels) this.levels = this.defaultLevels().map((l) => ({ ...l }));
-    if (!this.numbersSize) this.numbersSize = "small";
-    if (!this.labelsSize) this.labelsSize = "normal";
-  }
-  /** Optional fill bands between entries (retracement/extension override); default none. */
-  fillBands(_proj) {
-    return [];
-  }
-  editableLevels() {
-    return this.levels;
-  }
-  anchorSchema() {
-    return { min: 2, max: 2, slots: [{ role: "p1", free: "both" }, { role: "p2", free: "both" }] };
-  }
-  hitTest(px, py, proj, tol) {
-    const lines = this.entryLines(proj);
-    return lines != null && lines.some((l) => distToSegment(px, py, l.x1, l.y1, l.x2, l.y2) <= tol);
-  }
-  handlePoints(proj) {
-    const pts = [];
-    for (const a of this.anchors) {
-      const y = proj.yOf(a.price, this.paneId);
-      if (y == null) return [];
-      pts.push([proj.xOf(a.time), y]);
-    }
-    return pts;
-  }
-  hitHandle(px, py, proj, tol) {
-    return handleAt(px, py, this.handlePoints(proj), tol + 3);
-  }
-  bounds(proj) {
-    const pts = this.handlePoints(proj);
-    if (pts.length === 0) return null;
-    const xs = pts.map((p) => p[0]);
-    const ys = pts.map((p) => p[1]);
-    const x = Math.min(...xs);
-    const y = Math.min(...ys);
-    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
-  }
-  schema() {
-    return { fields: LINE_FIELDS.filter((f) => f.path !== "style.lineColor") };
-  }
-  writeProps() {
-    return { levels: this.levels.map((l) => ({ ...l })), numbersSize: this.numbersSize, labelsSize: this.labelsSize };
-  }
-  readProps(props) {
-    if (Array.isArray(props.levels)) {
-      const parsed = props.levels.map(sanitizeLevel).filter((l) => l != null);
-      if (parsed.length) this.levels = parsed;
-    }
-    if (isFibSize(props.numbersSize)) this.numbersSize = props.numbersSize;
-    if (isFibSize(props.labelsSize)) this.labelsSize = props.labelsSize;
-  }
-};
-
-// src/core/drawings/types/FibLevels.ts
-var FibLevels = class extends FibRatios {
-  // `declare`d: the base constructor reads saved props before these could be initialized.
-  constructor(init) {
-    super(init);
-    if (this.showRatios === void 0) this.showRatios = true;
-    if (this.showPrices === void 0) this.showPrices = true;
-    if (this.labelSide === void 0) this.labelSide = "left";
-    if (this.background === void 0) this.background = true;
-  }
-  /** Price of a level for the two anchor prices; subclasses override to change which anchor ratio 0 sits on. */
-  levelPrice(ratio, p1, p2) {
-    return p1 + ratio * (p2 - p1);
-  }
-  /** Per-level pixel line + price for the ENABLED levels, spanning the anchors' time range. */
-  levelLines(proj) {
-    const a = this.anchors[0];
-    const b = this.anchors[1];
-    if (!a || !b) return null;
-    const xa = proj.xOf(a.time);
-    const xb = proj.xOf(b.time);
-    const x1 = this.style.extendLeft ? 0 : Math.min(xa, xb);
-    const x2 = this.style.extendRight ? proj.width : Math.max(xa, xb);
-    const out = [];
-    for (const lv of this.levels) {
-      if (!lv.enabled) continue;
-      const price = this.levelPrice(lv.ratio, a.price, b.price);
-      const y = proj.yOf(price, this.paneId);
-      if (y == null) continue;
-      out.push({ ratio: lv.ratio, color: lv.color, label: lv.label, price, x1, x2, y });
-    }
-    return out;
-  }
-  entryLines(proj) {
-    const lines = this.levelLines(proj);
-    if (!lines) return null;
-    const right = this.labelSide === "right";
-    const decimals = proj.priceDecimals?.(this.paneId) ?? 2;
-    return lines.map((l) => ({
-      color: l.color,
-      label: l.label,
-      x1: l.x1,
-      y1: l.y,
-      x2: l.x2,
-      y2: l.y,
-      numberText: this.levelText(l.ratio, l.price, decimals),
-      numberX: right ? l.x2 - 4 : l.x1 + 4,
-      numberY: l.y - 7,
-      numberAlign: right ? "right" : "left",
-      labelX: (l.x1 + l.x2) / 2,
-      labelY: l.y - 7
-    }));
-  }
-  /** The text beside a level: its ratio, its price, both, or nothing. */
-  levelText(ratio, price, decimals) {
-    const p = price.toFixed(decimals);
-    if (this.showRatios && this.showPrices) return `${ratio} (${p})`;
-    if (this.showRatios) return String(ratio);
-    return this.showPrices ? p : "";
-  }
-  fillBands(proj) {
-    if (!this.background) return [];
-    const lines = this.levelLines(proj)?.sort((p, q) => p.ratio - q.ratio);
-    if (!lines) return [];
-    const bands = [];
-    for (let i = 1; i < lines.length; i += 1) {
-      const a = lines[i - 1];
-      const b = lines[i];
-      bands.push({ color: b.color, x: a.x1, y: Math.min(a.y, b.y), w: a.x2 - a.x1, h: Math.abs(b.y - a.y) });
-    }
-    return bands;
-  }
-  priceRange() {
-    const a = this.anchors[0];
-    const b = this.anchors[1];
-    if (!a || !b) return null;
-    const prices = this.levels.filter((l) => l.enabled).map((l) => this.levelPrice(l.ratio, a.price, b.price));
-    if (prices.length === 0) return null;
-    return { min: Math.min(...prices), max: Math.max(...prices) };
-  }
-  schema() {
-    const base = super.schema();
-    return {
-      fields: [
-        ...base.fields,
-        { path: "style.extendLeft", label: msg("drawing.field.extendLeft", "Extend left"), kind: "boolean", group: "line" },
-        { path: "style.extendRight", label: msg("drawing.field.extendRight", "Extend right"), kind: "boolean", group: "line" }
-      ]
-    };
-  }
-  writeProps() {
-    return { ...super.writeProps(), showRatios: this.showRatios, showPrices: this.showPrices, labelSide: this.labelSide, background: this.background };
-  }
-  readProps(props) {
-    super.readProps(props);
-    if (typeof props.showRatios === "boolean") this.showRatios = props.showRatios;
-    if (typeof props.showPrices === "boolean") this.showPrices = props.showPrices;
-    if (props.labelSide === "left" || props.labelSide === "right") this.labelSide = props.labelSide;
-    if (typeof props.background === "boolean") this.background = props.background;
-  }
-};
-
 // src/core/drawings/levelPalette.ts
 var LEVEL_ANCHOR = NEUTRAL;
 var LEVEL_RED = BEARISH;
@@ -3607,45 +4271,6 @@ var TrendFibTime = class extends FibRatios {
   }
 };
 
-// src/core/drawings/types/RadialFib.ts
-function angleInSweep(ang, a0, a1) {
-  if (a1 - a0 >= Math.PI * 2 - 1e-3) return true;
-  let d = ang - a0;
-  const TWO_PI = Math.PI * 2;
-  while (d < 0) d += TWO_PI;
-  while (d >= TWO_PI) d -= TWO_PI;
-  return d <= a1 - a0 + 1e-6;
-}
-var RadialFib = class extends FibRatios {
-  /** Straight lines drawn alongside the rings (baseline / wedge rays); previewed before `radial` resolves. */
-  boundingLines(_proj) {
-    return [];
-  }
-  // Ring tools hit-test by radius, not line segments → entryLines is unused (the painter dispatches
-  // them to the arc branch). Satisfy the abstract with an empty set.
-  entryLines(_proj) {
-    return [];
-  }
-  hitTest(px, py, proj, tol) {
-    const g = this.radial(proj);
-    if (g) {
-      const dist = Math.hypot(px - g.cx, py - g.cy);
-      const ang = Math.atan2(py - g.cy, px - g.cx);
-      if (angleInSweep(ang, g.a0, g.a1)) {
-        for (const lv of this.levels) {
-          if (lv.enabled && Math.abs(dist - g.R0 * lv.ratio) <= tol) return true;
-        }
-      }
-    }
-    return this.boundingLines(proj).some((b) => distToSegment(px, py, b[0], b[1], b[2], b[3]) <= tol);
-  }
-  priceRange() {
-    if (this.anchors.length === 0) return null;
-    const ps = this.anchors.map((a) => a.price);
-    return { min: Math.min(...ps), max: Math.max(...ps) };
-  }
-};
-
 // src/core/drawings/types/FibCircles.ts
 var CIRCLE_LEVELS = fibLevels([0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618]);
 var FibCircles = class extends RadialFib {
@@ -3883,7 +4508,8 @@ var GannFan = class extends FibRatios {
 };
 
 // src/core/drawings/types/GannBox.ts
-var GANN_BOX_LEVELS = fibLevels([0, 0.25, 0.382, 0.5, 0.618, 0.75, 1].map((ratio) => ({ ratio, label: String(ratio) })));
+var GANN_BOX_LEVELS = fibLevels([0, 0.25, 0.382, 0.5, 0.618, 0.75, 1]);
+var SEEDED_LABELS = new Set(GANN_BOX_LEVELS.map((level) => String(level.ratio)));
 var GannBox = class extends FibRatios {
   constructor() {
     super(...arguments);
@@ -3891,6 +4517,9 @@ var GannBox = class extends FibRatios {
   }
   defaultLevels() {
     return GANN_BOX_LEVELS;
+  }
+  retiredLevelLabels() {
+    return SEEDED_LABELS;
   }
   // Placed click-move-click (the inherited 'click' mode): first click sets a corner, the second
   // sets the opposite one — matching the plain Rectangle tool.
@@ -3937,7 +4566,8 @@ var GannBox = class extends FibRatios {
 };
 
 // src/core/drawings/types/GannSquare.ts
-var GRID_LEVELS = fibLevels([0, 0.25, 0.382, 0.5, 0.618, 0.75, 1].map((ratio) => ({ ratio, label: String(ratio) })));
+var GRID_LEVELS = fibLevels([0, 0.25, 0.382, 0.5, 0.618, 0.75, 1]);
+var SEEDED_LABELS2 = new Set(GRID_LEVELS.map((level) => String(level.ratio)));
 var FAN = [
   { label: "3x1", x: 3, y: 1, color: LEVEL_RED },
   { label: "2x1", x: 2, y: 1, color: LEVEL_ORANGE },
@@ -3958,6 +4588,9 @@ var GannSquare = class extends FibRatios {
   }
   defaultLevels() {
     return GRID_LEVELS;
+  }
+  retiredLevelLabels() {
+    return SEEDED_LABELS2;
   }
   // Placed click-move-click (the inherited 'click' mode): first click sets a corner, the second
   // sets the opposite one — matching the plain Rectangle tool.
@@ -4487,83 +5120,6 @@ var GoldenSupersonic = class extends MachFigure {
   }
 };
 
-// src/core/drawings/types/PatternDrawing.ts
-var PatternDrawing = class extends Drawing {
-  /** Show consecutive-leg retracement ratios (harmonic patterns). */
-  legRatios() {
-    return false;
-  }
-  /** Vertex-index triples to tint (the harmonic body), or none. */
-  fillTriangles() {
-    return [];
-  }
-  /** Two vertex indices whose line is drawn as an extended neckline (head & shoulders), or null. */
-  necklineIndices() {
-    return null;
-  }
-  anchorSchema() {
-    const n = this.vertexLabels().length;
-    const slots = [];
-    for (let i = 0; i < n; i += 1) slots.push({ role: `p${i}`, free: "both" });
-    return { min: n, max: n, slots };
-  }
-  handlePoints(proj) {
-    const pts = [];
-    for (const a of this.anchors) {
-      const y = proj.yOf(a.price, this.paneId);
-      if (y == null) return [];
-      pts.push([proj.xOf(a.time), y]);
-    }
-    return pts;
-  }
-  hitTest(px, py, proj, tol) {
-    const pts = this.handlePoints(proj);
-    return pts.length >= 2 && distToPolyline(px, py, pts) <= tol;
-  }
-  hitHandle(px, py, proj, tol) {
-    return handleAt(px, py, this.handlePoints(proj), tol + 3);
-  }
-  bounds(proj) {
-    const pts = this.handlePoints(proj);
-    if (pts.length === 0) return null;
-    const xs = pts.map((p) => p[0]);
-    const ys = pts.map((p) => p[1]);
-    const x = Math.min(...xs);
-    const y = Math.min(...ys);
-    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
-  }
-  priceRange() {
-    if (this.anchors.length === 0) return null;
-    const ps = this.anchors.map((a) => a.price);
-    return { min: Math.min(...ps), max: Math.max(...ps) };
-  }
-  // ── harmonic validation hooks (overridden by HarmonicPattern; null = not a validated pattern) ──
-  /** The harmonic pattern's name (drawn as a badge), or null for a plain pattern. */
-  patternName() {
-    return null;
-  }
-  /** Whether the leg ratio shown at vertex `i` is within the pattern's ideal band (null = no rule). */
-  ratioOk(_i) {
-    return null;
-  }
-  /** Whether ALL the pattern's defining ratios are satisfied (null = not enough points / not harmonic). */
-  valid() {
-    return null;
-  }
-  /** Consecutive-leg ratio at vertex `i` (≥2): |leg(i-1,i)| / |leg(i-2,i-1)| in price. */
-  ratioAt(i) {
-    const a = this.anchors[i - 2];
-    const b = this.anchors[i - 1];
-    const c = this.anchors[i];
-    if (!a || !b || !c) return null;
-    const prev = Math.abs(b.price - a.price);
-    return prev < 1e-9 ? null : Math.abs(c.price - b.price) / prev;
-  }
-  schema() {
-    return { fields: [...LINE_FIELDS, ...this.fillTriangles().length ? FILL_FIELDS : []] };
-  }
-};
-
 // src/core/drawings/types/XABCD.ts
 var XABCD = class extends PatternDrawing {
   constructor() {
@@ -4634,56 +5190,6 @@ var HeadShoulders = class extends PatternDrawing {
   }
   necklineIndices() {
     return [2, 4];
-  }
-};
-
-// src/core/drawings/types/HarmonicPattern.ts
-var HarmonicPattern = class extends PatternDrawing {
-  vertexLabels() {
-    return ["X", "A", "B", "C", "D"];
-  }
-  legRatios() {
-    return true;
-  }
-  fillTriangles() {
-    return [
-      [0, 1, 2],
-      [2, 3, 4]
-    ];
-  }
-  /** A named leg ratio in price space (absolute), or null if a leg is degenerate. */
-  legValue(name) {
-    const [x, a, b, c, d] = this.anchors;
-    if (!x || !a || !b || !c || !d) return null;
-    const leg = (p, q) => Math.abs(q.price - p.price);
-    const xa = leg(x, a);
-    const ab = leg(a, b);
-    const bc = leg(b, c);
-    switch (name) {
-      case "ab":
-        return xa < 1e-9 ? null : ab / xa;
-      case "bc":
-        return ab < 1e-9 ? null : bc / ab;
-      case "cd":
-        return bc < 1e-9 ? null : leg(c, d) / bc;
-      default:
-        return xa < 1e-9 ? null : leg(a, d) / xa;
-    }
-  }
-  inBand(v, b) {
-    return v != null && v >= b.min && v <= b.max;
-  }
-  ratioOk(i) {
-    const r = this.ranges();
-    if (i === 2) return this.inBand(this.legValue("ab"), r.ab);
-    if (i === 3) return this.inBand(this.legValue("bc"), r.bc);
-    if (i === 4) return this.inBand(this.legValue("cd"), r.cd);
-    return null;
-  }
-  valid() {
-    if (this.anchors.length < 5) return null;
-    const r = this.ranges();
-    return this.inBand(this.legValue("ab"), r.ab) && this.inBand(this.legValue("bc"), r.bc) && this.inBand(this.legValue("cd"), r.cd) && this.inBand(this.legValue("ad"), r.ad);
   }
 };
 
@@ -4799,14 +5305,77 @@ var Cypher = class extends HarmonicPattern {
   }
 };
 
-// src/core/drawings/types/MeasureBox.ts
-var MEASURE_TEXT = {
-  priceChange: msg("drawing.measure.priceChange", "{change} ({percent}%)"),
-  barsAndDuration: msg("drawing.measure.barsAndDuration", "{count, plural, one {{bars} bar} other {{bars} bars}}, {duration}")
-};
-function signed(n) {
-  return `${n >= 0 ? "+" : ""}${n.toFixed(2)}`;
+// src/core/drawings/measureText.ts
+function fallbackDecimals(a, b) {
+  const size = Math.max(Math.abs(a), Math.abs(b));
+  return size >= 1 ? 2 : size >= 0.01 ? 4 : 6;
 }
+var finitePositive = (n) => n !== void 0 && n > 0 && Number.isFinite(n);
+function priceMove(from, to, proj, paneId) {
+  const steps = proj.priceSteps?.(paneId);
+  const tick = finitePositive(steps?.tick) ? steps.tick : void 0;
+  const ticks = tick ? Math.round((to - from) / tick) : 0;
+  const delta = tick ? ticks * tick : to - from;
+  const decimals = proj.priceDecimals?.(paneId) ?? (tick ? tickDecimals(tick) || 2 : fallbackDecimals(from, to));
+  const base = Math.abs(from);
+  const percent = base > 0 ? delta / base * 100 : null;
+  let move = null;
+  if (tick) {
+    const pip = steps?.pip;
+    move = finitePositive(pip) ? { unit: "pip", value: delta / pip, decimals: Math.max(0, tickDecimals(tick) - tickDecimals(pip)) } : { unit: "tick", value: ticks, decimals: 0 };
+  }
+  return { delta, decimals, percent, steps: move };
+}
+var MEASURE_TEXT = {
+  headline: msg("drawing.measure.headline", "{move} · {percent}%"),
+  pips: msg("drawing.measure.pips", "{count, plural, one {{pips} pip} other {{pips} pips}}"),
+  ticks: msg("drawing.measure.ticks", "{count, plural, one {{ticks} tick} other {{ticks} ticks}}"),
+  bars: msg("drawing.measure.bars", "{count, plural, one {{bars} bar} other {{bars} bars}}")
+};
+var SEPARATOR = " · ";
+var RTL_LETTERS = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+var LRI = "⁦";
+var RLI = "⁧";
+var PDI = "⁩";
+function segment(i18n, message, args, numbers) {
+  const text = textOf(i18n, message, args);
+  if (!RTL_LETTERS.test(text)) return text;
+  const isolated = { ...args };
+  for (const key of numbers) isolated[key] = `${LRI}${String(args[key])}${PDI}`;
+  return textOf(i18n, message, isolated);
+}
+var directed = (line) => RTL_LETTERS.test(line) ? `${RLI}${line}${PDI}` : line;
+function signedNumber(n, decimals, settings) {
+  const size = Number(Math.abs(n).toFixed(decimals));
+  const text = formatGrouped(size, decimals, settings);
+  return size === 0 ? text : `${n > 0 ? "+" : "−"}${text}`;
+}
+function measureLines(a, b, proj, paneId, i18n, show = { price: true, time: true }) {
+  const settings = formatSettingsOf(i18n);
+  const lines = [];
+  const detail = [];
+  if (show.price) {
+    const m = priceMove(a.price, b.price, proj, paneId);
+    const change = signedNumber(m.delta, m.decimals, settings);
+    let steps = null;
+    if (m.steps) {
+      const count = Number(Math.abs(m.steps.value).toFixed(m.steps.decimals));
+      const value = signedNumber(m.steps.value, m.steps.decimals, settings);
+      steps = m.steps.unit === "pip" ? segment(i18n, MEASURE_TEXT.pips, { count, pips: value }, ["pips"]) : segment(i18n, MEASURE_TEXT.ticks, { count, ticks: value }, ["ticks"]);
+    }
+    lines.push(m.percent == null ? change : segment(i18n, MEASURE_TEXT.headline, { move: change, percent: signedNumber(m.percent, 2, settings) }, ["move", "percent"]));
+    if (steps) detail.push(steps);
+  }
+  if (show.time) {
+    const bars = proj.barsBetween ? Math.round(proj.barsBetween(a.time, b.time)) : null;
+    if (bars != null) detail.push(segment(i18n, MEASURE_TEXT.bars, { count: bars, bars: formatGrouped(bars, 0, settings) }, ["bars"]));
+    detail.push((i18n ?? englishTranslator()).format.duration(b.time - a.time, { style: "span", surface: "drawing" }));
+  }
+  if (detail.length) lines.push(detail.join(SEPARATOR));
+  return lines.map(directed);
+}
+
+// src/core/drawings/types/MeasureBox.ts
 var MeasureBox = class extends Drawing {
   constructor(init) {
     super(init);
@@ -4819,36 +5388,18 @@ var MeasureBox = class extends Drawing {
   // Placed click-move-click (the inherited 'click' mode): first click sets a corner, the second
   // sets the opposite one — consistent with the box/Gann tools.
   /** The measurement lines, filtered by the enabled toggles, in `i18n`'s language
-   *  (English without one). */
+   *  (English without one): the headline, then the quieter detail line. */
   measureLabel(proj, i18n) {
-    const lines = [];
-    if (this.showPrice) lines.push(this.priceLabel(i18n));
-    if (this.showDate) lines.push(this.timeLabel(proj, i18n));
-    return lines;
+    const a = this.anchors[0];
+    const b = this.anchors[1];
+    if (!a || !b) return [];
+    return measureLines(a, b, proj, this.paneId, i18n, { price: this.showPrice, time: this.showDate });
   }
   /** Up (later price ≥ earlier) → green; else red. */
   isUp() {
     const a = this.anchors[0];
     const b = this.anchors[1];
     return a != null && b != null && b.price >= a.price;
-  }
-  /** Formatted `Δprice (Δ%)` between the two anchors. */
-  priceLabel(i18n) {
-    const a = this.anchors[0];
-    const b = this.anchors[1];
-    if (!a || !b) return "";
-    const delta = b.price - a.price;
-    const percent = a.price !== 0 ? delta / a.price * 100 : 0;
-    return textOf(i18n, MEASURE_TEXT.priceChange, { change: localizeNumberText(signed(delta), i18n), percent: localizeNumberText(signed(percent), i18n) });
-  }
-  /** Formatted `N bars, duration` between the two anchors (bars only when the projector knows). */
-  timeLabel(proj, i18n) {
-    const a = this.anchors[0];
-    const b = this.anchors[1];
-    if (!a || !b) return "";
-    const duration = (i18n ?? englishTranslator()).format.duration(b.time - a.time, { style: "span", surface: "drawing" });
-    const bars = proj.barsBetween ? Math.round(proj.barsBetween(a.time, b.time)) : null;
-    return bars != null ? textOf(i18n, MEASURE_TEXT.barsAndDuration, { count: bars, bars: localizeNumberText(String(bars), i18n), duration }) : duration;
   }
   rect(proj) {
     const a = this.anchors[0];
@@ -4909,6 +5460,38 @@ var DatePriceRange = class extends MeasureBox {
     this.type = "datepricerange";
   }
 };
+
+// src/core/drawings/units.ts
+function clean(n, scale) {
+  const magnitude = Math.floor(Math.log10(Math.max(Math.abs(scale), Number.MIN_VALUE)));
+  return Number(n.toFixed(Math.max(0, Math.min(20, 13 - magnitude))));
+}
+function usable(n) {
+  return typeof n === "number" && Number.isFinite(n);
+}
+function priceUnits(base, tick) {
+  const out = ["price"];
+  if (!usable(base)) return out;
+  out.push("points");
+  if (base !== 0) out.push("percent");
+  if (usable(tick) && tick > 0) out.push("ticks");
+  return out;
+}
+function priceInUnit(price, base, unit, tick) {
+  if (unit === "price" || !priceUnits(base, tick).includes(unit)) return clean(price, price);
+  const b = base;
+  const scale = Math.max(Math.abs(price), Math.abs(b));
+  const offset = clean(price - b, scale);
+  if (unit === "points") return offset;
+  if (unit === "percent") return clean(offset / b * 100, scale / Math.abs(b) * 100);
+  return clean(offset / tick, scale / tick);
+}
+function priceFromUnit(value, base, unit, tick) {
+  if (unit === "price" || !priceUnits(base, tick).includes(unit)) return value;
+  const b = base;
+  const offset = unit === "points" ? value : unit === "percent" ? b * value / 100 : value * tick;
+  return clean(b + offset, Math.max(Math.abs(b), Math.abs(offset)));
+}
 
 // src/core/drawings/types/PositionTool.ts
 var POSITION_TEXT = {
@@ -5147,8 +5730,8 @@ var _PositionTool = class _PositionTool extends Drawing {
     const p = this.prices();
     if (!p) return 0;
     const price = level === "stop" ? p.stop : p.target;
-    if (mode === "price") return roundFloat(price);
-    return roundFloat(Math.abs(price - p.entry));
+    const shown = priceInUnit(price, p.entry, mode);
+    return mode === "price" ? shown : Math.abs(shown);
   }
   /** The absolute price a typed value in the given unit resolves to. Points measure the
    *  distance from the entry; the level keeps its current side (target defaults to the profit
@@ -5159,7 +5742,7 @@ var _PositionTool = class _PositionTool extends Drawing {
     const current = level === "stop" ? p.stop : p.target;
     let side = Math.sign(current - p.entry);
     if (side === 0) side = (level === "target" ? 1 : -1) * (this.direction === "long" ? 1 : -1);
-    return p.entry + side * Math.abs(value);
+    return priceFromUnit(side * Math.abs(value), p.entry, "points");
   }
   box(proj) {
     const pts = this.handlePoints(proj);
@@ -5286,9 +5869,6 @@ function formatPrice(n) {
   if (!Number.isFinite(n)) return "0";
   if (Math.abs(n) >= 1) return n.toFixed(2);
   return n.toPrecision(4).replace(/\.?0+$/, "");
-}
-function roundFloat(n) {
-  return Math.round(n * 1e8) / 1e8;
 }
 
 // src/core/drawings/types/Magnifier.ts
@@ -5790,8 +6370,40 @@ var Liquidity = class extends PriceActionTool {
 
 // src/core/drawings/registry.ts
 var REGISTRY2 = /* @__PURE__ */ new Map();
+var GROUPS = /* @__PURE__ */ new Map();
+var listeners = /* @__PURE__ */ new Set();
+function changed() {
+  for (const cb of [...listeners]) cb();
+}
+function onDrawingTypesChange(cb) {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
 function registerDrawingType(meta) {
   REGISTRY2.set(meta.type, meta);
+  changed();
+}
+function unregisterDrawingType(type) {
+  const ok = REGISTRY2.delete(type);
+  if (ok) changed();
+  return ok;
+}
+function registerDrawingGroup(meta) {
+  GROUPS.set(meta.id, meta);
+  changed();
+}
+function unregisterDrawingGroup(id) {
+  const ok = GROUPS.delete(id);
+  if (ok) changed();
+  return ok;
+}
+function drawingGroupEntry(id) {
+  return GROUPS.get(id);
+}
+function drawingGroupEntries() {
+  return [...GROUPS.values()];
 }
 function resolved2(meta, i18n) {
   if (typeof meta.label === "string" && (meta.placementHint === void 0 || typeof meta.placementHint === "string")) return meta;
@@ -5836,6 +6448,13 @@ function resetDrawingSettings(drawing) {
 function deserializeDrawing(doc) {
   const meta = REGISTRY2.get(doc.type);
   return meta ? meta.create(doc) : null;
+}
+function reviveDrawing(doc) {
+  return deserializeDrawing(doc) ?? new UnknownDrawing(doc);
+}
+var BUILTIN = /* @__PURE__ */ new Set();
+function isBuiltinDrawingType(type) {
+  return BUILTIN.has(type);
 }
 var LINE_ICON = svg24('<line x1="4" y1="19" x2="20" y2="5"/>');
 var HLINE_ICON = svg24('<line x1="3" y1="12" x2="21" y2="12"/>');
@@ -6106,6 +6725,7 @@ registerDrawingType({
   label: msg("drawing.freehand.label", "Brush"),
   icon: FREEHAND_ICON,
   defaultStyle: { lineColor: DEFAULT_DRAWING_COLOR, lineWidth: 2, lineStyle: "solid" },
+  staysArmed: true,
   create: (init) => new Freehand(init)
 });
 registerDrawingType({
@@ -6115,6 +6735,7 @@ registerDrawingType({
   icon: HIGHLIGHTER_ICON,
   // A marker: wide + translucent by default (the alpha in the color is the highlight's see-through).
   defaultStyle: { lineColor: `${MARKER}59`, lineWidth: 14, lineStyle: "solid" },
+  staysArmed: true,
   create: (init) => new Highlighter(init)
 });
 var CIRCLE_ICON = svg24('<circle cx="12" cy="12" r="8"/>');
@@ -6525,6 +7146,454 @@ registerDrawingType({
   placementHint: msg("drawing.liquidity.placementHint", "Click near a candle's high or low"),
   create: (init) => new Liquidity(init)
 });
+for (const type of REGISTRY2.keys()) BUILTIN.add(type);
+
+// src/core/drawings/toolbar.ts
+var FIBONACCI_TYPES = [
+  "fibretracement",
+  "fibextension",
+  "fibextensiontrend",
+  "fibfan",
+  "fibtimezones",
+  "fibchannel",
+  "fibspeedfan",
+  "trendfibtime",
+  "fibcircles",
+  "fibarcs",
+  "fibwedge",
+  "fibspiral"
+];
+var PRICE_ACTION_TYPES = ["fairvaluegap", "orderblock", "liquidity"];
+var GANN_TYPES = ["gannfan", "gannbox", "gannsquare"];
+var GEOMETRY_TYPES = ["dedekind", "sonic", "supersonic", "goldensonic", "goldensupersonic"];
+var PATTERN_TYPES = ["xabcd", "abcd", "headshoulders"];
+var ELLIOTT_TYPES = ["elliottimpulse", "elliottcorrection"];
+var HARMONIC_TYPES = ["gartley", "bat", "butterfly", "crab", "shark", "cypher"];
+var MEASUREMENT_TYPES = ["position", "datepricerange", "magnifier"];
+var VOLUME_TYPES = ["anchoredvwap", "fixedrangevp"];
+var BRUSH_TYPES = ["freehand", "highlighter"];
+var ARROW_TYPES = ["arrow", "arrowmarkup", "arrowmarkdown"];
+var SHAPE_TYPES = ["box", "ellipse", "triangle", "polyline", "circle", "rotatedrect", "path", "arc", "curve"];
+var TEXT_TYPES = ["text", "callout", "note", "pricenote", "comment", "pricelabel", "signpost"];
+var ICON_TYPES = ["flagmark", "iconstamp"];
+var TOOLBAR_LAYOUT = [
+  {
+    id: "lines-channels-pitchforks",
+    label: msg("drawing.toolbar.group.linesChannelsPitchforks", "Lines"),
+    sections: [
+      { label: msg("drawing.toolbar.section.lines", "Lines"), registryGroup: "lines" },
+      { label: msg("drawing.toolbar.section.channels", "Channels"), registryGroup: "channels" },
+      { label: msg("drawing.toolbar.section.pitchforks", "Pitchforks"), registryGroup: "pitchforks" }
+    ]
+  },
+  {
+    id: "fibonacci-gann",
+    label: msg("drawing.toolbar.group.fibonacciGann", "Fibonacci"),
+    sections: [
+      { label: msg("drawing.toolbar.section.fibonacci", "Fibonacci"), types: FIBONACCI_TYPES },
+      { label: msg("drawing.toolbar.section.priceAction", "Price Action"), types: PRICE_ACTION_TYPES },
+      { label: msg("drawing.toolbar.section.gann", "Gann"), types: GANN_TYPES },
+      { label: msg("drawing.toolbar.section.geometry", "Geometry"), types: GEOMETRY_TYPES }
+    ]
+  },
+  {
+    id: "patterns-waves-harmonics",
+    label: msg("drawing.toolbar.group.patternsWavesHarmonics", "Patterns"),
+    sections: [
+      { label: msg("drawing.toolbar.section.patterns", "Patterns"), types: PATTERN_TYPES },
+      { label: msg("drawing.toolbar.section.elliottWaves", "Elliott Waves"), types: ELLIOTT_TYPES },
+      { label: msg("drawing.toolbar.section.harmonics", "Harmonics"), types: HARMONIC_TYPES }
+    ]
+  },
+  {
+    id: "measurements",
+    label: msg("drawing.toolbar.group.measurements", "Measurements"),
+    sections: [
+      { label: msg("drawing.toolbar.section.measurements", "Measurements"), types: MEASUREMENT_TYPES },
+      { label: msg("drawing.toolbar.section.volume", "Volume"), types: VOLUME_TYPES }
+    ]
+  },
+  {
+    id: "brushes-arrows-shapes",
+    label: msg("drawing.toolbar.group.brushesArrowsShapes", "Shapes"),
+    sections: [
+      { label: msg("drawing.toolbar.section.brushes", "Brushes"), types: BRUSH_TYPES },
+      { label: msg("drawing.toolbar.section.arrows", "Arrows"), types: ARROW_TYPES },
+      { label: msg("drawing.toolbar.section.shapes", "Shapes"), types: SHAPE_TYPES }
+    ]
+  },
+  {
+    id: "text",
+    label: msg("drawing.toolbar.group.text", "Text"),
+    sections: [{ label: msg("drawing.toolbar.section.text", "Text"), types: TEXT_TYPES }]
+  },
+  {
+    id: "icons",
+    label: msg("drawing.toolbar.group.icons", "Icons"),
+    sections: [{ label: msg("drawing.toolbar.section.icons", "Icons"), types: ICON_TYPES }]
+  }
+];
+function toolFor(type) {
+  const meta = drawingTypeEntry(type);
+  return meta ? { type: meta.type, label: meta.label, icon: meta.icon } : null;
+}
+function toolsByRegistryGroup(allowed) {
+  const byGroup = /* @__PURE__ */ new Map();
+  for (const meta of drawingTypeEntries()) {
+    if (allowed && !allowed.has(meta.type)) continue;
+    const tool = { type: meta.type, label: meta.label, icon: meta.icon };
+    if (!byGroup.has(meta.group)) byGroup.set(meta.group, []);
+    byGroup.get(meta.group).push(tool);
+  }
+  return byGroup;
+}
+function resolveSection(source, byGroup, toolMap) {
+  if ("registryGroup" in source) return byGroup.get(source.registryGroup) ?? [];
+  return source.types.map((type) => toolMap.get(type)).filter((t2) => t2 != null);
+}
+var SECTION_OF_GROUP = {
+  fibonacci: ["fibonacci-gann", 0],
+  priceaction: ["fibonacci-gann", 1],
+  geometry: ["fibonacci-gann", 3],
+  patterns: ["patterns-waves-harmonics", 0],
+  measure: ["measurements", 0],
+  shapes: ["brushes-arrows-shapes", 2],
+  annotations: ["text", 0],
+  stamps: ["icons", 0]
+};
+function groupName(id) {
+  const words = id.replace(/[-_.]+/g, " ").trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : id;
+}
+function assembleToolbar(allowed) {
+  const offToolbar = new Set(allowed ? [] : drawingTypeEntries().filter((meta) => meta.toolbar === false).map((meta) => meta.type));
+  const byGroup = toolsByRegistryGroup(allowed);
+  for (const [group, tools] of byGroup) byGroup.set(group, tools.filter((tool) => !offToolbar.has(tool.type)));
+  const toolMap = /* @__PURE__ */ new Map();
+  for (const tools of byGroup.values()) {
+    for (const tool of tools) toolMap.set(tool.type, tool);
+  }
+  const hosted = /* @__PURE__ */ new Map();
+  for (const meta of drawingTypeEntries()) {
+    if (isBuiltinDrawingType(meta.type) || allowed && !allowed.has(meta.type)) continue;
+    const tool = toolMap.get(meta.type);
+    if (!tool) continue;
+    if (!hosted.has(meta.group)) hosted.set(meta.group, []);
+    hosted.get(meta.group).push(tool);
+  }
+  const placed = /* @__PURE__ */ new Set();
+  const groups = [];
+  for (const layout of TOOLBAR_LAYOUT) {
+    const sections = [];
+    const flat = [];
+    layout.sections.forEach((source, at) => {
+      const tools = [...resolveSection(source, byGroup, toolMap)];
+      if ("registryGroup" in source) placed.add(source.registryGroup);
+      for (const [group, target] of Object.entries(SECTION_OF_GROUP)) {
+        if (target[0] !== layout.id || target[1] !== at) continue;
+        tools.push(...hosted.get(group) ?? []);
+        placed.add(group);
+      }
+      if (at === 0 && !placed.has(layout.id)) {
+        tools.push(...hosted.get(layout.id) ?? []);
+        placed.add(layout.id);
+      }
+      if (tools.length === 0) return;
+      sections.push({ label: source.label, tools });
+      flat.push(...tools);
+    });
+    if (flat.length === 0) continue;
+    groups.push({
+      id: layout.id,
+      label: layout.label,
+      tools: flat,
+      sections: sections.length > 0 ? sections : void 0
+    });
+  }
+  for (const group of /* @__PURE__ */ new Set([...drawingGroupEntries().map((entry) => entry.id), ...hosted.keys()])) {
+    if (placed.has(group)) continue;
+    const source = hostGroup(group, hosted.get(group) ?? []);
+    if (source) groups.push(source);
+  }
+  return { groups };
+}
+function hostGroup(id, tools, label) {
+  const entry = drawingGroupEntry(id);
+  if (tools.length === 0 && !entry?.showEmpty) return null;
+  const source = { id, label: label ?? entry?.label ?? groupName(id), tools };
+  if (entry?.icon) source.icon = entry.icon;
+  return source;
+}
+function groupTools(tools) {
+  const allowed = /* @__PURE__ */ new Set();
+  for (const type of tools) {
+    if (drawingTypeEntry(type)) allowed.add(type);
+  }
+  return assembleToolbar(allowed);
+}
+function resolveGroups(groups) {
+  const out = [];
+  for (const g of groups) {
+    const source = hostGroup(g.id, g.tools.map(toolFor).filter((t2) => t2 != null), g.label);
+    if (source) out.push(source);
+  }
+  return { groups: out };
+}
+function resolveToolbar(source, i18n) {
+  const tools = /* @__PURE__ */ new Map();
+  const tool = (t2) => {
+    let out = tools.get(t2);
+    if (!out) {
+      out = { type: t2.type, label: textOf(i18n, t2.label), icon: t2.icon };
+      tools.set(t2, out);
+    }
+    return out;
+  };
+  return {
+    groups: source.groups.map((g) => {
+      const group = {
+        id: g.id,
+        label: textOf(i18n, g.label),
+        tools: g.tools.map(tool),
+        sections: g.sections?.map((s) => ({ label: textOf(i18n, s.label), tools: s.tools.map(tool) }))
+      };
+      if (g.icon) group.icon = g.icon;
+      return group;
+    })
+  };
+}
+function defaultToolbar(i18n) {
+  return resolveToolbar(assembleToolbar(), i18n);
+}
+function buildToolbar(option, i18n) {
+  const { definition, visible } = toolbarSource(option);
+  return { definition: resolveToolbar(definition, i18n), visible };
+}
+function toolbarSource(option) {
+  if (option === false) return { definition: assembleToolbar(), visible: false };
+  if (option === void 0 || option === true) return { definition: assembleToolbar(), visible: true };
+  const visible = option.toolbar ?? true;
+  if (option.groups) return { definition: resolveGroups(option.groups), visible };
+  if (option.tools) return { definition: groupTools(option.tools), visible };
+  return { definition: assembleToolbar(), visible };
+}
+
+// src/core/drawings/document.ts
+var DRAWINGS_DOC_VERSION = 1;
+function clonePlain(value) {
+  const sc = globalThis.structuredClone;
+  return sc ? sc(value) : JSON.parse(JSON.stringify(value));
+}
+function isValidSerialized(v) {
+  if (!v || typeof v !== "object") return false;
+  const d = v;
+  return typeof d.id === "string" && typeof d.type === "string" && typeof d.paneId === "string" && Array.isArray(d.anchors) && d.anchors.every((p) => p && Number.isFinite(p.time) && Number.isFinite(p.price)) && !!d.style && typeof d.style === "object";
+}
+function migrate(doc) {
+  const d = doc;
+  if (!d || typeof d !== "object" || d.version !== DRAWINGS_DOC_VERSION || !Array.isArray(d.drawings)) {
+    return { version: DRAWINGS_DOC_VERSION, drawings: [] };
+  }
+  const drawings = d.drawings.filter(isValidSerialized);
+  const groups = sanitizeGroups(d.groups, new Set(drawings.map((x) => x.id)));
+  return groups.length > 0 ? { version: DRAWINGS_DOC_VERSION, drawings, groups } : { version: DRAWINGS_DOC_VERSION, drawings };
+}
+function sanitizeGroups(raw, live) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seenGroups = /* @__PURE__ */ new Set();
+  const taken = /* @__PURE__ */ new Set();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const g = entry;
+    if (typeof g.id !== "string" || g.id === "" || seenGroups.has(g.id)) continue;
+    if (typeof g.name !== "string" || !Array.isArray(g.ids)) continue;
+    const ids = [];
+    for (const id of g.ids) {
+      if (typeof id !== "string" || !live.has(id) || taken.has(id)) continue;
+      taken.add(id);
+      ids.push(id);
+    }
+    if (ids.length === 0 && g.ids.length > 0) continue;
+    seenGroups.add(g.id);
+    const group = { id: g.id, name: g.name, ids };
+    if (typeof g.pane === "string" && g.pane !== "") group.pane = g.pane;
+    out.push(group);
+  }
+  return out;
+}
+
+// src/core/drawings/DrawingStore.ts
+var DrawingStore = class {
+  constructor() {
+    this.byId = /* @__PURE__ */ new Map();
+    /** The drawings' groups, always over drawings the store holds (see {@link setGroups}). */
+    this.groupList = [];
+    this.seq = 0;
+    this.zCounter = 1;
+    this.listeners = /* @__PURE__ */ new Set();
+  }
+  /** Allocate a unique, stable drawing id. */
+  nextId() {
+    this.seq += 1;
+    return `dw-${this.seq}`;
+  }
+  /** Insert a drawing, assigning a mount-order z (later ⇒ painted in front) when it carries
+   *  none. The counter only ever grows, so the fallback stays the front among drawings even
+   *  after explicit keys landed below it. */
+  add(d) {
+    if (!d.zIndex) d.zIndex = this.zCounter;
+    this.zCounter = Math.max(this.zCounter, Math.ceil(d.zIndex)) + 1;
+    this.byId.set(d.id, d);
+    this.emit();
+    return d;
+  }
+  remove(id) {
+    const ok = this.byId.delete(id);
+    if (ok) {
+      this.pruneGroups();
+      this.emit();
+    }
+    return ok;
+  }
+  get(id) {
+    return this.byId.get(id);
+  }
+  has(id) {
+    return this.byId.has(id);
+  }
+  /** Apply a (possibly partial) record onto an existing drawing in place. */
+  update(id, patch) {
+    const d = this.byId.get(id);
+    if (!d) return null;
+    if (patch.anchors) d.anchors = patch.anchors.map((p) => ({ time: p.time, price: p.price }));
+    if (patch.style) d.style = { ...patch.style };
+    if (patch.text !== void 0) d.text = patch.text ? { ...patch.text } : void 0;
+    if (patch.paneId !== void 0) d.paneId = patch.paneId;
+    if (patch.locked !== void 0) d.locked = patch.locked;
+    if (patch.visible !== void 0) d.visible = patch.visible;
+    if (patch.zIndex !== void 0) d.zIndex = patch.zIndex;
+    if (patch.props !== void 0) d.applyProps(patch.props);
+    if ("showOn" in patch) d.showOn = sanitizeShowOn(patch.showOn);
+    this.emit();
+    return d;
+  }
+  /** Every drawing in paint order (ascending z). */
+  all() {
+    return [...this.byId.values()].sort((a, b) => a.zIndex - b.zIndex);
+  }
+  /** Drawings on one pane, in paint order. */
+  byPane(paneId) {
+    return this.all().filter((d) => d.paneId === paneId);
+  }
+  /** Raise over every drawing — and over `floorZ`, the top of the pane's series stack when
+   *  the renderer shares one z space with it, so "front" beats the candles too. */
+  bringToFront(id, floorZ = 0) {
+    const d = this.byId.get(id);
+    if (!d) return;
+    d.zIndex = Math.max(this.zCounter, Math.floor(floorZ) + 1);
+    this.zCounter = d.zIndex + 1;
+    this.emit();
+  }
+  /** Drop under every drawing — and under `ceilZ`, the bottom of the pane's series stack,
+   *  so "back" lands behind the candles and the indicators, not just other drawings. */
+  sendToBack(id, ceilZ = 1) {
+    const d = this.byId.get(id);
+    if (!d) return;
+    const min = Math.min(...[...this.byId.values()].map((x) => x.zIndex), Math.ceil(ceilZ));
+    d.zIndex = min - 1;
+    this.emit();
+  }
+  setLocked(id, v) {
+    const d = this.byId.get(id);
+    if (d) {
+      d.locked = v;
+      this.emit();
+    }
+  }
+  setVisible(id, v) {
+    const d = this.byId.get(id);
+    if (d) {
+      d.visible = v;
+      this.emit();
+    }
+  }
+  /** Remove every drawing and every group, the empty ones included. */
+  clear() {
+    if (this.byId.size === 0 && this.groupList.length === 0) return;
+    this.byId.clear();
+    this.groupList = [];
+    this.emit();
+  }
+  /** The groups, as copies. */
+  groups() {
+    return clonePlain(this.groupList);
+  }
+  /** Replace the groups. Members that are not drawings here are left out. Returns whether
+   *  the groups changed. Groups only describe drawings, so no `onChange` fires. */
+  setGroups(groups) {
+    const next = sanitizeGroups(groups, new Set(this.byId.keys()));
+    if (JSON.stringify(next) === JSON.stringify(this.groupList)) return false;
+    this.groupList = next;
+    return true;
+  }
+  serialize() {
+    const doc = { version: DRAWINGS_DOC_VERSION, drawings: this.all().map((d) => d.serialize()) };
+    if (this.groupList.length > 0) doc.groups = clonePlain(this.groupList);
+    return doc;
+  }
+  /** Replace all drawings from a (validated) document. A drawing of a type that is not
+   *  registered here is kept as a placeholder holding its record, never dropped: the
+   *  document it came from still saves whole. */
+  load(doc) {
+    const valid = migrate(doc);
+    this.byId.clear();
+    this.seq = 0;
+    this.zCounter = 1;
+    for (const record of valid.drawings) {
+      const d = reviveDrawing(record);
+      this.byId.set(d.id, d);
+      this.zCounter = Math.max(this.zCounter, d.zIndex) + 1;
+      this.bumpSeqPast(d.id);
+    }
+    this.groupList = sanitizeGroups(valid.groups, new Set(this.byId.keys()));
+    this.emit();
+  }
+  /**
+   * The type registry changed: rebuild the drawings whose record now gives another class,
+   * so a placeholder becomes the real drawing once its type exists, a drawing whose type
+   * left becomes a placeholder, and a redefined type takes effect on the drawings already
+   * placed. A change that concerns none of the drawings rebuilds none. Returns whether any
+   * drawing was rebuilt.
+   */
+  refreshTypes() {
+    let rebuilt = false;
+    for (const [id, d] of this.byId) {
+      const next = reviveDrawing(d.serialize());
+      if (next.constructor === d.constructor) continue;
+      this.byId.set(id, next);
+      rebuilt = true;
+    }
+    if (rebuilt) this.emit();
+    return rebuilt;
+  }
+  onChange(cb) {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  }
+  /** Drop members that are gone, and the groups that held only them. */
+  pruneGroups() {
+    if (this.groupList.length > 0) this.groupList = sanitizeGroups(this.groupList, new Set(this.byId.keys()));
+  }
+  /** Keep `nextId()` from colliding with a loaded `dw-N` id. */
+  bumpSeqPast(id) {
+    const m = /^dw-(\d+)$/.exec(id);
+    if (m) this.seq = Math.max(this.seq, Number(m[1]));
+  }
+  emit() {
+    for (const cb of this.listeners) cb();
+  }
+};
 
 // src/chart-types/registry.ts
 var RANGE_MIN = msg("chart.settings.rangeMin", "{label} — min");
@@ -6650,6 +7719,208 @@ function shownPriceStyle(style, facts, known) {
   for (const id of PRICE_STYLE_FALLBACKS) if (known.includes(id) && priceStyleApplies(id, facts)) return id;
   return style;
 }
+
+// src/core/util/wall-clock.ts
+var BOUNDARY_SLACK_MS = 5;
+var MAX_CORRECTION_MS = 2 * 6e4;
+var MAX_LEARNING_INTERVAL_MS = 60 * 6e4;
+var CLOCK_STEP_MS = 1e3;
+var MAX_ROUND_TRIP_MS = 5e3;
+var PRECISE_ROUND_TRIP_MS = 100;
+var ANSWERS_PER_ASK = 3;
+var RESYNC_MS = 30 * 6e4;
+var FIRST_RETRY_MS = 5e3;
+var MAX_RETRY_MS = 6e4;
+var MAX_SERVER_OFFSET_MS = 30 * 24 * 60 * 6e4;
+var monotonicNow = () => typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
+var ClockCorrection = class {
+  constructor(deviceNow = () => Date.now(), monotonic = monotonicNow) {
+    this.deviceNow = deviceNow;
+    this.monotonic = monotonic;
+    /** How far behind candles prove the clock runs, past the server's answer, in ms (0: nothing proves it slow). */
+    this.behindMs = 0;
+    /** Device clock minus monotonic clock at the last read: a jump in it is a clock step. */
+    this.skew = null;
+    this.source = null;
+    /** The server's time minus the device's, from the answer in use (null: none). */
+    this.serverOffset = null;
+    /** How far off the answer in use can be: half its round trip. */
+    this.serverError = Infinity;
+    /** Monotonic time the next ask is due: {@link RESYNC_MS} after an answer, sooner after a failed ask. */
+    this.nextAskAt = -Infinity;
+    /** The wait after the next failed ask. */
+    this.retryMs = FIRST_RETRY_MS;
+    /** The ask in flight, and the monotonic time its latest request left. */
+    this.asking = null;
+    this.sentAt = 0;
+    /** Bumped to drop the answers of requests already out: the source changed, the device
+     *  clock stepped, or a request went unanswered too long. */
+    this.epoch = 0;
+  }
+  /** A candle opening at `openMs`, on an `intervalMs` cadence, has just arrived. */
+  observeCandle(openMs, intervalMs) {
+    if (!Number.isFinite(openMs) || !(intervalMs > 0) || intervalMs > MAX_LEARNING_INTERVAL_MS) return;
+    const device = this.readDevice();
+    let ahead = openMs - device - (this.serverOffset ?? 0);
+    const formingOnDevice = openMs - device <= MAX_CORRECTION_MS && device - openMs <= intervalMs + MAX_CORRECTION_MS;
+    if (this.serverOffset !== null && ahead > MAX_CORRECTION_MS && formingOnDevice) {
+      console.warn("[vela] clockCorrection: a live candle opens more than 2 minutes after the time the server time source gave, so that answer is dropped. Is the answer cached?");
+      this.serverOffset = null;
+      this.serverError = Infinity;
+      this.behindMs = 0;
+      ahead = openMs - device;
+    }
+    if (ahead > this.behindMs && ahead <= MAX_CORRECTION_MS) this.behindMs = ahead;
+  }
+  /**
+   * Read the time from the host's server instead of trusting this device's clock: the
+   * library's answer to a device clock that runs fast, which candles can't prove. The
+   * source is asked right away and again as described on the class. `null` goes back to
+   * the device clock.
+   *
+   * The returned promise settles when the source has answered that first ask, usably or
+   * not. Don't make a page wait on it: it stays pending for as long as the source's own
+   * promise does.
+   */
+  setServerTimeSource(source) {
+    this.source = source;
+    this.forgetServer();
+    this.behindMs = 0;
+    return source ? this.ask() : Promise.resolve();
+  }
+  /**
+   * One answer from the server, for a host that already receives the server's time (a
+   * socket's greeting, say): `serverMs` is the server's time (epoch ms) and `roundTripMs`
+   * how long the exchange took. Call it the moment the answer arrives.
+   *
+   * Returns whether the answer can be trusted: one slower than {@link MAX_ROUND_TRIP_MS}
+   * or one that isn't a time in milliseconds is ignored. An answer less precise than the
+   * one in use, and in agreement with it, leaves that one in use.
+   */
+  observeServerTime(serverMs, roundTripMs) {
+    if (!Number.isFinite(serverMs) || !Number.isFinite(roundTripMs) || roundTripMs < 0 || roundTripMs > MAX_ROUND_TRIP_MS) return false;
+    const offset = serverMs + roundTripMs / 2 - this.readDevice();
+    if (Math.abs(offset) > MAX_SERVER_OFFSET_MS) return false;
+    const error = roundTripMs / 2;
+    const inUse = this.serverOffset;
+    if (inUse === null || error <= this.serverError || Math.abs(offset - inUse) > error + this.serverError) {
+      if (this.behindMs > 0) this.behindMs = Math.max(0, (inUse ?? 0) + this.behindMs - offset);
+      this.serverOffset = offset;
+      this.serverError = error;
+    }
+    this.nextAskAt = this.monotonic() + RESYNC_MS;
+    this.retryMs = FIRST_RETRY_MS;
+    return true;
+  }
+  /** How far the corrected clock is from the device clock, in ms: positive when the device runs slow, negative when it runs fast. */
+  get offsetMs() {
+    this.readDevice();
+    return (this.serverOffset ?? 0) + this.behindMs;
+  }
+  /** The corrected time (epoch ms): the server's time when it has answered, plus any lag candles prove. */
+  now() {
+    const device = this.readDevice();
+    this.askIfDue();
+    return device + (this.serverOffset ?? 0) + this.behindMs;
+  }
+  /** Forget what was learned (the next read asks the server again, when there is one). */
+  reset() {
+    this.behindMs = 0;
+    this.skew = null;
+    this.forgetServer();
+  }
+  forgetServer() {
+    this.epoch++;
+    this.asking = null;
+    this.serverOffset = null;
+    this.serverError = Infinity;
+    this.nextAskAt = -Infinity;
+    this.retryMs = FIRST_RETRY_MS;
+  }
+  askIfDue() {
+    if (!this.source) return;
+    const mono = this.monotonic();
+    if (this.asking) {
+      if (mono - this.sentAt <= MAX_ROUND_TRIP_MS) return;
+      this.epoch++;
+      this.asking = null;
+    }
+    if (mono >= this.nextAskAt) void this.ask();
+  }
+  /** Ask the source for up to {@link ANSWERS_PER_ASK} answers, stopping at a precise one or at one that can't be used. */
+  ask() {
+    const source = this.source;
+    if (!source) return Promise.resolve();
+    this.readDevice();
+    const epoch = this.epoch;
+    this.nextAskAt = this.monotonic() + this.retryMs;
+    this.retryMs = Math.min(this.retryMs * 2, MAX_RETRY_MS);
+    const run = async () => {
+      for (let i = 0; i < ANSWERS_PER_ASK; i++) {
+        const sentAt = this.monotonic();
+        this.sentAt = sentAt;
+        let serverMs;
+        try {
+          serverMs = await source();
+        } catch {
+          return;
+        }
+        this.readDevice();
+        if (epoch !== this.epoch) return;
+        const roundTrip = this.monotonic() - sentAt;
+        if (!this.observeServerTime(serverMs, roundTrip) || roundTrip <= PRECISE_ROUND_TRIP_MS) return;
+      }
+    };
+    const asking = run().finally(() => {
+      if (this.asking === asking) this.asking = null;
+    });
+    this.asking = asking;
+    return asking;
+  }
+  /** Read the device clock, dropping everything learned when the clock was set or the machine slept. */
+  readDevice() {
+    const device = this.deviceNow();
+    const skew = device - this.monotonic();
+    if (this.skew !== null && Math.abs(skew - this.skew) > CLOCK_STEP_MS) {
+      this.behindMs = 0;
+      this.forgetServer();
+    }
+    this.skew = skew;
+    return device;
+  }
+};
+var clockCorrection = new ClockCorrection();
+var SecondClock = class _SecondClock {
+  constructor(now = () => clockCorrection.now()) {
+    this.now = now;
+    this.subs = /* @__PURE__ */ new Set();
+    this.timer = null;
+  }
+  onTick(cb) {
+    this.subs.add(cb);
+    if (this.timer == null) this.arm();
+    return () => {
+      this.subs.delete(cb);
+      if (this.subs.size === 0 && this.timer != null) {
+        clearTimeout(this.timer);
+        this.timer = null;
+      }
+    };
+  }
+  /** Milliseconds from `now` to just past the next second boundary. */
+  static delayToNextSecond(now) {
+    const intoSecond = (now % 1e3 + 1e3) % 1e3;
+    return 1e3 - intoSecond + BOUNDARY_SLACK_MS;
+  }
+  arm() {
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      const now = this.now();
+      for (const cb of this.subs) cb(now);
+      if (this.subs.size > 0) this.arm();
+    }, _SecondClock.delayToNextSecond(this.now()));
+  }
+};
 
 // src/core/model/inputs.ts
 function inputVisible(when, values) {
@@ -6784,6 +8055,1215 @@ function tzButtonLabel(zone) {
   return tzOffset(zone);
 }
 
+// src/core/drawings/types/ShapeDrawing.ts
+var embedDepth = 0;
+function barsChange(prev, next) {
+  if (prev === next) return "none";
+  if (prev === void 0 || next === void 0) return "reset";
+  const [pc, pf, pl, ps] = prev.split("|");
+  const [nc, nf, nl, ns] = next.split("|");
+  if (pf !== nf || ps !== ns) return "reset";
+  if (pc === nc && pl === nl) return "tick";
+  return Number(nc) > Number(pc) ? "append" : "reset";
+}
+var ShapeDrawing = class _ShapeDrawing extends Drawing {
+  constructor(init) {
+    super(init);
+    this.cache = null;
+    this.host = null;
+    /** The last projector a paint or a hit-test went through: a data read made outside a
+     *  frame (a value for an alert) reaches the chart's bars through it. */
+    this.lastProj = null;
+    if (!this.props) this.props = this.defaultProps();
+  }
+  /** The props a fresh drawing starts with. */
+  defaultProps() {
+    return {};
+  }
+  /** Extra handles, beyond one per anchor. */
+  handles(_data) {
+    return [];
+  }
+  mount(host) {
+    this.host = host;
+    if (host.prev instanceof _ShapeDrawing && host.prev.constructor === this.constructor) {
+      this.cache = host.prev.cache;
+      this.lastProj = host.prev.lastProj;
+    }
+  }
+  /** The drawing's data as its hooks read it. `proj` is the frame's projector when there is
+   *  one; without it the last result of `compute` is handed back as it stands. */
+  shapeData(proj) {
+    if (proj) this.lastProj = proj;
+    const source = proj ?? this.lastProj;
+    const bars = (from, to) => source?.barsInRange?.(from, to) ?? [];
+    if (proj && this.compute) this.runCompute(proj, bars);
+    return {
+      id: this.id,
+      type: this.type,
+      paneId: this.paneId,
+      anchors: this.anchors,
+      props: this.props,
+      style: this.style,
+      text: this.text,
+      state: this.cache?.state,
+      pending: this.cache?.pending ?? false,
+      bars
+    };
+  }
+  runCompute(proj, bars) {
+    const anchorsKey = JSON.stringify(this.anchors);
+    const propsKey = JSON.stringify(this.props);
+    const timeZone = proj.timeZone ?? "UTC";
+    const key = `${anchorsKey}
+${propsKey}
+${timeZone}`;
+    const prev = this.cache;
+    if (prev && prev.key === key && prev.barsKey === proj.barsKey) return;
+    const from = prev?.stateKey;
+    const [fromAnchors, fromProps, fromZone] = from !== void 0 ? from.split("\n") : [];
+    const change = {
+      anchors: fromAnchors !== anchorsKey,
+      props: fromProps !== propsKey,
+      bars: from !== void 0 && fromZone === timeZone ? barsChange(prev?.stateBarsKey, proj.barsKey) : "reset"
+    };
+    const cache = { key, barsKey: proj.barsKey, state: prev?.state, stateKey: from, stateBarsKey: prev?.stateBarsKey, pending: false };
+    this.cache = cache;
+    const settle = (state) => {
+      cache.state = state;
+      cache.stateKey = key;
+      cache.stateBarsKey = proj.barsKey;
+    };
+    let out;
+    try {
+      out = this.compute({ anchors: this.anchors, props: this.props, bars, timeZone, change }, prev?.state);
+    } catch (err) {
+      reportDrawingError(this.type, "compute", err);
+      return;
+    }
+    if (out && typeof out.then === "function") {
+      cache.pending = true;
+      out.then(
+        (state) => {
+          cache.pending = false;
+          settle(state);
+          this.host?.invalidate();
+        },
+        (err) => {
+          cache.pending = false;
+          reportDrawingError(this.type, "compute", err);
+          this.host?.invalidate();
+        }
+      );
+    } else settle(out);
+  }
+  /** The shapes for a hit-test or the bounds (no frame state). A tool whose `shapes()`
+   *  throws has no shapes: the pointer path must not fail on every move. */
+  resolve(proj) {
+    try {
+      return usableShapes(this.type, this.shapes(shapeContext(this.shapeData(proj), proj)));
+    } catch (err) {
+      reportDrawingError(this.type, "shapes", err);
+      return [];
+    }
+  }
+  hitShape(px, py, proj, tol) {
+    return hitShapes(this.resolve(proj), px, py, tol, {
+      width: proj.width,
+      height: proj.height,
+      lineWidth: this.style.lineWidth,
+      embedded: (s) => {
+        if (embedDepth >= MAX_EMBED_DEPTH) return false;
+        const child = createDrawing(s.type, { paneId: this.paneId, anchors: [...s.anchors], style: s.style, text: s.text, props: s.props });
+        if (!child) return false;
+        embedDepth += 1;
+        try {
+          return child.hitTest(px, py, proj, tol);
+        } finally {
+          embedDepth -= 1;
+        }
+      }
+    });
+  }
+  hitTest(px, py, proj, tol) {
+    return this.hitShape(px, py, proj, tol) != null;
+  }
+  hitInfo(px, py, proj, tol) {
+    const s = this.hitShape(px, py, proj, tol);
+    if (!s || s.kind === "tag") return null;
+    return { part: s.part ?? null, cursor: s.cursor, tip: s.tip };
+  }
+  handlePoints(proj) {
+    const out = [];
+    const add = (p) => {
+      const y = proj.yOf(p.price, this.paneId);
+      if (y == null) return false;
+      out.push([proj.xOf(p.time), y]);
+      return true;
+    };
+    for (const a of this.anchors) if (!add(a)) return [];
+    for (const h of this.handles(this.shapeData(proj))) add(h.at);
+    return out;
+  }
+  hitHandle(px, py, proj, tol) {
+    return handleAt(px, py, this.handlePoints(proj), tol + 3);
+  }
+  dragHandle(index, pt) {
+    if (index < this.anchors.length) {
+      super.dragHandle(index, pt);
+      return;
+    }
+    const patch = this.handles(this.shapeData())[index - this.anchors.length]?.drag(pt);
+    if (patch) this.props = { ...this.props, ...patch };
+  }
+  bounds(proj) {
+    return shapesBounds(this.resolve(proj), this.handlePoints(proj));
+  }
+  priceRange() {
+    if (this.anchors.length === 0) return null;
+    let min = Infinity;
+    let max = -Infinity;
+    for (const a of this.anchors) {
+      if (a.price < min) min = a.price;
+      if (a.price > max) max = a.price;
+    }
+    return { min, max };
+  }
+  schema() {
+    return { fields: [...LINE_FIELDS, ...this.style.fillColor !== void 0 ? FILL_FIELDS : []] };
+  }
+  /** The readout as a record, so a read-only settings row can name one value by path
+   *  (`results.<key>`). */
+  get results() {
+    const out = {};
+    this.readout().forEach((row, i) => out[row.key ?? String(i)] = row.value);
+    return out;
+  }
+  /** The level editor reads and writes `levels` on the drawing itself. */
+  get levels() {
+    return this.props.levels;
+  }
+  writeProps() {
+    return clonePlain(this.props);
+  }
+  readProps(props) {
+    this.props = { ...this.defaultProps(), ...clonePlain(props) };
+  }
+  /** An edit names the props it changes: the others keep their values (a restored
+   *  record went through `readProps`, where the defaults fill what it lacks). */
+  applyProps(props) {
+    this.props = { ...this.props, ...clonePlain(props) };
+  }
+};
+var DEFAULT_ICON = svg24('<path d="M4 18c3-9 6-9 8-4s5 3 8-6"/><circle cx="4" cy="18" r="1.6"/><circle cx="20" cy="8" r="1.6"/>');
+function slotsOf(spec) {
+  if (spec === void 0 || typeof spec === "number") {
+    const n = spec ?? 2;
+    return { min: n, max: n, slots: Array.from({ length: n }, (_, i) => ({ role: `p${i + 1}`, free: "both" })), hints: [] };
+  }
+  if (Array.isArray(spec)) {
+    const list = spec;
+    return {
+      min: list.length,
+      max: list.length,
+      slots: list.map((a, i) => ({ role: a.role ?? `p${i + 1}`, free: a.free ?? "both" })),
+      hints: list.map((a) => a.hint)
+    };
+  }
+  const range = spec;
+  return { min: range.min, max: range.max, slots: [], hints: [] };
+}
+function defineDrawing(def) {
+  const schema = slotsOf(def.anchors);
+  const style = { ...defaultStyle(), ...def.style };
+  const hook = (name, call) => {
+    try {
+      return call();
+    } catch (err) {
+      reportDrawingError(def.type, name, err);
+      return void 0;
+    }
+  };
+  const isPoint = (p) => p != null && typeof p.time === "number" && typeof p.price === "number";
+  class Defined extends ShapeDrawing {
+    constructor(init) {
+      super(init);
+      this.type = def.type;
+      this.finished = false;
+      if (def.text && !this.text) this.text = { ...defaultText(), ...def.text };
+    }
+    defaultProps() {
+      return clonePlain(def.props ?? {});
+    }
+    anchorSchema() {
+      return { min: schema.min, max: schema.max, slots: schema.slots };
+    }
+    placementMode() {
+      return def.placement ?? "click";
+    }
+    stepHint(index) {
+      return schema.hints[index] ?? null;
+    }
+    angleSnaps() {
+      return def.angleSnap === true;
+    }
+    placeAnchor(index, point, proj, preview) {
+      const place = def.place;
+      if (!place) return point;
+      const out = hook(
+        "place",
+        () => place({
+          index,
+          point,
+          anchors: this.anchors.slice(0, index),
+          props: this.props,
+          preview,
+          bars: (from, to) => proj.barsInRange?.(from, to) ?? [],
+          set: (patch) => {
+            if (!preview) this.props = { ...this.props, ...patch };
+          },
+          finish: () => {
+            if (!preview) this.finished = true;
+          }
+        })
+      );
+      return isPoint(out) ? out : point;
+    }
+    placementFinished() {
+      return this.finished;
+    }
+    onPlaced(proj) {
+      const placed = def.placed;
+      const patch = placed && hook("placed", () => placed(this.shapeData(proj)));
+      if (patch) this.props = { ...this.props, ...patch };
+    }
+    constrainHandleDrag(index) {
+      const constrain = def.constrain;
+      if (constrain) hook("constrain", () => constrain(index, this.anchors, this.props));
+    }
+    translateBody(dt, dp, orig) {
+      const translate = def.translate;
+      const moved = translate && hook("translate", () => translate(dt, dp, orig));
+      return Array.isArray(moved) && moved.length === orig.length && moved.every(isPoint) ? moved : super.translateBody(dt, dp, orig);
+    }
+    timeExtent() {
+      const extent = def.timeExtent;
+      if (extent === "all") return null;
+      const own = extent && hook("timeExtent", () => extent(this.shapeData()));
+      return own === void 0 ? super.timeExtent() : own;
+    }
+    priceRange() {
+      const range = def.priceRange;
+      const own = range && hook("priceRange", () => range(this.shapeData()));
+      return own === void 0 ? super.priceRange() : own;
+    }
+    autoscales() {
+      return def.autoscale === true;
+    }
+    valueAt(time, proj) {
+      const valueAt = def.valueAt;
+      return (valueAt && hook("valueAt", () => valueAt(time, this.shapeData(proj), proj ?? null))) ?? null;
+    }
+    readout() {
+      const readout = def.readout;
+      const rows = readout && hook("readout", () => readout(this.shapeData()));
+      return Array.isArray(rows) ? rows.filter((row) => row != null) : [];
+    }
+    snapTargets() {
+      const snapTargets = def.snapTargets;
+      const targets = snapTargets && hook("snapTargets", () => snapTargets(this.shapeData()));
+      return Array.isArray(targets) ? targets.filter((target) => target != null) : [];
+    }
+    onClick(part) {
+      const click = def.click;
+      const patch = click && hook("click", () => click(part, this.shapeData()));
+      if (!patch) return false;
+      this.props = { ...this.props, ...patch };
+      return true;
+    }
+    handles(data) {
+      const handles = def.handles;
+      const list = handles && hook("handles", () => handles(data));
+      if (!Array.isArray(list)) return [];
+      return list.filter((h) => h != null && isPoint(h.at)).map((h) => ({ at: h.at, drag: (point) => hook("handle drag", () => h.drag(point)) }));
+    }
+    schema() {
+      return def.settings ? { fields: [...def.settings] } : super.schema();
+    }
+    editableLevels() {
+      const levels = def.levels ? this.levels : null;
+      return Array.isArray(levels) ? levels : null;
+    }
+    shapes(ctx) {
+      return def.shapes(ctx);
+    }
+  }
+  if (def.compute) Defined.prototype.compute = (ctx, prev) => def.compute(ctx, prev);
+  const meta = {
+    type: def.type,
+    group: def.group ?? "custom",
+    label: def.label,
+    icon: def.icon ?? DEFAULT_ICON,
+    defaultStyle: style,
+    coversSeries: def.coversSeries,
+    placementHint: def.placementHint,
+    staysArmed: def.placement === "freehand",
+    toolbar: def.toolbar,
+    create: (init) => new Defined(init)
+  };
+  registerDrawingType(meta);
+  return () => {
+    if (drawingTypeEntry(def.type) === meta) unregisterDrawingType(def.type);
+  };
+}
+
+// src/core/drawings/defaults.ts
+function captureToolDefaults(d) {
+  const out = { style: { ...d.style } };
+  if (d.text) {
+    const { value: _value, ...styling } = d.text;
+    out.text = styling;
+  }
+  const props = d.serialize().props;
+  if (props !== void 0) out.props = clonePlain(props);
+  return out;
+}
+function applyToolDefaults(d, defaults7) {
+  if (!defaults7) return;
+  if (defaults7.style) d.style = { ...d.style, ...defaults7.style };
+  if (defaults7.text) d.text = { ...d.text ?? defaultText(), ...defaults7.text, value: d.text?.value ?? "" };
+  if (defaults7.props) d.applyProps(clonePlain(defaults7.props));
+}
+function sameToolDefaults(a, b) {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+function sanitizeToolDefaults(raw) {
+  if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw;
+  const obj = (v) => v != null && typeof v === "object" && !Array.isArray(v) ? v : void 0;
+  const out = {};
+  const style = obj(r.style);
+  if (style) out.style = style;
+  const text = obj(r.text);
+  if (text) {
+    const { value: _value, ...styling } = text;
+    out.text = styling;
+  }
+  const props = obj(r.props);
+  if (props) out.props = props;
+  return out.style || out.text || out.props ? out : null;
+}
+var TEMPLATE_NAME_MAX = 60;
+function sanitizeToolTemplates(raw) {
+  if (!Array.isArray(raw)) return [];
+  const byName = /* @__PURE__ */ new Map();
+  for (const entry of raw) {
+    if (entry == null || typeof entry !== "object") continue;
+    const e = entry;
+    const name = typeof e.name === "string" ? e.name.trim().slice(0, TEMPLATE_NAME_MAX) : "";
+    const settings = sanitizeToolDefaults(e.settings);
+    if (name && settings) byName.set(name, { name, settings });
+  }
+  return [...byName.values()];
+}
+var LINE_TOOLS = /* @__PURE__ */ new Set(["trendline", "ray", "extendedline", "hline", "hray", "vline", "crossline", "infoline", "trendangle"]);
+var AREA_TOOLS = /* @__PURE__ */ new Set(["box", "rotatedrect", "ellipse", "circle", "triangle", "parallelchannel", "disjointchannel", "flattopbottom"]);
+function builtinToolTemplates(type) {
+  if (LINE_TOOLS.has(type)) {
+    return [
+      { name: "Support", label: msg("drawing.template.support", "Support"), settings: { style: { lineColor: BULLISH, lineWidth: 2, lineStyle: "solid" } } },
+      { name: "Resistance", label: msg("drawing.template.resistance", "Resistance"), settings: { style: { lineColor: BEARISH, lineWidth: 2, lineStyle: "solid" } } },
+      { name: "Projection", label: msg("drawing.template.projection", "Projection"), settings: { style: { lineColor: NEUTRAL, lineWidth: 1, lineStyle: "dashed" } } }
+    ];
+  }
+  if (AREA_TOOLS.has(type)) {
+    return [
+      { name: "Demand", label: msg("drawing.template.demand", "Demand"), settings: { style: { lineColor: BULLISH, fillColor: `${BULLISH}26` } } },
+      { name: "Supply", label: msg("drawing.template.supply", "Supply"), settings: { style: { lineColor: BEARISH, fillColor: `${BEARISH}26` } } }
+    ];
+  }
+  return [];
+}
+
+// src/core/drawings/effectiveColor.ts
+var VALID_FILL = VALID;
+var INVALID_FILL = INVALID;
+function effectiveFillColor(d, theme) {
+  if (d instanceof PatternDrawing) {
+    if (!d.fillTriangles().length) return null;
+    const valid = d.valid();
+    return d.style.fillColor ?? (valid == null ? d.style.lineColor : valid ? VALID_FILL : INVALID_FILL);
+  }
+  if (d instanceof CalloutBase) return d.style.fillColor ?? theme.background;
+  return d.style.fillColor ?? null;
+}
+
+// src/core/drawings/DrawingHistory.ts
+var DrawingHistory = class {
+  // transaction nesting (re-entrancy)
+  constructor(cap = 100) {
+    this.cap = cap;
+    this.undoStack = [];
+    this.redoStack = [];
+    this.pending = null;
+    // pre-mutation snapshot of the open transaction
+    this.dirtied = false;
+    // promoted-once guard within a transaction
+    this.depth = 0;
+  }
+  /** Open a transaction; `snapshot` is the model state BEFORE any mutation in it. */
+  begin(snapshot) {
+    this.depth += 1;
+    if (this.depth === 1) {
+      this.pending = clonePlain(snapshot);
+      this.dirtied = false;
+    }
+  }
+  /** The first mutation inside the open transaction → push the pre-snapshot once. */
+  markDirty() {
+    if (this.depth === 0 || this.dirtied || !this.pending) return;
+    this.push(this.pending);
+    this.dirtied = true;
+  }
+  /** Close the transaction; if nothing mutated, the snapshot is dropped (no entry). */
+  commit() {
+    if (this.depth === 0) return;
+    this.depth -= 1;
+    if (this.depth === 0) {
+      this.pending = null;
+      this.dirtied = false;
+    }
+  }
+  /** Abort the open transaction (the caller rolled its mutation back); no entry. */
+  abort() {
+    this.commit();
+  }
+  /** Atomic step: record the pre-mutation snapshot as one undo entry (or fold into an open txn). */
+  record(before) {
+    if (this.depth > 0) {
+      this.markDirty();
+      return;
+    }
+    this.push(clonePlain(before));
+  }
+  /** Undo: returns the document to restore (push `current` onto redo), or null if empty. */
+  undo(current) {
+    const prev = this.undoStack.pop();
+    if (!prev) return null;
+    this.redoStack.push(clonePlain(current));
+    return prev;
+  }
+  /** Redo: returns the document to restore (push `current` onto undo), or null if empty. */
+  redo(current) {
+    const next = this.redoStack.pop();
+    if (!next) return null;
+    this.undoStack.push(clonePlain(current));
+    return next;
+  }
+  canUndo() {
+    return this.undoStack.length > 0;
+  }
+  canRedo() {
+    return this.redoStack.length > 0;
+  }
+  /** Drop all history (context switch — e.g. `fromJSON`). */
+  clear() {
+    this.undoStack = [];
+    this.redoStack = [];
+    this.pending = null;
+    this.dirtied = false;
+    this.depth = 0;
+  }
+  push(doc) {
+    this.undoStack.push(doc);
+    if (this.undoStack.length > this.cap) this.undoStack.shift();
+    this.redoStack = [];
+  }
+};
+
+// src/core/drawings/DrawingController.ts
+function factoryDefaults(d) {
+  const fresh = createDrawing(d.type, { paneId: d.paneId });
+  return fresh ? captureToolDefaults(fresh) : void 0;
+}
+var DrawingController = class {
+  constructor(renderer, events, option, seriesGateway, i18n = () => null) {
+    this.events = events;
+    this.i18n = i18n;
+    this.store = new DrawingStore();
+    this.history = new DrawingHistory();
+    this.activeTool = null;
+    /** Mirror of the renderer's sticky magnet mode (the renderer default is 'off'). */
+    this.snapMode = "off";
+    /** When on, finishing a drawing leaves the tool armed (instead of one-shot disarm). */
+    this.stayInDrawingMode = false;
+    /** When on, the drawings belong to the chart's symbol: a switch to another one removes them. */
+    this.clearOnSymbolChange = false;
+    /** Mirror of the renderer-local mode (measure/eraser/none). */
+    this.mode = null;
+    /** FAVORITE tool types (insertion-ordered) — user prefs, not document data. */
+    this.favs = /* @__PURE__ */ new Set();
+    /** Favorites set while their type was not registered yet: starred once it is. */
+    this.pendingFavs = /* @__PURE__ */ new Set();
+    /** A registry change is waiting for its follow-up. */
+    this.typesDirty = false;
+    /** The host's extra magnet targets. */
+    this.snapSources = /* @__PURE__ */ new Set();
+    this.selectedIds = [];
+    // ordered; [0] is the primary (settings-popup) selection
+    this.clipboard = [];
+    // in-memory copy buffer (per chart)
+    /** Per-tool remembered settings — the last drawing of each type the user styled seeds the next. */
+    this.defaults = /* @__PURE__ */ new Map();
+    /** Per-tool saved looks ("styles"), in the order they were saved. */
+    this.templates = /* @__PURE__ */ new Map();
+    this.subs = [];
+    this.enabled = !!renderer.capabilities.userDrawings && !!renderer.userDrawingsPort;
+    this.port = this.enabled ? renderer.userDrawingsPort : null;
+    this.toolbarOption = option;
+    this.clearOnSymbolChange = typeof option === "object" && option.clearOnSymbolChange === true;
+    if (this.port) {
+      const { definition, visible } = buildToolbar(option, this.i18n());
+      this.port.setToolbar(definition);
+      this.port.showToolbar(visible);
+      if (seriesGateway) this.port.setSeriesGateway?.(seriesGateway);
+      this.subs.push(this.port.onDrawingIntent((i) => this.onIntent(i)));
+      this.subs.push(this.store.onChange(() => this.sync()));
+    }
+    this.subs.push(onDrawingTypesChange(() => this.onTypesChanged()));
+  }
+  /** The registry changed. A plugin registers its tools in a row, so the follow-up runs
+   *  once, after the calls that are already on the stack. */
+  onTypesChanged() {
+    if (this.typesDirty) return;
+    this.typesDirty = true;
+    queueMicrotask(() => {
+      if (!this.typesDirty) return;
+      this.typesDirty = false;
+      this.refreshTypes();
+    });
+  }
+  /** Follow the registry now: the toolbar lists the registered tools, the placed drawings
+   *  are rebuilt from their records (a placeholder becomes the real drawing once its type
+   *  exists), and favorites that were waiting for their tool are starred. */
+  refreshTypes() {
+    this.typesDirty = false;
+    this.port?.setToolbar(buildToolbar(this.toolbarOption, this.i18n()).definition);
+    if (this.activeTool && !getDrawingType(this.activeTool)) this.setTool(null);
+    this.store.refreshTypes();
+    const known = [...this.favs].filter((t2) => getDrawingType(t2) != null);
+    const waiting = [...this.pendingFavs].filter((t2) => getDrawingType(t2) != null);
+    for (const t2 of this.favs) if (!getDrawingType(t2)) this.pendingFavs.add(t2);
+    for (const t2 of waiting) this.pendingFavs.delete(t2);
+    if (waiting.length > 0 || known.length !== this.favs.size) {
+      this.favs = /* @__PURE__ */ new Set([...known, ...waiting]);
+      this.pushFavorites();
+    }
+    this.pushTemplates();
+    this.events.emit("drawing:types", {});
+  }
+  /** Whether the active renderer supports interactive drawings. */
+  get supported() {
+    return this.enabled;
+  }
+  // ── tool / toolbar control ──
+  setTool(type) {
+    if (!this.port) return;
+    const changed2 = type !== this.activeTool;
+    this.activeTool = type;
+    const defaults7 = type ? this.defaults.get(type) : void 0;
+    this.port.setActiveTool(type, defaults7?.style, defaults7);
+    if (changed2) this.events.emit("drawing:tool", { type });
+  }
+  getTool() {
+    return this.activeTool;
+  }
+  // ── magnet + renderer-local modes (measure/eraser) ──
+  // The renderer owns the states and their mutual exclusion; the core holds a MIRROR
+  // driven from both ends: facade setters push port commands, in-chart toolbar clicks
+  // arrive as intents. Equal values no-op on either path, which keeps the
+  // command→intent echo loop convergent.
+  getSnapMode() {
+    return this.snapMode;
+  }
+  setSnapMode(mode) {
+    if (!this.port || mode === this.snapMode) return;
+    this.snapMode = mode;
+    this.port.setSnapMode?.(mode);
+    this.events.emit("drawing:snap", { mode });
+  }
+  getStayMode() {
+    return this.stayInDrawingMode;
+  }
+  setStayMode(on) {
+    if (!this.port || on === this.stayInDrawingMode) return;
+    this.stayInDrawingMode = on;
+    this.port.setStayMode?.(on);
+    this.events.emit("drawing:stay", { on });
+  }
+  getMode() {
+    return this.mode;
+  }
+  setMode(mode) {
+    if (!this.port || mode === this.mode) return;
+    this.mode = mode;
+    this.port.setMode?.(mode);
+    this.events.emit("drawing:mode", { mode });
+  }
+  showToolbar(visible) {
+    this.port?.showToolbar(visible);
+  }
+  /** The favorite tool types, in the order they were starred. */
+  favorites() {
+    return [...this.favs];
+  }
+  isFavorite(type) {
+    return this.favs.has(type);
+  }
+  /** Star/unstar one tool. Unknown types are ignored; no-ops don't emit. */
+  setFavorite(type, on) {
+    if (!getDrawingType(type)) return;
+    if (on === this.favs.has(type)) return;
+    if (on) this.favs.add(type);
+    else this.favs.delete(type);
+    this.pushFavorites();
+  }
+  /** Replace the whole favorite set (bulk restore) — unknown types are left out, and
+   *  starred if their type is registered later (a plugin that loads after the restore). */
+  setFavorites(types) {
+    const next = types.filter((t2) => getDrawingType(t2) != null);
+    this.pendingFavs.clear();
+    for (const t2 of types) if (!getDrawingType(t2)) this.pendingFavs.add(t2);
+    if (next.length === this.favs.size && next.every((t2) => this.favs.has(t2))) return;
+    this.favs = new Set(next);
+    this.pushFavorites();
+  }
+  pushFavorites() {
+    const list = [...this.favs];
+    this.port?.setFavorites?.(list);
+    this.events.emit("drawing:favorites", { favorites: list });
+  }
+  /** Every tool's remembered settings, by type (plain JSON — persist it as-is). */
+  toolDefaults() {
+    const out = {};
+    for (const [type, d] of this.defaults) out[type] = clonePlain(d);
+    return out;
+  }
+  /** Replace every tool's remembered settings (restoring persisted prefs). Malformed entries
+   *  are dropped; an unchanged set is a no-op and emits nothing. An entry for a type that
+   *  is not registered is kept as it is, for the day the type is. */
+  setToolDefaults(map) {
+    const next = /* @__PURE__ */ new Map();
+    for (const [type, raw] of Object.entries(map ?? {})) {
+      const d = sanitizeToolDefaults(raw);
+      if (d) next.set(type, clonePlain(d));
+    }
+    const changed2 = /* @__PURE__ */ new Set([...this.defaults.keys(), ...next.keys()]);
+    for (const type of [...changed2]) if (sameToolDefaults(this.defaults.get(type), next.get(type))) changed2.delete(type);
+    if (changed2.size === 0) return;
+    this.defaults.clear();
+    for (const [type, d] of next) this.defaults.set(type, d);
+    if (this.activeTool && changed2.has(this.activeTool)) this.setTool(this.activeTool);
+    for (const type of changed2) this.events.emit("drawing:defaults", { type });
+  }
+  /** Forget a tool's remembered settings (every tool's when `type` is omitted) — new drawings
+   *  start from the factory defaults again. */
+  resetToolDefaults(type) {
+    const types = type ? this.defaults.has(type) ? [type] : [] : [...this.defaults.keys()];
+    for (const t2 of types) {
+      this.defaults.delete(t2);
+      this.events.emit("drawing:defaults", { type: t2 });
+    }
+  }
+  /** Every tool's saved looks, by type (plain JSON — persist it as-is). */
+  toolTemplates() {
+    const out = {};
+    for (const [type, list] of this.templates) out[type] = clonePlain(list);
+    return out;
+  }
+  /** Replace every tool's saved looks (restoring persisted prefs). Malformed entries are
+   *  dropped; an unchanged set is a no-op and emits nothing. The looks of a type that is
+   *  not registered are kept as they are, for the day the type is. */
+  setToolTemplates(map) {
+    const next = /* @__PURE__ */ new Map();
+    for (const [type, raw] of Object.entries(map ?? {})) {
+      const list = sanitizeToolTemplates(raw);
+      if (list.length > 0) next.set(type, list);
+    }
+    const changed2 = [.../* @__PURE__ */ new Set([...this.templates.keys(), ...next.keys()])].filter(
+      (t2) => JSON.stringify(this.templates.get(t2) ?? []) !== JSON.stringify(next.get(t2) ?? [])
+    );
+    if (changed2.length === 0) return;
+    this.templates = next;
+    this.pushTemplates();
+    for (const type of changed2) this.events.emit("drawing:templates", { type });
+  }
+  /** Save the given settings as a named look for a tool (a same-named one is replaced). */
+  saveToolTemplate(type, name, settings) {
+    if (!getDrawingType(type)) return;
+    const [entry] = sanitizeToolTemplates([{ name, settings }]);
+    if (!entry) return;
+    const list = (this.templates.get(type) ?? []).filter((t2) => t2.name !== entry.name);
+    this.templates.set(type, [...list, clonePlain(entry)]);
+    this.pushTemplates();
+    this.events.emit("drawing:templates", { type });
+  }
+  /** Delete a tool's saved look by name. */
+  removeToolTemplate(type, name) {
+    const list = this.templates.get(type);
+    if (!list?.some((t2) => t2.name === name)) return;
+    const rest = list.filter((t2) => t2.name !== name);
+    if (rest.length > 0) this.templates.set(type, rest);
+    else this.templates.delete(type);
+    this.pushTemplates();
+    this.events.emit("drawing:templates", { type });
+  }
+  pushTemplates() {
+    this.port?.setToolTemplates?.(this.toolTemplates());
+  }
+  setToolbar(option) {
+    this.toolbarOption = option;
+    this.port?.setToolbar(buildToolbar(option, this.i18n()).definition);
+  }
+  /** The chart's language changed: hand the renderer the toolbar relabelled in it. */
+  relocalize() {
+    this.port?.setToolbar(buildToolbar(this.toolbarOption, this.i18n()).definition);
+  }
+  /** Display (or clear) another chart's in-progress placement as a ghost — silently
+   *  inert on a renderer without the optional `setExternalGhost` seam. */
+  setExternalGhost(doc) {
+    this.port?.setExternalGhost?.(doc);
+  }
+  /** Push per-tool shortcut hints (pre-formatted display strings) to the toolbar flyouts. */
+  setToolShortcuts(map) {
+    this.port?.setToolShortcuts?.(map);
+  }
+  // ── programmatic CRUD (facade-facing) ── each is one undo step
+  add(type, init = {}) {
+    if (!this.enabled) return null;
+    const defaults7 = this.defaults.get(type);
+    const d = createDrawing(type, {
+      id: this.store.nextId(),
+      paneId: init.paneId ?? "price",
+      anchors: init.anchors,
+      text: init.text,
+      zIndex: init.zIndex ?? this.startZ(type, init.paneId ?? "price")
+    });
+    if (!d) return null;
+    applyToolDefaults(d, defaults7);
+    if (init.style) d.style = { ...d.style, ...init.style };
+    if (init.text) d.text = { ...d.text ?? init.text, ...init.text };
+    if (init.props) d.applyProps(init.props);
+    this.history.record(this.store.serialize());
+    this.store.add(d);
+    this.captureDefaults(d.id);
+    this.events.emit("drawing:created", { id: d.id });
+    return d;
+  }
+  remove(id) {
+    this.deleteMany([id]);
+  }
+  /** Apply a partial record to a drawing (headless write-back from a custom UI). */
+  update(id, patch) {
+    const before = this.store.serialize();
+    const cur = patch.style ? this.store.get(id) : void 0;
+    const resolved3 = patch.style && cur ? { ...patch, style: { ...cur.style, ...patch.style } } : patch;
+    if (this.updateDrawing(id, resolved3)) {
+      this.history.record(before);
+      this.events.emit("drawing:edited", { id });
+    }
+  }
+  /** Apply several partial records as ONE undo step (e.g. hiding/locking/reordering a group). */
+  updateMany(patches) {
+    this.history.begin(this.store.serialize());
+    for (const { id, patch } of patches) {
+      if (this.updateDrawing(id, patch)) {
+        this.history.markDirty();
+        this.events.emit("drawing:edited", { id });
+      }
+    }
+    this.history.commit();
+  }
+  /** Delete several drawings as ONE undo step (the public face of {@link deleteMany}). */
+  removeMany(ids) {
+    this.deleteMany(ids);
+  }
+  /** Delete every drawing as ONE undo step, and every group with them: a group that was
+   *  empty all along would otherwise outlive the drawings. */
+  clear() {
+    this.deleteMany(this.store.serialize().drawings.map((d) => d.id));
+    this.setGroups([]);
+  }
+  /** Whether a symbol change empties the chart of its drawings (see {@link onSymbolChange}). */
+  getClearOnSymbolChange() {
+    return this.clearOnSymbolChange;
+  }
+  setClearOnSymbolChange(on) {
+    this.clearOnSymbolChange = on;
+  }
+  /**
+   * The chart is switching to another symbol. With {@link setClearOnSymbolChange} on, its
+   * drawings belonged to the symbol it leaves: they go the way a replaced document does,
+   * with the undo history and no `drawing:removed`, since the user removed nothing.
+   */
+  onSymbolChange() {
+    if (!this.clearOnSymbolChange) return;
+    const doc = this.store.serialize();
+    if (doc.drawings.length > 0 || (doc.groups?.length ?? 0) > 0) this.replace(null, "symbol");
+  }
+  setLocked(id, v) {
+    const before = this.store.serialize();
+    this.history.record(before);
+    this.store.setLocked(id, v);
+    this.events.emit("drawing:edited", { id });
+  }
+  setVisible(id, v) {
+    const before = this.store.serialize();
+    this.history.record(before);
+    this.store.setVisible(id, v);
+    this.events.emit("drawing:edited", { id });
+  }
+  bringToFront(id) {
+    const before = this.store.serialize();
+    this.history.record(before);
+    this.store.bringToFront(id, this.seriesTopZ(this.store.get(id)?.paneId));
+    this.events.emit("drawing:edited", { id });
+  }
+  sendToBack(id) {
+    const before = this.store.serialize();
+    this.history.record(before);
+    this.store.sendToBack(id, this.seriesBottomZ(this.store.get(id)?.paneId));
+    this.events.emit("drawing:edited", { id });
+  }
+  /** The top of the pane's series stack — what a front drawing has to clear. 0 when the
+   *  renderer keeps drawings on their own layer (no shared z space). */
+  seriesTopZ(paneId) {
+    return paneId !== void 0 ? this.port?.stackRange?.(paneId)?.front ?? 0 : 0;
+  }
+  /** The bottom of the pane's series stack — what a backmost drawing has to undercut. */
+  seriesBottomZ(paneId) {
+    return paneId !== void 0 ? this.port?.stackRange?.(paneId)?.back ?? 1 : 1;
+  }
+  /** Where a NEW drawing starts: just under the pane's price so the candles read on top of it
+   *  (falling back to just under the pane's top series where there is no price — a study
+   *  pane). Half a key down never ties a series; drawings tying each other paint in insertion
+   *  order, so consecutive new drawings still stack newest-in-front. Undefined without a
+   *  shared z space — the store then places it over the other drawings, its own layer's top.
+   *  A type that COVERS the series (an opaque inset, `coversSeries`) instead starts just
+   *  above the whole stack — under the candles its content would be buried. */
+  startZ(type, paneId) {
+    const range = this.port?.stackRange?.(paneId);
+    if (!range) return void 0;
+    if (getDrawingType(type)?.coversSeries) return range.front + 0.5;
+    return (range.price ?? range.front) - 0.5;
+  }
+  /** Programmatically select drawings (host UI → chart): shows the on-chart handles + toolbar.
+   *  `additive` toggles membership (matching shift-click) instead of replacing. */
+  select(ids, additive = false) {
+    this.setSelection(ids, additive);
+  }
+  /** Open a drawing's on-chart settings popup (and select it) — a click on it, driven from a host UI. */
+  openSettings(id) {
+    this.port?.openSettings(id);
+  }
+  // ── undo / redo (core-owned; works even without renderer support) ──
+  undo() {
+    const next = this.history.undo(this.store.serialize());
+    if (!next) return;
+    this.restoreSnapshot(next);
+    this.events.emit("drawing:history", { action: "undo" });
+  }
+  redo() {
+    const next = this.history.redo(this.store.serialize());
+    if (!next) return;
+    this.restoreSnapshot(next);
+    this.events.emit("drawing:history", { action: "redo" });
+  }
+  canUndo() {
+    return this.history.canUndo();
+  }
+  canRedo() {
+    return this.history.canRedo();
+  }
+  // ── clone / clipboard ──
+  /** Duplicate drawings in place (clones land on the source, auto-selected → "duplicate then drag"). */
+  duplicate(ids) {
+    if (!this.enabled) return [];
+    const sources = this.resolve(ids);
+    if (sources.length === 0) return [];
+    return this.insertClones(sources.map((d) => d.serialize()));
+  }
+  clone(id) {
+    return this.duplicate([id])[0] ?? null;
+  }
+  /** Copy drawings into the in-memory clipboard (no model change, no event). */
+  copy(ids) {
+    const docs = this.resolve(ids).map((d) => clonePlain(d.serialize()));
+    if (docs.length) this.clipboard = docs;
+  }
+  paste() {
+    if (!this.enabled || this.clipboard.length === 0) return [];
+    return this.insertClones(this.clipboard);
+  }
+  all() {
+    return this.store.serialize().drawings;
+  }
+  /** The drawings' groups (copies). */
+  groups() {
+    return this.store.groups();
+  }
+  /** Replace the drawings' groups; `drawing:groups` fires when they changed. Groups are not
+   *  an undo step. */
+  setGroups(groups) {
+    if (this.store.setGroups(groups)) this.events.emit("drawing:groups", { groups: this.store.groups() });
+  }
+  // ── what a drawing gives back ──
+  /** The drawing's price at `time`, or null where it has none (or the type reports none). */
+  valueAt(id, time) {
+    if (!this.store.has(id)) return null;
+    return this.port?.drawingValueAt ? this.port.drawingValueAt(id, time) : this.store.get(id)?.valueAt(time) ?? null;
+  }
+  /** The values the drawing reports. */
+  readout(id) {
+    if (!this.store.has(id)) return [];
+    return this.port?.drawingReadout ? this.port.drawingReadout(id) : this.store.get(id)?.readout() ?? [];
+  }
+  /** The drawing under a plot pixel, and the part of it there. */
+  at(x, y) {
+    return this.port?.drawingAt?.(x, y) ?? null;
+  }
+  /** The drawing the pointer is over right now, and the part of it there. */
+  hovered() {
+    return this.port?.hoveredDrawing?.() ?? null;
+  }
+  /** Add a source of magnet targets (an indicator's values, round prices, another drawing's
+   *  points). Returns the function that removes it. */
+  addSnapSource(source) {
+    this.snapSources.add(source);
+    this.port?.setSnapSources?.([...this.snapSources]);
+    return () => {
+      if (this.snapSources.delete(source)) this.port?.setSnapSources?.([...this.snapSources]);
+    };
+  }
+  // ── persistence (works regardless of renderer support) ──
+  toJSON() {
+    return this.store.serialize();
+  }
+  fromJSON(doc) {
+    this.replace(doc, "load");
+  }
+  /** Put `doc` in place of every drawing and say so: nothing else tells a list, a count
+   *  or a store of drawings that the set under it changed. */
+  replace(doc, cause) {
+    this.history.clear();
+    this.selectedIds = [];
+    this.store.load(doc);
+    this.events.emit("drawing:replaced", { cause });
+  }
+  destroy() {
+    for (const u of this.subs) u();
+    this.subs.length = 0;
+    this.typesDirty = false;
+  }
+  // ── internals ──
+  /** Set/extend the selection. `additive` toggles membership (shift-click) vs replacing it. */
+  setSelection(ids, additive = false) {
+    let next;
+    if (additive) {
+      next = [...this.selectedIds];
+      for (const id of ids) {
+        const at = next.indexOf(id);
+        if (at >= 0) next.splice(at, 1);
+        else next.push(id);
+      }
+    } else {
+      next = [...ids];
+    }
+    this.selectedIds = next.filter((id) => this.store.has(id));
+    this.announceSelection();
+  }
+  /** Push the selection to the renderer and announce it (primary + the full list). */
+  announceSelection() {
+    this.port?.setSelection(this.selectedIds);
+    this.events.emit("drawing:selected", { id: this.selectedIds[0] ?? null, ids: [...this.selectedIds] });
+  }
+  /** Restore a history snapshot, reconciling selection against what survived. */
+  restoreSnapshot(doc) {
+    this.store.load({ ...doc, groups: this.store.groups() });
+    this.selectedIds = this.selectedIds.filter((id) => this.store.has(id));
+    this.announceSelection();
+  }
+  /** Delete drawings as one undo step; prune them from the selection. */
+  deleteMany(ids) {
+    this.history.begin(this.store.serialize());
+    const removed = [];
+    for (const id of ids) {
+      if (this.store.remove(id)) removed.push(id);
+      this.history.markDirty();
+    }
+    this.history.commit();
+    if (removed.length === 0) return;
+    const survivors = this.selectedIds.filter((id) => this.store.has(id));
+    if (survivors.length !== this.selectedIds.length) this.setSelection(survivors);
+    for (const id of removed) this.events.emit("drawing:removed", { id });
+  }
+  /** Add clones (fresh ids, fresh mount-order z) as one undo step + select them. */
+  insertClones(docs) {
+    this.history.begin(this.store.serialize());
+    const clones = [];
+    for (const doc of docs) {
+      const d = deserializeDrawing({ ...doc, id: this.store.nextId() });
+      if (!d) continue;
+      this.store.add(d);
+      this.history.markDirty();
+      clones.push(d);
+    }
+    this.history.commit();
+    if (clones.length) {
+      this.setSelection(clones.map((c) => c.id));
+      for (const c of clones) this.events.emit("drawing:created", { id: c.id });
+    }
+    return clones;
+  }
+  resolve(ids) {
+    return ids.map((id) => this.store.get(id)).filter((d) => d != null);
+  }
+  /** `store.update` that remembers the drawing's settings only when the patch changed them:
+   *  moving an older drawing must not hand its look back to the tool. */
+  updateDrawing(id, patch) {
+    const cur = this.store.get(id);
+    const before = cur ? captureToolDefaults(cur) : void 0;
+    if (!this.store.update(id, patch)) return false;
+    const after = this.store.get(id);
+    if (after && !sameToolDefaults(before, captureToolDefaults(after))) this.captureDefaults(id);
+    return true;
+  }
+  /** Remember a drawing's settings as its tool's defaults (they seed the next one), and
+   *  announce a real change so a host can save it. */
+  captureDefaults(id) {
+    const d = this.store.get(id);
+    if (!d) return;
+    const captured = captureToolDefaults(d);
+    const next = sameToolDefaults(captured, factoryDefaults(d)) ? void 0 : captured;
+    if (sameToolDefaults(this.defaults.get(d.type), next)) return;
+    if (next) this.defaults.set(d.type, next);
+    else this.defaults.delete(d.type);
+    this.events.emit("drawing:defaults", { type: d.type });
+  }
+  sync() {
+    this.port?.syncDrawings(this.store.serialize().drawings);
+  }
+  /** Renderer gesture → authoritative store mutation + event. */
+  onIntent(i) {
+    switch (i.kind) {
+      case "arm":
+        this.setTool(i.type);
+        break;
+      case "draft":
+        this.events.emit("drawing:draft", { doc: i.doc });
+        break;
+      case "create": {
+        const before = this.store.serialize();
+        const d = deserializeDrawing({ ...i.doc, id: this.store.nextId() });
+        if (!d) return;
+        applyToolDefaults(d, this.defaults.get(d.type));
+        if (!d.zIndex) d.zIndex = this.startZ(d.type, d.paneId) ?? 0;
+        this.history.record(before);
+        this.store.add(d);
+        this.captureDefaults(d.id);
+        this.events.emit("drawing:created", { id: d.id });
+        break;
+      }
+      case "edit": {
+        const before = this.store.serialize();
+        if (this.updateDrawing(i.doc.id, i.doc)) {
+          this.history.record(before);
+          this.events.emit("drawing:edited", { id: i.doc.id });
+        }
+        break;
+      }
+      case "edit-many": {
+        this.history.begin(this.store.serialize());
+        for (const doc of i.docs) {
+          if (this.updateDrawing(doc.id, doc)) {
+            this.history.markDirty();
+            this.events.emit("drawing:edited", { id: doc.id });
+          }
+        }
+        this.history.commit();
+        break;
+      }
+      case "select":
+        this.setSelection(i.ids, i.additive);
+        break;
+      case "delete":
+        this.deleteMany(i.ids);
+        break;
+      case "reorder":
+        if (i.to === "front") this.bringToFront(i.id);
+        else this.sendToBack(i.id);
+        break;
+      case "settings":
+        this.events.emit("drawing:settings", { id: i.id });
+        break;
+      case "favorite":
+        this.setFavorite(i.type, i.on);
+        break;
+      case "template-save":
+        this.saveToolTemplate(i.type, i.name, i.settings);
+        break;
+      case "template-remove":
+        this.removeToolTemplate(i.type, i.name);
+        break;
+      case "snap-mode":
+        if (i.mode !== this.snapMode) {
+          this.snapMode = i.mode;
+          this.events.emit("drawing:snap", { mode: i.mode });
+        }
+        break;
+      case "stay-mode":
+        if (i.on !== this.stayInDrawingMode) {
+          this.stayInDrawingMode = i.on;
+          this.events.emit("drawing:stay", { on: i.on });
+        }
+        break;
+      case "mode":
+        if (i.mode !== this.mode) {
+          this.mode = i.mode;
+          this.events.emit("drawing:mode", { mode: i.mode });
+        }
+        break;
+      case "tool-finished":
+        if (!this.stayInDrawingMode && !getDrawingType(i.type)?.staysArmed) this.setTool(null);
+        break;
+      case "hover":
+        this.events.emit("drawing:hover", { id: i.id, part: i.part });
+        break;
+      case "click":
+        this.events.emit("drawing:click", { id: i.id, part: i.part, time: i.time, price: i.price });
+        break;
+      case "undo":
+        this.undo();
+        break;
+      case "redo":
+        this.redo();
+        break;
+      case "duplicate":
+        this.duplicate(i.ids);
+        break;
+      case "clone":
+        if (this.enabled && i.docs.length) this.insertClones(i.docs);
+        break;
+      case "copy":
+        this.copy(i.ids);
+        break;
+      case "paste":
+        this.paste();
+        break;
+    }
+  }
+};
+
 // src/renderers/native/layers.ts
 function foldBaseModulation(acc, next) {
   if (next == null) return acc;
@@ -6917,6 +9397,18 @@ function widgetActions(target, ctx) {
   list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   return ctx ? list.filter((d) => !d.when || d.when(ctx)) : list;
 }
+function toolbarWithActions(def, i18n, context) {
+  const byGroup = /* @__PURE__ */ new Map();
+  for (const action of widgetActions("drawings", context())) {
+    if (!action.group) continue;
+    const view = { id: action.id, label: textOf(i18n, action.label), run: () => action.run(context()) };
+    if (action.icon) view.icon = action.icon;
+    if (!byGroup.has(action.group)) byGroup.set(action.group, []);
+    byGroup.get(action.group).push(view);
+  }
+  if (byGroup.size === 0) return def;
+  return { groups: def.groups.map((g) => byGroup.has(g.id) ? { ...g, actions: byGroup.get(g.id) } : g) };
+}
 var legendRegistry = /* @__PURE__ */ new Map();
 function registerLegendAction(desc) {
   legendRegistry.set(desc.id, desc);
@@ -7022,6 +9514,7 @@ function drawingActionsProviderFor(chart, context) {
         label: textOf(chart.i18n, d.label),
         toolbar: on.includes("toolbar"),
         settings: on.includes("settings"),
+        menu: on.includes("menu"),
         // Read the drawing AGAIN at click time: the toolbar outlives drags and edits.
         run: () => d.run(context(), find() ?? drawing)
       };
@@ -7224,6 +9717,14 @@ function bodyItems(counts, i18n) {
     settingsItem("body", t2(TEXT.settings), "gear")
   ];
 }
+var DRAWING_ACTION_PREFIX = "drawing-action:";
+function drawingMenuActions(actions, drawing) {
+  if (!drawing) return [];
+  return actions.filter((a) => a.surfaces?.includes("menu") === true && (!a.when || a.when(drawing)));
+}
+function drawingMenuItems(actions, drawing, i18n) {
+  return drawingMenuActions(actions, drawing).map((a) => ({ id: `${DRAWING_ACTION_PREFIX}${a.id}`, label: textOf(i18n, a.label), icon: a.icon }));
+}
 var CONTEXT_MENU_BUILTIN_ORDER = {
   body: { "reset-view": -30, "remove-drawings": -20, "remove-indicators": -10, settings: 1e3 },
   "price-axis": {
@@ -7240,7 +9741,7 @@ var CONTEXT_MENU_BUILTIN_ORDER = {
   },
   "time-axis": { timezone: -10, settings: 1e3 }
 };
-function composeMenu(zone, builtin, contributed) {
+function composeMenu(zone, builtin, contributed, leading = []) {
   const ranks = CONTEXT_MENU_BUILTIN_ORDER[zone];
   const rows = [];
   let group = 0;
@@ -7250,7 +9751,8 @@ function composeMenu(zone, builtin, contributed) {
   }
   for (const { item, order } of contributed) rows.push({ item, rank: order ?? 0, group: -1 });
   rows.sort((a, b) => a.rank - b.rank);
-  return rows.map(({ item, group: g }, i) => ({ ...item, separatorBefore: i > 0 && rows[i - 1].group !== g }));
+  const all = [...leading.map((item) => ({ item, group: -2 })), ...rows];
+  return all.map(({ item, group: g }, i) => ({ ...item, separatorBefore: i > 0 && all[i - 1].group !== g }));
 }
 function injectChromeStyles(id, css2, root = document) {
   injectLayerOrder(root);
@@ -7665,4 +10167,4 @@ var SidePanel = class {
   }
 };
 
-export { AnchoredVwap, ArrowMark, Box, CONTEXT_MENU_BUILTIN_ORDER, Callout, CalloutBase, Comment, DEDEKIND_CURVATURE_OPTIONS, DEFAULT_DRAWING_COLOR, DEFAULT_PANEL_MAX_WIDTH, DEFAULT_PANEL_MIN_WIDTH, DEFAULT_PANEL_ORDER, DEFAULT_PANEL_WIDTH, DIRECTION_OPTIONS, DedekindTessellation, Drawing, FIB_PRESETS, FibLevels, FibRatios, FibRetracement, FibSpiral, FixedRangeVolumeProfile, GANN_SQUARE_ARCS, GLYPH_OPTIONS, GannSquare, GlyphStamp, LINE_STYLE_OPTIONS, Liquidity, MACH_NUMBER_OPTIONS, MACH_WAVE_COUNT_OPTIONS, MachFigure, Magnifier, MeasureBox, Note, OVERRIDABLE_TOPBAR_IDS, PatternDrawing, PositionTool, PriceActionZone, PriceLabel, PriceNote, RadialFib, RegressionChannel, SIDEBAR_ACTIONS_SLOT, SIDEBAR_DEFAULT_BOTTOM, SIDEBAR_DEFAULT_TOP, SIDEBAR_PANELS_SLOT, SIDEBAR_SEPARATOR, STAMP_SIZE_OPTIONS, SegmentDrawing, SidePanel, Signpost, TEXT_SIZE_OPTIONS, TIMEFRAME_BANDS, TIMEZONES, TOPBAR_BUILTIN_IDS, TOPBAR_DEFAULT_LEFT, TOPBAR_DEFAULT_RIGHT, TextLabel, TrendLine, bodyItems, chartType, chartTypes, clampPanelWidth, composeMenu, composeSidebar, createDrawing, defaultText, deserializeDrawing, drawingActions, drawingActionsProviderFor, drawingTypeEntries, drawingTypeEntry, drawingTypes, foldBaseModulation, getDrawingType, getNativeIndicator, injectChromeStyles, inputDeltas, inputVisible, invertWrite, isExchangeTimezone, isLineLikeSeries, isNewerBar, isSameBar, isTransparentStrokeColor, joinMultiValue, legendActions, legendActionsProviderFor, legendCallouts, legendCalloutsProviderFor, lineSegmentIntersection, magnifierTimeframeLabel, magnifierTimeframesBelow, matchFibPreset, matchSeriesAdapter, mobilePlacement, nativeIndicatorDescriptors, nativeIndicatorEntries, nativeIndicatorEntry, nativeIndicatorTypes, nativeInstanceChannel, normalizeSettingsRow, normalizeTimezone, paneScaleAt, parseMultiValue, pinnedTopbarActionIds, priceAxisItems, priceOnlyState, priceStyleApplies, registerChartType, registerDefaultEngine, registerDrawingAction, registerDrawingType, registerLegendAction, registerLegendCallout, registerNativeIndicator, registerRendererDefaults, registerRendererLayer, registerSeriesAdapter, registerShellDefaults, registerSidePanel, registerStatePersistence, registerSymbolRanking, registerWidgetAction, registerWidgetAttachment, rendererDefaults, rendererLayers, resetDrawingSettings, resolveEngines, resolveTimezone, resolveTopbarComposition, sanitizeShowOn, scaleChoiceOf, scaleWrites, seriesAdapters, seriesInScale, seriesShownOn, settingsRowValueKeys, settingsRowVisible, settingsSectionOf, shellDefaults, shownOnTimeframe, shownPriceStyle, sidePanels, stableSeriesId, statePersistenceHandlers, symbolRanking, tickerModifierIds, timeAxisItems, timeframeBandOf, timezoneMenuRows, topbarActionOverride, topbarHas, tzButtonLabel, tzMenuLabel, tzOffset, unregisterChartType, unregisterDefaultEngine, unregisterDrawingAction, unregisterLegendAction, unregisterLegendCallout, unregisterNativeIndicator, unregisterRendererDefaults, unregisterRendererLayer, unregisterSeriesAdapter, unregisterShellDefaults, unregisterSidePanel, unregisterStatePersistence, unregisterWidgetAction, unregisterWidgetAttachment, widgetActions, widgetAttachments };
+export { AnchoredVwap, ArrowMark, BORDER_FIELDS, Box, CONTEXT_MENU_BUILTIN_ORDER, Callout, CalloutBase, ClockCorrection, Comment, DEDEKIND_CURVATURE_OPTIONS, DEFAULT_DRAWING_COLOR, DEFAULT_PANEL_MAX_WIDTH, DEFAULT_PANEL_MIN_WIDTH, DEFAULT_PANEL_ORDER, DEFAULT_PANEL_WIDTH, DIRECTION_OPTIONS, DRAWING_ACTION_PREFIX, DedekindTessellation, Drawing, DrawingController, DrawingStore, FIB_PRESETS, FILL_FIELDS, FibLevels, FibRatios, FibRetracement, FibSpiral, FixedRangeVolumeProfile, GANN_SQUARE_ARCS, GLYPH_OPTIONS, GannSquare, GlyphStamp, HarmonicPattern, INVALID_FILL, LINE_FIELDS, LINE_STYLE_OPTIONS, Liquidity, MACH_NUMBER_OPTIONS, MACH_WAVE_COUNT_OPTIONS, MAX_EMBED_DEPTH, MachFigure, Magnifier, MeasureBox, Note, OVERRIDABLE_TOPBAR_IDS, PatternDrawing, PinnedLabel, PositionTool, PriceActionZone, PriceLabel, PriceNote, RadialFib, RegressionChannel, SIDEBAR_ACTIONS_SLOT, SIDEBAR_DEFAULT_BOTTOM, SIDEBAR_DEFAULT_TOP, SIDEBAR_PANELS_SLOT, SIDEBAR_SEPARATOR, STAMP_SIZE_OPTIONS, SecondClock, SegmentDrawing, ShapeDrawing, SidePanel, Signpost, TEXT_FIELDS, TEXT_SIZE_OPTIONS, TIMEFRAME_BANDS, TIMEZONES, TOPBAR_BUILTIN_IDS, TOPBAR_DEFAULT_LEFT, TOPBAR_DEFAULT_RIGHT, TextLabel, TrendLine, TwoPointLine, UnknownDrawing, VALID_FILL, applyToolDefaults, bodyItems, buildToolbar, builtinToolTemplates, captureToolDefaults, chartType, chartTypes, clampPanelWidth, clockCorrection, clonePlain, closedBarIndex, composeMenu, composeSidebar, createDrawing, defaultToolbar, defineDrawing, deserializeDrawing, distToPolyline, distToSegment, drawingActions, drawingActionsProviderFor, drawingMenuActions, drawingMenuItems, drawingTypes, effectiveFillColor, extendRay, foldBaseModulation, getDrawingType, getNativeIndicator, handleAt, hitShapes, injectChromeStyles, inputDeltas, inputVisible, invertWrite, isBuiltinDrawingType, isExchangeTimezone, isLineLikeSeries, isNewerBar, isSameBar, isTransparentStrokeColor, joinMultiValue, legendActions, legendActionsProviderFor, legendCallouts, legendCalloutsProviderFor, lineSegmentIntersection, lineValueAt, magnifierTimeframeLabel, magnifierTimeframesBelow, matchFibPreset, matchSeriesAdapter, measureLines, mobilePlacement, nativeIndicatorDescriptors, nativeIndicatorEntries, nativeIndicatorEntry, nativeIndicatorTypes, nativeInstanceChannel, normalizeSettingsRow, normalizeTimezone, onDrawingTypesChange, paneScaleAt, parseMultiValue, pinnedTopbarActionIds, pointInBox, pointInCircle, pointInPolygon, priceAxisItems, priceFromUnit, priceInUnit, priceOnlyState, priceStyleApplies, priceUnits, registerChartType, registerDefaultEngine, registerDrawingAction, registerDrawingGroup, registerDrawingType, registerLegendAction, registerLegendCallout, registerNativeIndicator, registerRendererDefaults, registerRendererLayer, registerSeriesAdapter, registerShellDefaults, registerSidePanel, registerStatePersistence, registerSymbolRanking, registerWidgetAction, registerWidgetAttachment, rendererDefaults, rendererLayers, reportDrawingError, resetDrawingSettings, resolveEngines, resolveTimezone, resolveTopbarComposition, reviveDrawing, sameBarValues, scaleChoiceOf, scaleWrites, seriesAdapters, seriesInScale, seriesShownOn, settingsRowValueKeys, settingsRowVisible, settingsSectionOf, shapeContext, shapeFontSize, shapesBounds, shellDefaults, shownOnTimeframe, shownPriceStyle, sidePanels, stableSeriesId, statePersistenceHandlers, symbolRanking, textAngle, tickerModifierIds, timeAxisItems, timeframeBandOf, timezoneMenuRows, toolbarWithActions, topbarActionOverride, topbarHas, tzButtonLabel, tzMenuLabel, tzOffset, unregisterChartType, unregisterDefaultEngine, unregisterDrawingAction, unregisterDrawingGroup, unregisterDrawingType, unregisterLegendAction, unregisterLegendCallout, unregisterNativeIndicator, unregisterRendererDefaults, unregisterRendererLayer, unregisterSeriesAdapter, unregisterShellDefaults, unregisterSidePanel, unregisterStatePersistence, unregisterWidgetAction, unregisterWidgetAttachment, usableShapes, widgetActions, widgetAttachments };

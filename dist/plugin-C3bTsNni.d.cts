@@ -1,13 +1,593 @@
-import { i as MessageDescriptor, a as MessageArgs, L as LocalePack, b as LocalizationOptions, T as Translator, M as MessageLike } from './types-DXVlW2vL.cjs';
-import { X as DrawingTypeKey, ar as DrawingStyle, h as SerializedDrawing, g as Drawing, O as OHLCV, n as SymbolFacts, D as DataProvider, S as SymbolInfo, B as BarRange, U as Unsubscribe, bd as SeriesKind, d as VelaTheme } from './DataProvider-l65c5k9q.cjs';
-import { g as DataControl, a as SidebarComposition } from './contributions-CwSc8Qq7.cjs';
-import './side-panel-TCLdOEYq.cjs';
+import { M as MessageLike, i as MessageDescriptor, a as MessageArgs, L as LocalePack, b as LocalizationOptions, T as Translator } from './types-65q8U9PE.cjs';
+import { aN as FreeAxis, au as DrawingPoint, bN as ShapeBar, aC as DrawingStyle, aE as DrawingText, bK as SettingsField, bQ as ShapeContext, aA as DrawingShape, al as DrawingData, bu as Projector, aw as DrawingReadoutRow, bZ as SnapTarget, g as Drawing, h as SerializedDrawing, ao as DrawingHost, an as DrawingHit, bL as SettingsSchema, X as DrawingTypeKey, a1 as AnchorSlot, bC as SegmentGeometry, O as OHLCV, n as SymbolFacts, D as DataProvider, S as SymbolInfo, B as BarRange, U as Unsubscribe, bE as SeriesKind, d as VelaTheme } from './DataProvider-O23YaAyZ.cjs';
+import { h as DataControl, a as SidebarComposition } from './contributions-DB7w2BU4.cjs';
+import './side-panel-DwwhSFyU.cjs';
 import '@luxalgo/vela-ui/icons';
-import './keymap-Bv49ugg9.cjs';
+import './keymap-vVl2PX49.cjs';
 import '@luxalgo/vela-ui/palette';
 
 /** Values a message interpolates. */
 type MessageValues = Readonly<Record<string, string | number>>;
+
+/** How the chart's bars differ from the ones `compute` last ran on. */
+type BarsChange = 'none' | 'tick' | 'append' | 'reset';
+/** What `compute` receives: the drawing's data and what changed since its last result. */
+interface ComputeContext<P = Record<string, unknown>> {
+    readonly anchors: readonly DrawingPoint[];
+    readonly props: P;
+    /** The chart's bars in a time range. */
+    bars(from: number, to: number): ReadonlyArray<ShapeBar>;
+    /** The time zone the chart shows its times in, as an IANA name (`'UTC'` when the
+     *  renderer does not say): what a session, a day or a week is measured in. */
+    readonly timeZone: string;
+    /**
+     * Why this run happens. `bars` is `'tick'` when only the newest bar moved, `'append'`
+     * when bars were added after it, `'reset'` when the series is another one (a symbol or
+     * timeframe change, older history loaded) or the chart's time zone changed: the first
+     * two let a result be extended from the previous one in place of a full pass.
+     */
+    readonly change: {
+        anchors: boolean;
+        props: boolean;
+        bars: BarsChange;
+    };
+}
+/** An extra handle: a grip at a data point that edits the drawing when dragged. */
+interface ShapeHandle<P = Record<string, unknown>> {
+    at: DrawingPoint;
+    /** The handle was dragged to `point`: return the props to change (or move the anchors). */
+    drag(point: DrawingPoint): Partial<P> | void;
+}
+/**
+ * A drawing described by the shapes it paints. Implement `shapes()` (and `anchorSchema()`):
+ * hit-testing, the hover parts, the handles, the selection bounds and the saved document all
+ * follow from the shape list, the anchors and `props`. No renderer knows this class.
+ */
+declare abstract class ShapeDrawing<P extends object = Record<string, unknown>, S = unknown> extends Drawing {
+    /** The drawing's own settings, saved with it. Declared, not initialized: `readProps`
+     *  fills it while the base constructor runs. */
+    props: P;
+    private cache;
+    private host;
+    /** The last projector a paint or a hit-test went through: a data read made outside a
+     *  frame (a value for an alert) reaches the chart's bars through it. */
+    private lastProj;
+    constructor(init: Partial<SerializedDrawing> & {
+        paneId: string;
+    });
+    abstract shapes(ctx: ShapeContext<P, S>): DrawingShape[];
+    /** The props a fresh drawing starts with. */
+    protected defaultProps(): P;
+    /**
+     * Work that depends on the anchors, the props and the chart's bars, and not on the
+     * viewport: it runs when one of them changes, never on a pan or a zoom, and `shapes()`
+     * reads its result as `ctx.state`. Return a promise to do the work elsewhere (a worker):
+     * the previous result stays painted until the new one lands.
+     */
+    compute?(ctx: ComputeContext<P>, prev: S | undefined): S | Promise<S>;
+    /** Extra handles, beyond one per anchor. */
+    protected handles(_data: DrawingData<P, S>): ShapeHandle<P>[];
+    mount(host: DrawingHost): void;
+    /** The drawing's data as its hooks read it. `proj` is the frame's projector when there is
+     *  one; without it the last result of `compute` is handed back as it stands. */
+    shapeData(proj?: Projector | null): DrawingData<P, S>;
+    private runCompute;
+    /** The shapes for a hit-test or the bounds (no frame state). A tool whose `shapes()`
+     *  throws has no shapes: the pointer path must not fail on every move. */
+    private resolve;
+    private hitShape;
+    hitTest(px: number, py: number, proj: Projector, tol: number): boolean;
+    hitInfo(px: number, py: number, proj: Projector, tol: number): DrawingHit | null;
+    handlePoints(proj: Projector): Array<[number, number]>;
+    hitHandle(px: number, py: number, proj: Projector, tol: number): number;
+    dragHandle(index: number, pt: DrawingPoint): void;
+    bounds(proj: Projector): {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    } | null;
+    priceRange(): {
+        min: number;
+        max: number;
+    } | null;
+    schema(): SettingsSchema;
+    /** The readout as a record, so a read-only settings row can name one value by path
+     *  (`results.<key>`). */
+    get results(): Record<string, string>;
+    /** The level editor reads and writes `levels` on the drawing itself. */
+    get levels(): unknown;
+    protected writeProps(): Record<string, unknown>;
+    protected readProps(props: Record<string, unknown>): void;
+    /** An edit names the props it changes: the others keep their values (a restored
+     *  record went through `readProps`, where the defaults fill what it lacks). */
+    applyProps(props: Record<string, unknown>): void;
+}
+/** One point of a tool's placement. */
+interface AnchorSpec {
+    role?: string;
+    /** The axes the point's handle moves along once placed. */
+    free?: FreeAxis;
+    /** The prompt shown before this point is clicked. */
+    hint?: MessageLike;
+}
+/** One placement step, as `place` sees it. */
+interface PlacementStep<P = Record<string, unknown>> {
+    /** Which point this is (0 for the first click). */
+    readonly index: number;
+    /** Where the pointer is, after the magnet. */
+    readonly point: DrawingPoint;
+    /** The points already placed. */
+    readonly anchors: readonly DrawingPoint[];
+    readonly props: P;
+    /** The pointer is only passing over: nothing is committed yet. */
+    readonly preview: boolean;
+    bars(from: number, to: number): ReadonlyArray<ShapeBar>;
+    /** Keep values read at this click in the drawing's props (ignored on a preview). */
+    set(patch: Partial<P>): void;
+    /** End the placement with this point, before the last declared one. */
+    finish(): void;
+}
+/** A drawing tool as one object: what `defineDrawing` registers. */
+interface DrawingDefinition<P extends object = Record<string, unknown>, S = unknown> {
+    /** The type key. Namespace it: `'acme.spiral'`. */
+    type: string;
+    /** The tool's name (toolbar, settings, object tree). */
+    label: MessageLike;
+    /** Inline SVG markup for the toolbar. */
+    icon?: string;
+    /** The toolbar group: a built-in one (`'lines'`, `'shapes'`, `'fibonacci'`…) or your own
+     *  (`registerDrawingGroup`). Default `'custom'`. */
+    group?: string;
+    /** `false` keeps the tool off the default toolbar: your own interface arms it
+     *  (`chart.drawings.setTool`). */
+    toolbar?: boolean;
+    /** The prompt shown while the tool is armed. */
+    placementHint?: MessageLike;
+    /** How many points the tool takes: a count, a range (a variable tool finishes on Enter or
+     *  a double-click), or one entry per point. Default 2. */
+    anchors?: number | {
+        min: number;
+        max: number;
+    } | readonly AnchorSpec[];
+    placement?: 'click' | 'drag' | 'freehand';
+    /** Shift locks a two-point tool to 45° steps. */
+    angleSnap?: boolean;
+    /** The look a new drawing starts with, over the neutral default. */
+    style?: Partial<DrawingStyle>;
+    /** The text block a new drawing starts with. */
+    text?: Partial<DrawingText>;
+    /** The drawing's own settings and their defaults: saved with it as `props`. */
+    props?: P;
+    /** The settings shown for the drawing. Paths read into it: `props.<key>`, `style.<key>`,
+     *  `text.<key>`, `results.<key>`. Default: the line settings (and the fill, when `style`
+     *  sets one). */
+    settings?: readonly SettingsField[];
+    /** `props.levels` is a list of `{ ratio, color, enabled }` the level editor edits. */
+    levels?: boolean;
+    /** The drawing's body replaces the series under it: a new one starts over them. */
+    coversSeries?: boolean;
+    /** The pane's price scale widens to keep the drawing in view. */
+    autoscale?: boolean;
+    /** The paint seam: the drawing as shapes, for this frame. */
+    shapes(ctx: ShapeContext<P, S>): DrawingShape[];
+    /** See {@link ShapeDrawing.compute}. */
+    compute?(ctx: ComputeContext<P>, prev: S | undefined): S | Promise<S>;
+    /** Extra handles, beyond one per point. */
+    handles?(data: DrawingData<P, S>): ShapeHandle<P>[];
+    /** Called for every placement step: return a point to constrain it, `set()` to keep what
+     *  was read there, `finish()` to stop early. */
+    place?(step: PlacementStep<P>): DrawingPoint | void;
+    /** Placement ended: return props to keep (values captured from the chart). */
+    placed?(data: DrawingData<P, S>): Partial<P> | void;
+    /** A point's handle was dragged: re-impose what must hold between the points. */
+    constrain?(index: number, anchors: DrawingPoint[], props: P): void;
+    /** Move the body by (dt, dp): return the new points. Default moves every point. */
+    translate?(dt: number, dp: number, orig: readonly DrawingPoint[]): DrawingPoint[];
+    /** The time span the drawing covers, for culling: `'all'` never culls (a full-width tool). */
+    timeExtent?: 'all' | ((data: DrawingData<P, S>) => {
+        min: number;
+        max: number;
+    } | null);
+    /** The price span the drawing covers. Default: its points'. */
+    priceRange?(data: DrawingData<P, S>): {
+        min: number;
+        max: number;
+    } | null;
+    /** The drawing's price at a time: what an alert on it compares the price with. `proj` is
+     *  the chart's projector when a renderer answers (pass it to `lineValueAt` to read a
+     *  straight line as it is painted). */
+    valueAt?(time: number, data: DrawingData<P, S>, proj: Projector | null): number | null;
+    /** The values the drawing reports (data window, `chart.drawings.readout()`). */
+    readout?(data: DrawingData<P, S>): DrawingReadoutRow[];
+    /** Points and levels offered to the magnet while another drawing is placed or reshaped. */
+    snapTargets?(data: DrawingData<P, S>): SnapTarget[];
+    /** A click on the drawing: return props to change, and the click edits the drawing in
+     *  place of opening its settings bar. */
+    click?(part: string | null, data: DrawingData<P, S>): Partial<P> | void;
+}
+/**
+ * Register a drawing tool from one definition. The tool joins the toolbar, places, edits,
+ * saves and undoes like a built-in one; `shapes()` is all a renderer needs of it. Returns
+ * the function that unregisters it. Defining a type again replaces it, and the drawings
+ * already on a chart follow.
+ */
+declare function defineDrawing<P extends object = Record<string, unknown>, S = unknown>(def: DrawingDefinition<P, S>): () => void;
+
+/**
+ * A drawing whose type is not registered on this page (saved by an app, or a plugin, that
+ * is not loaded here). It keeps the saved record whole, so the document round-trips and the
+ * drawing comes back as itself once its type is registered; meanwhile it shows as a dashed
+ * outline of its points, so it can be found, moved and deleted.
+ */
+declare class UnknownDrawing extends Drawing {
+    readonly type: DrawingTypeKey;
+    /** The saved per-type settings, untouched. Declared, not initialized: `readProps` fills
+     *  it while the base constructor runs. */
+    private saved;
+    constructor(init: Partial<SerializedDrawing> & {
+        paneId: string;
+    });
+    anchorSchema(): {
+        min: number;
+        max: number;
+        slots: AnchorSlot[];
+    };
+    hitTest(px: number, py: number, proj: Projector, tol: number): boolean;
+    hitHandle(px: number, py: number, proj: Projector, tol: number): number;
+    handlePoints(proj: Projector): Array<[number, number]>;
+    bounds(proj: Projector): {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    } | null;
+    priceRange(): {
+        min: number;
+        max: number;
+    } | null;
+    schema(): SettingsSchema;
+    shapes(ctx: ShapeContext): DrawingShape[];
+    protected writeProps(): Record<string, unknown> | undefined;
+    protected readProps(props: Record<string, unknown>): void;
+}
+
+/**
+ * Shared base for two-anchor straight-line tools (extended line, info line, trend angle).
+ * Both endpoints move freely on time + price; the body is a finite segment by default
+ * (subclasses override `hitTest` when the line extends past its anchors). Painting is
+ * dispatched by `type`, so this only owns the geometry.
+ */
+declare abstract class TwoPointLine extends Drawing {
+    anchorSchema(): {
+        min: number;
+        max: number;
+        slots: AnchorSlot[];
+    };
+    protected pixels(proj: Projector): [number, number, number, number] | null;
+    hitTest(px: number, py: number, proj: Projector, tol: number): boolean;
+    handlePoints(proj: Projector): Array<[number, number]>;
+    hitHandle(px: number, py: number, proj: Projector, tol: number): number;
+    bounds(proj: Projector): {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    } | null;
+    priceRange(): {
+        min: number;
+        max: number;
+    } | null;
+    schema(): SettingsSchema;
+}
+
+/**
+ * A one-anchor, price-pinned label — the shared base for plain Text, a Note plate, and a Price
+ * Label tag. Subclasses supply `type`, `schema()`, an optional `defaultLabel()`/`labelText()`, and
+ * (when they paint a body) a painter branch; the anchor geometry, hit-test, handle, bounds, and
+ * price range are all common.
+ */
+declare abstract class PinnedLabel extends Drawing {
+    /** The placeholder text when no text has been entered yet. */
+    protected defaultLabel(): MessageLike;
+    placeholderText(): MessageLike | null;
+    /** The string used to size the approximate hit box (subclasses with computed text override it). */
+    protected labelText(): string;
+    anchorSchema(): {
+        min: number;
+        max: number;
+        slots: AnchorSlot[];
+    };
+    /** Approximate pixel box of the label (the painter renders the precise glyphs). */
+    protected box(proj: Projector): {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    } | null;
+    hitTest(px: number, py: number, proj: Projector, _tol: number): boolean;
+    handlePoints(proj: Projector): Array<[number, number]>;
+    hitHandle(px: number, py: number, proj: Projector, tol: number): number;
+    bounds(proj: Projector): {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    } | null;
+    priceRange(): {
+        min: number;
+        max: number;
+    } | null;
+}
+
+/**
+ * Shared base for multi-line drawings (channels, pitchfork). The line math lives in
+ * one place — the abstract {@link geometry} (pixel segments + optional fill) — and
+ * hit-testing, handle positions, and bounds all derive from it + the anchors.
+ * Subclasses supply `type`, `anchorSchema`, `geometry`, `priceRange`, and `schema`.
+ */
+declare abstract class SegmentDrawing extends Drawing {
+    /** Pixel line segments + optional fill polygon (consumed by hit-test AND the painter). */
+    abstract geometry(proj: Projector): SegmentGeometry | null;
+    hitTest(px: number, py: number, proj: Projector, tol: number): boolean;
+    handlePoints(proj: Projector): Array<[number, number]>;
+    hitHandle(px: number, py: number, proj: Projector, tol: number): number;
+    bounds(proj: Projector): {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    } | null;
+}
+
+/**
+ * A single-anchor glyph/icon stamp: a fixed-pixel unicode symbol drawn at one point (centered on
+ * the anchor), never scaling with zoom. The glyph + size are per-instance props chosen from {@link
+ * GLYPH_OPTIONS} / {@link STAMP_SIZE_OPTIONS}; subclasses set `type` + the default glyph. Mirrors
+ * the ArrowMark stamp rig.
+ */
+declare abstract class GlyphStamp extends Drawing {
+    glyph: string;
+    size: string;
+    protected abstract defaultGlyph(): string;
+    constructor(init: Partial<SerializedDrawing> & {
+        paneId: string;
+    });
+    /** The on-screen glyph size in px for the current named size. */
+    sizePx(): number;
+    anchorSchema(): {
+        min: number;
+        max: number;
+        slots: AnchorSlot[];
+    };
+    /** The anchor pixel (the glyph box is sizePx() square, centered here). */
+    center(proj: Projector): [number, number] | null;
+    hitTest(px: number, py: number, proj: Projector, tol: number): boolean;
+    handlePoints(proj: Projector): Array<[number, number]>;
+    hitHandle(px: number, py: number, proj: Projector, tol: number): number;
+    bounds(proj: Projector): {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    } | null;
+    priceRange(): {
+        min: number;
+        max: number;
+    } | null;
+    schema(): SettingsSchema;
+    protected writeProps(): Record<string, unknown>;
+    protected readProps(props: Record<string, unknown>): void;
+}
+
+/** One configurable Fibonacci entry — a ratio (or sequence index) with color / enabled / label. */
+interface FibLevel {
+    ratio: number;
+    color: string;
+    enabled: boolean;
+    label?: string;
+}
+/** Font size for the entry numbers / labels (cycled by the bar buttons). */
+type FibTextSize = 'small' | 'normal' | 'large' | 'huge';
+/** A resolved entry's pixel line + auto-number + custom-label placement (the painter's input). */
+interface FibEntryLine {
+    color: string;
+    label?: string;
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+    numberText: string;
+    numberX: number;
+    numberY: number;
+    numberAlign: 'left' | 'center' | 'right';
+    labelX: number;
+    labelY: number;
+}
+/**
+ * Shared base for every Fibonacci tool (retracement, extension, fan, time zones,
+ * trend extension). Holds the editable per-entry config — `levels` (ratio / color /
+ * enabled / label) plus number/label font sizes — which drives the settings gear
+ * panel, persisted through `props`. Hit-test, handles, schema, and serialization all
+ * derive from the abstract {@link entryLines}; subclasses only supply their default
+ * ratio set, anchor count, geometry (`entryLines`), and price range.
+ */
+declare abstract class FibRatios extends Drawing {
+    /** Editable per-entry config (seeded from {@link defaultLevels}, persisted via props). */
+    levels: FibLevel[];
+    /** Font size of the auto numbers (bar button cycles it). */
+    numbersSize: FibTextSize;
+    /** Font size of the custom labels (bar button cycles it). */
+    labelsSize: FibTextSize;
+    constructor(init: Partial<SerializedDrawing> & {
+        paneId: string;
+    });
+    /** The tool's default entry set (ratios + colors), all enabled. */
+    abstract defaultLevels(): readonly FibLevel[];
+    /** ENABLED entries resolved to pixel lines + label placement — the painter's input. */
+    abstract entryLines(proj: Projector): FibEntryLine[] | null;
+    /** Optional fill bands between entries (retracement/extension override); default none. */
+    fillBands(_proj: Projector): Array<{
+        color: string;
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    }>;
+    editableLevels(): FibLevel[] | null;
+    anchorSchema(): {
+        min: number;
+        max: number;
+        slots: AnchorSlot[];
+    };
+    hitTest(px: number, py: number, proj: Projector, tol: number): boolean;
+    handlePoints(proj: Projector): Array<[number, number]>;
+    hitHandle(px: number, py: number, proj: Projector, tol: number): number;
+    bounds(proj: Projector): {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    } | null;
+    schema(): SettingsSchema;
+    protected writeProps(): Record<string, unknown>;
+    /**
+     * Labels this tool used to seed on its default levels and no longer does. A saved level
+     * that still carries one is read without it, so its number follows its ratio. Only these
+     * exact labels are dropped: any other label, a number included, is the user's own.
+     */
+    protected retiredLevelLabels(): ReadonlySet<string> | null;
+    protected readProps(props: Record<string, unknown>): void;
+}
+
+/** Which side of the levels their ratio and price text sits on. */
+type FibLabelSide = 'left' | 'right';
+/** A resolved (enabled) level in pixels: its price, color, label, and line to stroke. */
+interface FibLevelLine {
+    ratio: number;
+    color: string;
+    label?: string;
+    price: number;
+    x1: number;
+    x2: number;
+    y: number;
+}
+/**
+ * Shared base for the horizontal Fibonacci level tools (retracement, extension): two
+ * anchors define a price range; each level is a horizontal line at
+ * `p1.price + ratio·(p2.price − p1.price)`, spanning the anchors' time range, with
+ * fill bands between consecutive levels. Subclasses just declare the default ratio set.
+ */
+declare abstract class FibLevels extends FibRatios {
+    /** Show each level's ratio beside it. */
+    showRatios: boolean;
+    /** Show each level's price beside it. */
+    showPrices: boolean;
+    /** Where the ratio / price text sits. */
+    labelSide: FibLabelSide;
+    /** Tint the bands between levels. */
+    background: boolean;
+    constructor(init: Partial<SerializedDrawing> & {
+        paneId: string;
+    });
+    /** Price of a level for the two anchor prices; subclasses override to change which anchor ratio 0 sits on. */
+    protected levelPrice(ratio: number, p1: number, p2: number): number;
+    /** Per-level pixel line + price for the ENABLED levels, spanning the anchors' time range. */
+    levelLines(proj: Projector): FibLevelLine[] | null;
+    entryLines(proj: Projector): FibEntryLine[] | null;
+    /** The text beside a level: its ratio, its price, both, or nothing. */
+    private levelText;
+    fillBands(proj: Projector): Array<{
+        color: string;
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    }>;
+    priceRange(): {
+        min: number;
+        max: number;
+    } | null;
+    schema(): SettingsSchema;
+    protected writeProps(): Record<string, unknown>;
+    protected readProps(props: Record<string, unknown>): void;
+}
+
+/** Center + base pixel radius + the arc sweep [a0, a1] shared by every concentric-ring fib tool. */
+interface RadialGeom {
+    cx: number;
+    cy: number;
+    R0: number;
+    a0: number;
+    a1: number;
+}
+/**
+ * Shared base for the concentric-ring Fibonacci tools (circles, arcs, wedge). Each is the
+ * Circle-style hybrid: a data-anchored center with PIXEL-space radii (`R0 · ratio`). Subclasses
+ * supply {@link radial} (center + base radius + angular sweep) and any {@link boundingLines};
+ * the painter draws each enabled level as `ctx.arc(cx, cy, R0·ratio, a0, a1)`.
+ */
+declare abstract class RadialFib extends FibRatios {
+    /** Center, base pixel radius, and the arc sweep — null until enough anchors are placed. */
+    abstract radial(proj: Projector): RadialGeom | null;
+    /** Straight lines drawn alongside the rings (baseline / wedge rays); previewed before `radial` resolves. */
+    boundingLines(_proj: Projector): Array<[number, number, number, number]>;
+    entryLines(_proj: Projector): FibEntryLine[] | null;
+    hitTest(px: number, py: number, proj: Projector, tol: number): boolean;
+    priceRange(): {
+        min: number;
+        max: number;
+    } | null;
+}
+
+/**
+ * Shared rig for the two-anchor pinned-box annotations — a text box (anchor[1]) tied to a target
+ * point (anchor[0]): Callout (speech bubble), Comment (rounded balloon), Price Note (leader + box),
+ * Signpost (pole + plate). The geometry, hit-test, the pin-the-target body drag, and the schema are
+ * common; subclasses set `type`, an optional `defaultLabel()`, and differ only in the painter.
+ */
+declare abstract class CalloutBase extends Drawing {
+    constructor(init: Partial<SerializedDrawing> & {
+        paneId: string;
+    });
+    /** The placeholder text seeded for a fresh annotation. */
+    protected defaultLabel(): MessageLike;
+    placeholderText(): MessageLike | null;
+    /** The string used to size the approximate hit box (auto-text subclasses override it). */
+    protected labelText(): string;
+    anchorSchema(): {
+        min: number;
+        max: number;
+        slots: AnchorSlot[];
+    };
+    /** Approximate pixel box around the box anchor (the painter renders the precise glyphs). */
+    box(proj: Projector): {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    } | null;
+    /** The target tip + box-center pixels (drives the painter, hit-test, and the tip handle). */
+    points(proj: Projector): [[number, number], [number, number]] | null;
+    hitTest(px: number, py: number, proj: Projector, tol: number): boolean;
+    /** Only the pointer tip is a draggable handle — the box is moved by dragging its body, so no
+     *  handle dot sits over the text. */
+    handlePoints(proj: Projector): Array<[number, number]>;
+    hitHandle(px: number, py: number, proj: Projector, tol: number): number;
+    /** A body drag moves only the box; the pointer tip stays pinned at its target. */
+    translateBody(dt: number, dp: number, orig: DrawingPoint[]): DrawingPoint[];
+    bounds(proj: Projector): {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    } | null;
+    priceRange(): {
+        min: number;
+        max: number;
+    } | null;
+    schema(): SettingsSchema;
+}
 
 /**
  * Declare a translatable message: a stable, dotted id and its English text in ICU message
@@ -39,6 +619,83 @@ declare function registeredLocales(): string[];
  */
 declare function createTranslator(options?: LocalizationOptions): Translator;
 
+/**
+ * Shared base for the pattern tools (harmonic XABCD / ABCD, Elliott waves, head &
+ * shoulders): a fixed-vertex polyline whose anchors are labelled, optionally tinted,
+ * and optionally annotated with consecutive-leg ratios. Each subclass only supplies its
+ * vertex labels (which fix the anchor count) and toggles ratios / fill / neckline.
+ */
+declare abstract class PatternDrawing extends Drawing {
+    /** The label drawn at each anchor (empty string ⇒ no label). Its length is the vertex count. */
+    abstract vertexLabels(): readonly MessageLike[];
+    /** Show consecutive-leg retracement ratios (harmonic patterns). */
+    legRatios(): boolean;
+    /** Vertex-index triples to tint (the harmonic body), or none. */
+    fillTriangles(): ReadonlyArray<readonly [number, number, number]>;
+    /** Two vertex indices whose line is drawn as an extended neckline (head & shoulders), or null. */
+    necklineIndices(): readonly [number, number] | null;
+    anchorSchema(): {
+        min: number;
+        max: number;
+        slots: AnchorSlot[];
+    };
+    handlePoints(proj: Projector): Array<[number, number]>;
+    hitTest(px: number, py: number, proj: Projector, tol: number): boolean;
+    hitHandle(px: number, py: number, proj: Projector, tol: number): number;
+    bounds(proj: Projector): {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+    } | null;
+    priceRange(): {
+        min: number;
+        max: number;
+    } | null;
+    /** The harmonic pattern's name (drawn as a badge), or null for a plain pattern. */
+    patternName(): MessageLike | null;
+    /** Whether the leg ratio shown at vertex `i` is within the pattern's ideal band (null = no rule). */
+    ratioOk(_i: number): boolean | null;
+    /** Whether ALL the pattern's defining ratios are satisfied (null = not enough points / not harmonic). */
+    valid(): boolean | null;
+    /** Consecutive-leg ratio at vertex `i` (≥2): |leg(i-1,i)| / |leg(i-2,i-1)| in price. */
+    ratioAt(i: number): number | null;
+    schema(): SettingsSchema;
+}
+
+/** A closed [min, max] Fibonacci-ratio band (tolerance is baked into the width). */
+interface RatioBand {
+    min: number;
+    max: number;
+}
+/** Ideal ratio bands for the four harmonic legs (B/X retrace, C/B retrace, D/C extension, D/X completion). */
+interface HarmonicRanges {
+    ab: RatioBand;
+    bc: RatioBand;
+    cd: RatioBand;
+    ad: RatioBand;
+}
+/**
+ * Shared base for the named harmonic patterns (Gartley, Bat, Butterfly, Crab, Shark). A 5-point
+ * XABCD whose legs are validated against per-pattern Fibonacci bands: the three consecutive
+ * ratios (AB/XA, BC/AB, CD/BC) plus the non-adjacent completion AD/XA. {@link valid} is true when
+ * all four lie in band; the painter colors each leg ratio + draws a name/✓✗ badge from these hooks.
+ * (Cypher overrides the model — its C/D measure against XA/XC.)
+ */
+declare abstract class HarmonicPattern extends PatternDrawing {
+    vertexLabels(): readonly string[];
+    legRatios(): boolean;
+    fillTriangles(): ReadonlyArray<readonly [number, number, number]>;
+    abstract patternName(): MessageLike;
+    /** The pattern's ideal ratio bands. */
+    protected abstract ranges(): HarmonicRanges;
+    /** A named leg ratio in price space (absolute), or null if a leg is degenerate. */
+    protected legValue(name: 'ab' | 'bc' | 'cd' | 'ad'): number | null;
+    protected inBand(v: number | null, b: RatioBand): boolean;
+    ratioOk(i: number): boolean | null;
+    valid(): boolean | null;
+}
+
 /** What a drawing type contributes to the toolbar + factory (renderer-neutral). */
 interface DrawingTypeMeta {
     type: DrawingTypeKey;
@@ -56,14 +713,53 @@ interface DrawingTypeMeta {
     /** One short sentence prompting the placement gesture, shown by the renderer at the
      *  bottom of the chart while the tool is armed and no placement has started yet. */
     placementHint?: MessageLike;
+    /** The tool stays armed after each placement, whatever stay-in-drawing-mode says (a
+     *  brush: one stroke is rarely the whole drawing). */
+    staysArmed?: boolean;
+    /** `false` keeps the type off the default toolbar: the host arms it from its own
+     *  interface. A toolbar configured with explicit `tools` or `groups` still lists it
+     *  when they name it. */
+    toolbar?: boolean;
     /** Build an instance from a (partial) serialized record. Serves create + deserialize. */
     create(init: Partial<SerializedDrawing> & {
         paneId: string;
     }): Drawing;
 }
+/** A toolbar group a host adds for its own tools. */
+interface DrawingGroupMeta {
+    /** The id the tools name as their `group`. */
+    id: string;
+    /** The group's name; a message reads in the chart's language. */
+    label: MessageLike;
+    /** Inline SVG markup for the group's toolbar button while the group has no tool. With
+     *  tools, the button shows the last-used tool's icon, like the built-in groups. */
+    icon?: string;
+    /** Keep the group on the toolbar while it has no tool. Default false: a group shows
+     *  once a tool names it. An empty group shows only where its menu has something to
+     *  list (an action a shell contributes to it). */
+    showEmpty?: boolean;
+}
+/**
+ * Follow the registry: `cb` runs after a type or a group is registered, replaced or
+ * unregistered. Charts follow it themselves (their toolbar and their drawings update);
+ * a host needs it only for a tool list of its own. Returns the unsubscribe.
+ */
+declare function onDrawingTypesChange(cb: () => void): () => void;
 /** Register (or replace) a drawing type. Built-ins register at module load; new
- *  types (fibs/patterns) call this — no base/port/facade change. */
+ *  types (fibs/patterns) call this — no base/port/facade change. Every chart's toolbar
+ *  follows, and drawings of the type that were waiting for it come back as themselves. */
 declare function registerDrawingType(meta: DrawingTypeMeta): void;
+/**
+ * Unregister a drawing type. Its tool leaves the toolbars; the drawings of that type stay
+ * in their charts and documents as placeholders, and come back when the type is registered
+ * again. Returns whether a type was removed.
+ */
+declare function unregisterDrawingType(type: string): boolean;
+/** Register (or rename) a toolbar group for custom tools. A tool whose `group` names no
+ *  registered group still gets one, labelled with the id. */
+declare function registerDrawingGroup(meta: DrawingGroupMeta): void;
+/** Remove a toolbar group's registration (its tools keep the group, labelled with its id). */
+declare function unregisterDrawingGroup(id: string): boolean;
 /** A registered type as the read APIs hand it out: its label and hint as plain text. */
 type ResolvedDrawingTypeMeta = DrawingTypeMeta & {
     label: string;
@@ -79,6 +775,42 @@ declare function createDrawing(type: DrawingTypeKey, init: Partial<SerializedDra
 }): Drawing | null;
 /** Rehydrate a {@link Drawing} from a plain record, or null for an unknown type. */
 declare function deserializeDrawing(doc: SerializedDrawing): Drawing | null;
+/**
+ * Rebuild a drawing from its saved record, whatever its type: a registered type gives the
+ * real drawing, any other a placeholder that keeps the record whole until the type is
+ * registered. This is how documents load, so a drawing is never dropped for being unknown.
+ */
+declare function reviveDrawing(doc: SerializedDrawing): Drawing;
+/** Whether `type` is one of the tools Vela ships (as opposed to one a host registered). */
+declare function isBuiltinDrawingType(type: string): boolean;
+
+/**
+ * Pure hit-test geometry for user drawings. Lives in core (not `renderers/`)
+ * because {@link Drawing} hit-test methods consume it and core must not import
+ * from a renderer. All inputs/outputs are media pixels; no DOM, no canvas.
+ */
+/** Distance from point (px,py) to the segment (ax,ay)→(bx,by). */
+declare function distToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number;
+/** Distance from a point to a polyline (min over its segments); ∞ for <2 points. */
+declare function distToPolyline(px: number, py: number, pts: ReadonlyArray<readonly [number, number]>): number;
+/** Whether (px,py) lies inside the axis-aligned box, expanded by `pad` px. */
+declare function pointInBox(px: number, py: number, x1: number, y1: number, x2: number, y2: number, pad?: number): boolean;
+/** Whether (px,py) is within `r` px of the circle centered at (cx,cy). */
+declare function pointInCircle(px: number, py: number, cx: number, cy: number, r: number): boolean;
+/** Ray-casting point-in-polygon (for filled channel/shape interiors). <3 points ⇒ false. */
+declare function pointInPolygon(px: number, py: number, poly: ReadonlyArray<readonly [number, number]>): boolean;
+/**
+ * Index of the handle within `rad` px of (px,py), else -1. Handles are tested in
+ * order; the first match wins (callers pass them in priority order).
+ */
+declare function handleAt(px: number, py: number, handles: ReadonlyArray<readonly [number, number]>, rad?: number): number;
+/**
+ * Extend a segment p1→p2 to the chart edges per Pine-style `extend`. Returns the
+ * endpoints to stroke (left→right not guaranteed; arrowheads use the originals).
+ * Mirrors `renderers/shared/drawing-geometry.extendEndpoints` but lives in core
+ * so a drawing's hit-test can extend without importing from a renderer.
+ */
+declare function extendRay(x1: number, y1: number, x2: number, y2: number, extend: 'none' | 'left' | 'right' | 'both', width: number, height: number): [number, number, number, number];
 
 /**
  * The authoritative, user-controlled pan/zoom state of the time axis.
@@ -839,4 +1571,4 @@ declare function unregisterRendererLayer(id: string): void;
 /** Every registered layer definition (registration order). */
 declare function rendererLayers(): RendererLayerDefinition[];
 
-export { shellDefaults as $, getDrawingType as A, type BarTransform as B, type ChartTypeDefinition as C, type DrawingTypeMeta as D, isTickTimeframe as E, isVariableDurationTimeframe as F, msg as G, normalizeSettingsRow as H, type IdentifiableKind as I, parseTickTimeframe as J, priceStyleApplies as K, registerChartType as L, type MessageValues as M, type NormalizedSettingsRow as N, registerDrawingType as O, registerLocale as P, registerRendererDefaults as Q, type RendererLayerArgs as R, type SettingsSelectOption as S, registerRendererLayer as T, registerSeriesAdapter as U, registerShellDefaults as V, registeredLocales as W, rendererDefaults as X, rendererLayers as Y, seriesAdapters as Z, settingsRowValueKeys as _, type BasePaintingModulation as a, shownPriceStyle as a0, stableSeriesId as a1, tickerModifierIds as a2, timeframeToMs as a3, unregisterChartType as a4, unregisterRendererDefaults as a5, unregisterRendererLayer as a6, unregisterSeriesAdapter as a7, unregisterShellDefaults as a8, withValues as a9, type ChartTypeSettingsInstance as b, type ChartTypeSettingsSection as c, type ChartTypeSettingsSubsection as d, type RendererLayerDefinition as e, type RendererLayerInstance as f, type SeriesAdapter as g, type SeriesAdapterContext as h, type SeriesDataEngine as i, type SeriesDataEngineHost as j, type SettingsInlineControl as k, type SettingsRowCondition as l, type SettingsRowDescriptor as m, type SettingsRowInlineNumber as n, type SettingsRowSwatch as o, type SettingsRowValueKey as p, type SettingsRowWhen as q, type SettingsRowWidth as r, type SettingsValueRow as s, type ShellDefaults as t, chartType as u, chartTypes as v, createDrawing as w, createTranslator as x, deserializeDrawing as y, drawingTypes as z };
+export { createDrawing as $, type AnchorSpec as A, type BarTransform as B, CalloutBase as C, type DrawingDefinition as D, type SettingsRowDescriptor as E, type FibEntryLine as F, GlyphStamp as G, HarmonicPattern as H, type IdentifiableKind as I, type SettingsRowInlineNumber as J, type SettingsRowSwatch as K, type SettingsRowValueKey as L, type MessageValues as M, type NormalizedSettingsRow as N, type SettingsRowWhen as O, PatternDrawing as P, type SettingsRowWidth as Q, RadialFib as R, type SettingsSelectOption as S, type SettingsValueRow as T, ShapeDrawing as U, type ShapeHandle as V, type ShellDefaults as W, TwoPointLine as X, UnknownDrawing as Y, chartType as Z, chartTypes as _, type BarsChange as a, createTranslator as a0, defineDrawing as a1, deserializeDrawing as a2, distToPolyline as a3, distToSegment as a4, drawingTypes as a5, extendRay as a6, getDrawingType as a7, handleAt as a8, isBuiltinDrawingType as a9, stableSeriesId as aA, tickerModifierIds as aB, timeframeToMs as aC, unregisterChartType as aD, unregisterDrawingGroup as aE, unregisterDrawingType as aF, unregisterRendererDefaults as aG, unregisterRendererLayer as aH, unregisterSeriesAdapter as aI, unregisterShellDefaults as aJ, withValues as aK, isTickTimeframe as aa, isVariableDurationTimeframe as ab, msg as ac, normalizeSettingsRow as ad, onDrawingTypesChange as ae, parseTickTimeframe as af, pointInBox as ag, pointInCircle as ah, pointInPolygon as ai, priceStyleApplies as aj, registerChartType as ak, registerDrawingGroup as al, registerDrawingType as am, registerLocale as an, registerRendererDefaults as ao, registerRendererLayer as ap, registerSeriesAdapter as aq, registerShellDefaults as ar, registeredLocales as as, rendererDefaults as at, rendererLayers as au, reviveDrawing as av, seriesAdapters as aw, settingsRowValueKeys as ax, shellDefaults as ay, shownPriceStyle as az, type BasePaintingModulation as b, type ChartTypeDefinition as c, type ChartTypeSettingsInstance as d, type ChartTypeSettingsSection as e, type ChartTypeSettingsSubsection as f, type ComputeContext as g, type DrawingGroupMeta as h, type DrawingTypeMeta as i, type FibLevel as j, FibLevels as k, FibRatios as l, type HarmonicRanges as m, PinnedLabel as n, type PlacementStep as o, type RatioBand as p, type RendererLayerArgs as q, type RendererLayerDefinition as r, type RendererLayerInstance as s, SegmentDrawing as t, type SeriesAdapter as u, type SeriesAdapterContext as v, type SeriesDataEngine as w, type SeriesDataEngineHost as x, type SettingsInlineControl as y, type SettingsRowCondition as z };

@@ -1,7 +1,7 @@
-import { LEGEND_AT_TOP_ATTR, priceStyleMessage, parseSymbol, priceStyleIds, PRICE_STYLE_UNAVAILABLE, BUILTIN_PRICE_STYLES, SecondClock, clockCorrection, isGroupRow, defaultMemberOf, groupKeyOf, groupMembers, normalizeSession, Vela, MultiProviderFeed, compareDescriptor, TypedEventBus, registerBuiltinChartTypes, resolveTheme, buildToolbar, createCustomMark, createAttributionMark, DrawingToolbar, relabelAttributionMark, applyAttributionMarkTheme, sharedBarStore, CANDLE_OVERRIDE_KEYS, withAlpha } from './chunk-JH6BYKFA.js';
-import { resolveTopbarComposition, injectChromeStyles, topbarActionOverride, TOPBAR_BUILTIN_IDS, widgetActions, tzButtonLabel, resolveTimezone, timezoneMenuRows, SidePanel, sidePanels, DEFAULT_PANEL_ORDER, symbolRanking, iconAt, SESSION_OFF, SESSION_POST, SESSION_PRE, paneScaleAt, composeMenu, priceAxisItems, scaleChoiceOf, priceOnlyState, timeAxisItems, bodyItems, scaleWrites, invertWrite, settingsSectionOf, resolveEngines, legendActionsProviderFor, legendCalloutsProviderFor, drawingActionsProviderFor, normalizeTimezone, matchSeriesAdapter, isExchangeTimezone, priceStyleApplies, CATEGORICAL, inputDeltas, statePersistenceHandlers, topbarHas, shellDefaults, rendererDefaults, mobilePlacement, widgetAttachments, chartType, getDrawingType, icon, nativeIndicatorEntry, svg16 as svg16$1, composeSidebar, categoricalColor } from './chunk-E6BPBCTQ.js';
-import { registerIcon, svg16, applyPlotOverlayTokens, ensureUIHost, KeymapManager, isEditableTarget } from './chunk-452ETMSN.js';
-import { msg, sourceText, textOf, localizeNumberText, englishTranslator, sliceGraphemes, tickDecimals, LocaleState, pickLocalization, eventTimeText, withValues } from './chunk-TU3IUIQG.js';
+import { LEGEND_AT_TOP_ATTR, priceStyleMessage, parseSymbol, priceStyleIds, PRICE_STYLE_UNAVAILABLE, BUILTIN_PRICE_STYLES, isGroupRow, defaultMemberOf, groupKeyOf, groupMembers, normalizeSession, Vela, MultiProviderFeed, compareDescriptor, TypedEventBus, registerBuiltinChartTypes, resolveTheme, createCustomMark, createAttributionMark, DrawingToolbar, relabelAttributionMark, applyAttributionMarkTheme, sharedBarStore, CANDLE_OVERRIDE_KEYS, withAlpha } from './chunk-WAJWQORU.js';
+import { resolveTopbarComposition, injectChromeStyles, topbarActionOverride, TOPBAR_BUILTIN_IDS, widgetActions, tzButtonLabel, SecondClock, resolveTimezone, timezoneMenuRows, clockCorrection, SidePanel, sidePanels, DEFAULT_PANEL_ORDER, symbolRanking, iconAt, SESSION_OFF, SESSION_POST, SESSION_PRE, paneScaleAt, drawingMenuItems, drawingActions, composeMenu, priceAxisItems, scaleChoiceOf, priceOnlyState, timeAxisItems, bodyItems, DRAWING_ACTION_PREFIX, drawingMenuActions, scaleWrites, invertWrite, settingsSectionOf, resolveEngines, legendActionsProviderFor, legendCalloutsProviderFor, drawingActionsProviderFor, normalizeTimezone, matchSeriesAdapter, isExchangeTimezone, priceStyleApplies, CATEGORICAL, inputDeltas, statePersistenceHandlers, topbarHas, buildToolbar, shellDefaults, rendererDefaults, toolbarWithActions, getDrawingType, mobilePlacement, widgetAttachments, chartType, icon, nativeIndicatorEntry, svg16 as svg16$1, composeSidebar, categoricalColor } from './chunk-TJPE5FCH.js';
+import { registerIcon, svg16, applyPlotOverlayTokens, ensureUIHost, KeymapManager, isEditableTarget } from './chunk-LSLQHLRG.js';
+import { msg, sourceText, textOf, localizeNumberText, englishTranslator, sliceGraphemes, tickDecimals, LocaleState, pickLocalization, eventTimeText, withValues } from './chunk-QFAGOXE7.js';
 import { baseOf } from './chunk-W4EJWLEO.js';
 import { isTickTimeframe, timeframeToMs, isVariableDurationTimeframe } from './chunk-MZKXDQ4O.js';
 import { DropdownMenu } from '@luxalgo/vela-ui/dropdown-menu';
@@ -675,8 +675,7 @@ var TEXT2 = {
   currentStyle: msg("widget.topbar.currentStyle", "Chart style — {style}")
 };
 var Topbar = class {
-  constructor(host, opts, onFavoriteTimeframe) {
-    this.onFavoriteTimeframe = onFavoriteTimeframe;
+  constructor(host, opts) {
     this.layoutButton = null;
     this.layoutPicker = null;
     this.layoutId = null;
@@ -950,7 +949,7 @@ var Topbar = class {
         b.setAttribute("aria-current", "true");
       } else {
         b.setAttribute("aria-label", this.t(TEXT2.switchTimeframe, { timeframe: label }));
-        b.addEventListener("click", () => (this.onFavoriteTimeframe ?? this.opts.onTimeframe)(tf));
+        b.addEventListener("click", () => (this.opts.onTimeframeChip ?? this.opts.onTimeframe)(tf));
       }
       this.tfChipsHost.appendChild(b);
     }
@@ -1604,8 +1603,13 @@ function withMembers(groups, keep) {
     return survives(g, next) ? [next] : [];
   });
 }
-function pruneGroups(groups, live) {
-  return withMembers(groups, (id) => live.has(id));
+function nextGroupId(groups) {
+  let n = 0;
+  for (const g of groups) {
+    const m = /^grp-(\d+)$/.exec(g.id);
+    if (m) n = Math.max(n, Number(m[1]));
+  }
+  return `grp-${n + 1}`;
 }
 function removeFromGroups(groups, ids) {
   const drop = new Set(ids);
@@ -1988,10 +1992,6 @@ var ObjectTree = class extends SidePanel {
     this.symbolName = "";
     /** The raw (possibly venue-prefixed) symbol — what icon resolution routes on. */
     this.symbolRaw = "";
-    /** Drawing bundles — a view-side grouping, held for the panel's lifetime and never persisted.
-     *  Kept per chart because a workspace points this one panel at whichever chart is active, and
-     *  each chart's bundles have to survive the switch. */
-    this.groupsPerChart = /* @__PURE__ */ new WeakMap();
     /** Group ids currently folded shut. Ids are never reused, so entries left behind by a group
      *  that is gone are inert and can outlive it. */
     this.collapsed = /* @__PURE__ */ new Set();
@@ -2002,8 +2002,8 @@ var ObjectTree = class extends SidePanel {
     /** Set while the panel pushes its pick to the chart, so the `drawing:selected` that comes
      *  back is recognised as our own echo instead of a fresh chart-side selection. */
     this.syncingSelection = false;
-    this.groupSeq = 0;
     this.unsubs = [];
+    this.writingGroups = false;
     /** The last render's model, kept so a right-click reads the same state the rows show. */
     this.pass = null;
     this.menuActions = /* @__PURE__ */ new Map();
@@ -2012,11 +2012,18 @@ var ObjectTree = class extends SidePanel {
     this.menu = new ContextMenu({ target: this.body, items: (e) => this.menuItemsAt(e), onSelect: (id) => this.menuActions.get(id)?.() });
     this.body.addEventListener("pointerdown", (e) => this.onPointerDown(e));
   }
+  /** Drawing bundles. The chart keeps them with its drawings (`drawings.groups()`), so they
+   *  persist where the drawings do and each chart of a workspace has its own. */
   get groups() {
-    return (this.chart === null ? void 0 : this.groupsPerChart.get(this.chart)) ?? [];
+    return this.chart?.drawings.groups() ?? [];
   }
   set groups(next) {
-    if (this.chart) this.groupsPerChart.set(this.chart, next);
+    this.writingGroups = true;
+    try {
+      this.chart?.drawings.setGroups(next);
+    } finally {
+      this.writingGroups = false;
+    }
   }
   toggle(open = !this.open, instant = false) {
     super.toggle(open, instant);
@@ -2033,6 +2040,11 @@ var ObjectTree = class extends SidePanel {
     for (const ev of REFRESH_EVENTS) {
       this.unsubs.push(chart.on(ev, () => this.refresh()));
     }
+    this.unsubs.push(
+      chart.on("drawing:groups", () => {
+        if (!this.writingGroups) this.refresh();
+      })
+    );
     this.unsubs.push(chart.renderer.onConfigChanged(() => this.refresh()));
     this.unsubs.push(
       chart.on("drawing:selected", ({ ids }) => {
@@ -2468,22 +2480,22 @@ var ObjectTree = class extends SidePanel {
     return b;
   }
   // ── groups ─────────────────────────────────────────────────────────────
-  // A group is the panel's own idea, not the chart's: it bundles drawings so they hide, lock,
-  // delete and move as one. It lives as long as the panel does.
+  // A group bundles drawings so they hide, lock, delete and move as one. The chart keeps the
+  // groups with its drawings, so they are saved and restored along with them.
   /** Bundle drawings into a fresh group, which takes over the pick. */
   makeGroup(ids) {
-    if (!canGroup(ids, this.groups)) return;
-    this.groupSeq += 1;
-    this.groups = [...this.groups, { id: `grp-${this.groupSeq}`, name: nextGroupName(this.groups, this.i18n), ids: [...ids] }];
+    const groups = this.groups;
+    if (!canGroup(ids, groups)) return;
+    this.groups = [...groups, { id: nextGroupId(groups), name: nextGroupName(groups, this.i18n), ids: [...ids] }];
     this.picked.clear();
     this.render();
   }
   /** Start an empty group at the top of the main chart, named and ready to rename, for
    *  drawings to be dragged into. */
   makeEmptyGroup() {
-    this.groupSeq += 1;
-    const id = `grp-${this.groupSeq}`;
-    this.groups = [...this.groups, { id, name: nextGroupName(this.groups, this.i18n), ids: [], pane: PRICE_PANE_ID }];
+    const groups = this.groups;
+    const id = nextGroupId(groups);
+    this.groups = [...groups, { id, name: nextGroupName(groups, this.i18n), ids: [], pane: PRICE_PANE_ID }];
     this.picked.clear();
     this.renaming = id;
     this.render();
@@ -2512,8 +2524,8 @@ var ObjectTree = class extends SidePanel {
     pass.chart.drawings.updateMany(ids.map((id) => ({ id, patch })));
     this.render();
   }
-  /** Duplicate a drawing, keeping the copy in the same group as its original — the chart has
-   *  no notion of our groups, so the new id has to be spotted and filed here. */
+  /** Duplicate a drawing, keeping the copy in the same group as its original — a clone joins
+   *  no group by itself, so the new id has to be spotted and filed here. */
   cloneInto(pass, id) {
     const { chart } = pass;
     if (!chart.drawings.supported) return;
@@ -2989,15 +3001,11 @@ var ObjectTree = class extends SidePanel {
     return items;
   }
   /** Forget everything that refers to a drawing or group the chart no longer has — otherwise a
-   *  deleted drawing would keep a group alive, or stay counted in the selection bar. */
+   *  deleted drawing would stay counted in the selection bar. The chart drops a deleted
+   *  drawing from its group itself. */
   prune(chart) {
     const live = new Set((chart.drawings.supported ? chart.drawings.all() : []).map((d) => d.id));
     for (const id of [...this.picked]) if (!live.has(id)) this.picked.delete(id);
-    if (this.groups.length === 0) {
-      this.renaming = null;
-      return;
-    }
-    this.groups = pruneGroups(this.groups, live);
     if (this.renaming !== null && !this.groups.some((g) => g.id === this.renaming)) this.renaming = null;
   }
 };
@@ -4168,7 +4176,7 @@ var TEXT9 = {
   unavailable: msg("widget.topbar.timeframeUnavailable", "Not available for this symbol")
 };
 var TimeframeQuick = class {
-  constructor(opts, isAvailable) {
+  constructor(opts) {
     this.submission = 0;
     this.i18n = opts.i18n ?? null;
     const doc = (opts.host ?? document.body).ownerDocument;
@@ -4198,9 +4206,9 @@ var TimeframeQuick = class {
       if (e.key !== "Enter") return;
       const parsed = parseTimeframe(this.input.value);
       if (parsed.valid && parsed.canonical !== void 0) {
-        if (isAvailable) {
+        if (opts.isAvailable) {
           const submission = ++this.submission;
-          const available = await isAvailable(parsed.canonical);
+          const available = await opts.isAvailable(parsed.canonical);
           if (submission !== this.submission || !this.isOpen || available === void 0) return;
           if (!available) {
             this.hint.textContent = this.t(TEXT9.unavailable);
@@ -4220,7 +4228,6 @@ var TimeframeQuick = class {
   relabel() {
     this.dialog.titleEl.textContent = this.t(TEXT9.title);
     this.dialog.setI18n(this.i18n);
-    if (this.isOpen) this.renderHint();
   }
   open(seed = "") {
     this.relabel();
@@ -4260,12 +4267,12 @@ var TimeframeQuick = class {
     if (!raw) {
       this.hint.textContent = this.t(TEXT9.example);
       delete this.hint.dataset.invalid;
-    } else if (!parsed.valid) {
-      this.hint.textContent = this.t(TEXT9.invalid);
-      this.hint.dataset.invalid = "1";
-    } else {
+    } else if (parsed.valid) {
       this.hint.textContent = parsed.label ?? "";
       delete this.hint.dataset.invalid;
+    } else {
+      this.hint.textContent = this.t(TEXT9.invalid);
+      this.hint.dataset.invalid = "1";
     }
   }
 };
@@ -5608,6 +5615,9 @@ var ChartContextMenu = class {
     this.lastZone = "body";
     /** The pane whose scale the open price-axis menu targets (null ⇒ the main scale). */
     this.lastPane = null;
+    /** The drawing under the pointer when the menu opened on the chart body: the one its
+     *  drawing rows act on. Kept by id, as an edit replaces the drawing's record. */
+    this.drawingId = null;
     /** The rows for this right-click, read from where it landed. */
     this.itemsAt = (e) => {
       e.preventDefault();
@@ -5615,6 +5625,8 @@ var ChartContextMenu = class {
       this.pointer = this.crosshair;
       this.lastZone = this.zoneOf(e);
       this.lastPane = this.lastZone === "price-axis" ? this.paneAt(e) : null;
+      const drawings = this.chart.drawings;
+      this.drawingId = this.lastZone === "body" && drawings.supported ? drawings.hovered()?.id ?? null : null;
       return this.itemsFor(this.lastZone);
     };
     this.host = host;
@@ -5672,9 +5684,15 @@ var ChartContextMenu = class {
       order: a.order
     }));
   }
+  /** The drawing the open menu is about, as it is now. */
+  drawing() {
+    const id = this.drawingId;
+    return id == null ? void 0 : this.chart?.drawings.all().find((d) => d.id === id);
+  }
   itemsFor(zone) {
     const builtins = this.builtinItems(zone);
-    return composeMenu(zone, builtins, this.contributed(zone, builtins.some((i) => i.icon)));
+    const leading = this.cbs.getContext ? drawingMenuItems(drawingActions(), this.drawing(), this.chart?.i18n) : [];
+    return composeMenu(zone, builtins, this.contributed(zone, builtins.some((i) => i.icon)), leading);
   }
   builtinItems(zone) {
     const chart = this.chart;
@@ -5707,6 +5725,12 @@ var ChartContextMenu = class {
   run(id) {
     const chart = this.chart;
     if (!chart) return;
+    if (id.startsWith(DRAWING_ACTION_PREFIX)) {
+      const ctx = this.context();
+      const drawing = this.drawing();
+      if (ctx && drawing) drawingMenuActions(drawingActions(), drawing).find((a) => a.id === id.slice(DRAWING_ACTION_PREFIX.length))?.run(ctx, drawing);
+      return;
+    }
     if (id.startsWith("action:")) {
       const ctx = this.context();
       if (ctx) widgetActions(`context:${this.lastZone}`, ctx).find((a) => a.id === id.slice("action:".length))?.run(ctx);
@@ -9828,7 +9852,7 @@ var DrawingsDrawer = class {
   open() {
     this.drawer.setTitle(this.t(TEXT19.title));
     this.input.placeholder = this.t(TEXT19.search);
-    this.definition = this.opts.toolbar();
+    this.definition = { groups: this.opts.toolbar().groups.filter((g) => g.tools.length > 0 || (g.actions?.length ?? 0) > 0) };
     if (!this.definition.groups.some((g) => g.id === this.activeGroup)) this.activeGroup = this.definition.groups[0]?.id ?? "";
     this.input.value = "";
     this.renderTabs();
@@ -9908,6 +9932,23 @@ var DrawingsDrawer = class {
       });
       this.list.appendChild(el);
     };
+    const actionRow = (action) => {
+      const el = doc.createElement("div");
+      el.className = "vela-dd-row";
+      el.setAttribute("role", "button");
+      const glyph = doc.createElement("span");
+      glyph.className = "vela-dd-glyph";
+      if (action.icon) glyph.appendChild(iconEl(action.icon, doc));
+      const label = doc.createElement("span");
+      label.className = "vela-dd-label";
+      label.textContent = action.label;
+      el.append(glyph, label);
+      el.addEventListener("click", () => {
+        this.drawer.hide();
+        action.run();
+      });
+      this.list.appendChild(el);
+    };
     if (query) {
       let any = false;
       for (const group2 of this.definition.groups) {
@@ -9935,6 +9976,7 @@ var DrawingsDrawer = class {
     } else {
       for (const tool of group.tools) row(tool);
     }
+    for (const action of group.actions ?? []) actionRow(action);
   }
 };
 var TEXT20 = {
@@ -10929,6 +10971,8 @@ var VelaWorkspace = class {
     /** How many drawings each cell has selected: Esc clears a selection first. */
     this.drawingSelections = /* @__PURE__ */ new WeakMap();
     this.cellBackend = "auto";
+    /** The actions last handed to the shared bar, as a key (see `projectDrawToolbar`). */
+    this.drawToolbarActionsKey = "";
     this.destroyed = false;
     this.shortcutsHelp = null;
     this.glider = new Glider(() => this.activeId ? this.cellsById.get(this.activeId)?.chart ?? null : null);
@@ -11192,8 +11236,9 @@ var VelaWorkspace = class {
       host: this.root,
       i18n: this.localeState,
       onApply: (tf) => this.setActiveTimeframe(tf),
-      onOpenChange: (open) => this.trackDialog(open)
-    }, this.validateTimeframeSelection);
+      onOpenChange: (open) => this.trackDialog(open),
+      isAvailable: this.validateTimeframeSelection
+    });
     this.topbar = new Topbar(this.root, {
       symbol: "",
       i18n: this.localeState,
@@ -11214,6 +11259,9 @@ var VelaWorkspace = class {
       priceStyle: "candles",
       onTimeframe: (tf) => this.setActiveTimeframe(tf),
       onTimeframeFavorite: (tf, on) => this.setTimeframeFavorite(tf, on),
+      onTimeframeChip: async (tf) => {
+        if (await this.validateTimeframeSelection(tf)) this.setActiveTimeframe(tf);
+      },
       onPriceStyle: (style) => this.active.setPriceStyle(style),
       // Single-chart mode: no layout block at all — the topbar renders no layout
       // button and no sync switches (see TopbarOptions.layout).
@@ -11236,8 +11284,6 @@ var VelaWorkspace = class {
         glyph: () => layoutGlyph(this.def)
       },
       getContext: () => this.context()
-    }, async (tf) => {
-      if (await this.validateTimeframeSelection(tf)) this.setActiveTimeframe(tf);
     });
     const main = doc.createElement("div");
     main.className = "vela-ws-main";
@@ -11430,6 +11476,7 @@ var VelaWorkspace = class {
       this.manifestSettled = true;
     }
     this.mountAttachments();
+    this.projectDrawToolbar();
     this.sidebar?.activate();
     this.restoreGlobalExt();
     this.booted = true;
@@ -11577,7 +11624,7 @@ var VelaWorkspace = class {
     this.dock.relocalize();
     this.sidebar?.relocalize();
     this.toolbarDef = buildToolbar(this.opts.drawings, this.localeState).definition;
-    this.drawToolbar?.setDefinition(this.toolbarDef);
+    this.projectDrawToolbar(true);
     this.drawToolbar?.relabel();
     this.drawToolbar?.setShortcuts(toolShortcutHints(this.keymap, this.localeState));
     this.drawingPill?.relocalize();
@@ -11676,6 +11723,21 @@ var VelaWorkspace = class {
     };
     return strip;
   }
+  /** The shared bar's definition with the actions contributed to its groups' menus. */
+  projectedToolbar() {
+    return toolbarWithActions(this.toolbarDef, this.localeState, () => this.context());
+  }
+  /** Hand the shared bar its definition. The bar rebuilds its cells on every definition, so
+   *  a `refreshActions()` that changed none of its actions leaves it alone (`force`: the
+   *  tools themselves changed). */
+  projectDrawToolbar(force = false) {
+    if (!this.drawToolbar) return;
+    const def = this.projectedToolbar();
+    const key = def.groups.map((g) => `${g.id}:${(g.actions ?? []).map((a) => `${a.id}|${a.label}|${a.icon ?? ""}`).join(",")}`).join(";");
+    if (!force && key === this.drawToolbarActionsKey) return;
+    this.drawToolbarActionsKey = key;
+    this.drawToolbar.setDefinition(def);
+  }
   /** Re-project contributed topbar actions + side panels, and mount late-registered attachments. */
   refreshActions() {
     this.mountAttachments();
@@ -11683,6 +11745,7 @@ var VelaWorkspace = class {
     this.mobileBar?.renderActions();
     this.dock.refresh();
     this.sidebar?.render();
+    this.projectDrawToolbar();
     for (const cell of this.cells()) {
       cell.chart.renderer.setLegendActions(legendActionsProviderFor(cell.chart, () => this.context()));
       cell.chart.renderer.setLegendCallouts(legendCalloutsProviderFor(cell.chart, () => this.context()));
@@ -12450,9 +12513,11 @@ var VelaWorkspace = class {
       this.topbar.setAlertCount(this.alerts.length);
     });
     chart.on("drawing:favorites", ({ favorites }) => {
-      this.favs = favorites;
+      const waiting = this.favs.filter((type) => !favorites.includes(type) && getDrawingType(type) == null);
+      const all = waiting.length > 0 ? [...favorites, ...waiting] : favorites;
+      this.favs = all;
       for (const other of this.cellsById.values()) {
-        if (other !== cell) other.chart.drawings.setFavorites(favorites);
+        if (other !== cell) other.chart.drawings.setFavorites(all);
       }
       this.drawToolbar?.setFavorites(favorites);
       this.markStateDirty();
@@ -12487,11 +12552,18 @@ var VelaWorkspace = class {
     });
     chart.on("drawing:history", () => this.markStateDirty());
     chart.on("drawing:replaced", () => this.markStateDirty());
+    chart.on("drawing:groups", () => this.markStateDirty());
     this.drawingsSettled.set(cell.id, this.chartSymbolOf(cell));
     chart.on("load:start", () => {
       if (this.chartSymbolOf(cell) !== this.drawingsSettled.get(cell.id)) this.drawingsSettled.delete(cell.id);
     });
     chart.on("market:changed", () => this.onCellMarketLanded(cell));
+    chart.on("drawing:types", () => {
+      if (cell.id !== this.activeId) return;
+      this.toolbarDef = buildToolbar(this.opts.drawings, this.localeState).definition;
+      this.projectDrawToolbar(true);
+      this.drawToolbar?.setShortcuts(toolShortcutHints(this.keymap, this.localeState));
+    });
     chart.on("drawing:tool", ({ type }) => {
       if (cell.id !== this.activeId) return;
       this.globalTool = type;
@@ -13249,7 +13321,7 @@ var VelaWorkspace = class {
   openDrawingsDrawer() {
     this.drawingsDrawer ?? (this.drawingsDrawer = new DrawingsDrawer({
       host: this.root,
-      toolbar: () => this.toolbarDef,
+      toolbar: () => this.projectedToolbar(),
       // the shared static toolbar's definition (see constructor)
       currentTool: () => this.active.chart.drawings.getTool(),
       isFavorite: (type) => this.active.chart.drawings.isFavorite(type),

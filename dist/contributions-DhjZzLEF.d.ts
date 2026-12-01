@@ -1,5 +1,5 @@
-import { K as Millis, aF as InputSchema, aA as IndicatorMeta, S as SymbolInfo, i as PriceStyle, O as OHLCV, B as BarRange, I as InputValue, s as IndicatorModel, r as MoveTarget, M as MarketDataFeed, D as DataProvider, P as ProviderInfo, a as SymbolDescriptor, Z as ProviderCapabilities, U as Unsubscribe, aY as PaneAxis, bf as SeriesSpec, aw as Fill, a2 as Background, b5 as PriceLine, aj as DrawingLine, af as DrawingBox, ai as DrawingLabel, an as DrawingPolyline, ak as DrawingLinefill, as as DrawingTable, m as IndicatorStatus, b as VisibleRange, n as SymbolFacts, d as VelaTheme, h as SerializedDrawing, X as DrawingTypeKey, Q as SnapMode, al as DrawingMode, F as MarkClickEvent, j as IChartRenderer, R as RendererCapabilities, u as LegendActionView, v as DrawingActionView, w as LegendCalloutView, C as CrosshairEvent, y as ClickEvent, A as AxisLongPressEvent, H as DataWindowReadout, e as SymbolPickerFn, W as WallClock, bB as PaneInfo, av as DrawingsOption, ap as DrawingSeriesGateway, bC as DrawingToolDefaults, bD as DrawingToolTemplate, g as Drawing, z as TimelineMark, E as MarkGroup, c as VelaOptions, a0 as AddIndicatorOptions, aX as MarketSwitch, $ as MarketSnapshot, V as VisibleRangePreset } from './DataProvider-l65c5k9q.cjs';
-import { M as MessageLike, T as Translator, c as LocaleChangedEvent, b as LocalizationOptions } from './types-DXVlW2vL.cjs';
+import { K as Millis, aW as InputSchema, aR as IndicatorMeta, S as SymbolInfo, i as PriceStyle, O as OHLCV, B as BarRange, I as InputValue, s as IndicatorModel, r as MoveTarget, M as MarketDataFeed, D as DataProvider, P as ProviderInfo, a as SymbolDescriptor, Z as ProviderCapabilities, U as Unsubscribe, bh as PaneAxis, bG as SeriesSpec, aL as Fill, a4 as Background, bs as PriceLine, ar as DrawingLine, ak as DrawingBox, aq as DrawingLabel, av as DrawingPolyline, as as DrawingLinefill, aD as DrawingTable, m as IndicatorStatus, b as VisibleRange, h as SerializedDrawing, n as SymbolFacts, d as VelaTheme, X as DrawingTypeKey, Q as SnapMode, at as DrawingMode, F as MarkClickEvent, j as IChartRenderer, R as RendererCapabilities, u as LegendActionView, v as DrawingActionView, w as LegendCalloutView, C as CrosshairEvent, y as ClickEvent, A as AxisLongPressEvent, H as DataWindowReadout, e as SymbolPickerFn, W as WallClock, cm as PaneInfo, aG as DrawingsOption, ay as DrawingSeriesGateway, cn as DrawingToolDefaults, co as DrawingToolTemplate, g as Drawing, aw as DrawingReadoutRow, aB as DrawingSnapSource, z as TimelineMark, E as MarkGroup, c as VelaOptions, a0 as AddIndicatorOptions, bg as MarketSwitch, $ as MarketSnapshot, V as VisibleRangePreset } from './DataProvider-65rbDgtj.js';
+import { M as MessageLike, T as Translator, c as LocaleChangedEvent, b as LocalizationOptions } from './types-65q8U9PE.js';
 
 /**
  * A strategy's broker state at ONE bar — the flat summary a host reads while a script
@@ -801,6 +801,25 @@ interface ScriptRunResult {
     remove(): void;
 }
 
+/** A named bundle of drawings that hide, lock, delete and move as one (the object tree's
+ *  groups). Membership is exclusive: a drawing sits in one group at most. */
+interface DrawingGroup {
+    id: string;
+    name: string;
+    /** The member drawings' ids. */
+    ids: string[];
+    /** The pane an EMPTY group sits in. Once drawings join, theirs is where it shows.
+     *  Absent: the main chart. */
+    pane?: string;
+}
+/** Versioned persistence envelope for a chart's user drawings. */
+interface DrawingsDocument {
+    version: 1;
+    drawings: SerializedDrawing[];
+    /** The drawings' groups. Absent when there is none. */
+    groups?: DrawingGroup[];
+}
+
 /** Where a bar replay stands (`chart.replay.state`). */
 interface ReplayState {
     /** Replay mode is on: the chart shows history up to the cursor, live updates are paused.
@@ -1177,10 +1196,36 @@ interface VelaEventMap extends Record<string, unknown> {
     "drawing:replaced": {
         cause: "load" | "symbol";
     };
+    /** The groups were set (`drawings.setGroups`, the object tree) or cleared (`drawings.clear`) and changed. They persist in
+     *  `drawings.toJSON()`: a host that stores the drawings stores them again. A group change
+     *  that comes with the drawings is announced by their event, not this one: a deletion
+     *  (`drawing:removed`), a document put in place (`drawing:replaced`), an undo or a redo
+     *  (`drawing:history`). */
+    "drawing:groups": {
+        groups: DrawingGroup[];
+    };
     /** The user requested a drawing's settings popup. */
     "drawing:settings": {
         id: string;
     };
+    /** The pointer moved onto a drawing, onto another part of it, or off the drawings
+     *  (`id` null). `part` names the part under it (a level, a label), null over the
+     *  plain body or for a type without parts. */
+    "drawing:hover": {
+        id: string | null;
+        part: string | null;
+    };
+    /** A click on a drawing (press and release, no drag), with the part it landed on and
+     *  the time and price under the pointer. */
+    "drawing:click": {
+        id: string;
+        part: string | null;
+        time: number;
+        price: number;
+    };
+    /** The drawing types changed: one was registered, replaced or unregistered, and the
+     *  toolbar and the placed drawings have followed. */
+    "drawing:types": Record<string, never>;
     /** A timeline-mark glyph was clicked — `ids` lists every mark under it (a cluster). Fires
      *  before the popup opens; a mark without content opens none, so this is the host's hook. */
     "mark:click": MarkClickEvent;
@@ -1553,12 +1598,6 @@ declare class TypedEventBus<Events extends Record<string, unknown>> {
     clear(): void;
 }
 
-/** Versioned persistence envelope for a chart's user drawings. */
-interface DrawingsDocument {
-    version: 1;
-    drawings: SerializedDrawing[];
-}
-
 /** Optional seed for a programmatic {@link DrawingController.add}. */
 interface AddInit {
     paneId?: string;
@@ -1600,6 +1639,12 @@ declare class DrawingController {
     private mode;
     /** FAVORITE tool types (insertion-ordered) — user prefs, not document data. */
     private favs;
+    /** Favorites set while their type was not registered yet: starred once it is. */
+    private readonly pendingFavs;
+    /** A registry change is waiting for its follow-up. */
+    private typesDirty;
+    /** The host's extra magnet targets. */
+    private readonly snapSources;
     private selectedIds;
     private clipboard;
     /** Per-tool remembered settings — the last drawing of each type the user styled seeds the next. */
@@ -1610,6 +1655,13 @@ declare class DrawingController {
     constructor(renderer: IChartRenderer, events: TypedEventBus<VelaEventMap>, option: DrawingsOption | undefined, seriesGateway?: DrawingSeriesGateway, 
     /** The chart's translator: the toolbar reaches the renderer labelled in its language. */
     i18n?: () => Translator | null);
+    /** The registry changed. A plugin registers its tools in a row, so the follow-up runs
+     *  once, after the calls that are already on the stack. */
+    private onTypesChanged;
+    /** Follow the registry now: the toolbar lists the registered tools, the placed drawings
+     *  are rebuilt from their records (a placeholder becomes the real drawing once its type
+     *  exists), and favorites that were waiting for their tool are starred. */
+    refreshTypes(): void;
     /** Whether the active renderer supports interactive drawings. */
     get supported(): boolean;
     setTool(type: DrawingTypeKey | null): void;
@@ -1626,21 +1678,24 @@ declare class DrawingController {
     isFavorite(type: DrawingTypeKey): boolean;
     /** Star/unstar one tool. Unknown types are ignored; no-ops don't emit. */
     setFavorite(type: DrawingTypeKey, on: boolean): void;
-    /** Replace the whole favorite set (bulk restore) — unknown types are dropped. */
+    /** Replace the whole favorite set (bulk restore) — unknown types are left out, and
+     *  starred if their type is registered later (a plugin that loads after the restore). */
     setFavorites(types: readonly DrawingTypeKey[]): void;
     private pushFavorites;
     /** Every tool's remembered settings, by type (plain JSON — persist it as-is). */
     toolDefaults(): Partial<Record<DrawingTypeKey, DrawingToolDefaults>>;
-    /** Replace every tool's remembered settings (restoring persisted prefs). Unknown types and
-     *  malformed entries are dropped; an unchanged set is a no-op and emits nothing. */
+    /** Replace every tool's remembered settings (restoring persisted prefs). Malformed entries
+     *  are dropped; an unchanged set is a no-op and emits nothing. An entry for a type that
+     *  is not registered is kept as it is, for the day the type is. */
     setToolDefaults(map: Readonly<Record<string, unknown>> | null | undefined): void;
     /** Forget a tool's remembered settings (every tool's when `type` is omitted) — new drawings
      *  start from the factory defaults again. */
     resetToolDefaults(type?: DrawingTypeKey): void;
     /** Every tool's saved looks, by type (plain JSON — persist it as-is). */
     toolTemplates(): Partial<Record<DrawingTypeKey, DrawingToolTemplate[]>>;
-    /** Replace every tool's saved looks (restoring persisted prefs). Unknown types and
-     *  malformed entries are dropped; an unchanged set is a no-op and emits nothing. */
+    /** Replace every tool's saved looks (restoring persisted prefs). Malformed entries are
+     *  dropped; an unchanged set is a no-op and emits nothing. The looks of a type that is
+     *  not registered are kept as they are, for the day the type is. */
     setToolTemplates(map: Readonly<Record<string, unknown>> | null | undefined): void;
     /** Save the given settings as a named look for a tool (a same-named one is replaced). */
     saveToolTemplate(type: DrawingTypeKey, name: string, settings: DrawingToolDefaults): void;
@@ -1666,7 +1721,8 @@ declare class DrawingController {
     }>): void;
     /** Delete several drawings as ONE undo step (the public face of {@link deleteMany}). */
     removeMany(ids: readonly string[]): void;
-    /** Delete every drawing as ONE undo step. */
+    /** Delete every drawing as ONE undo step, and every group with them: a group that was
+     *  empty all along would otherwise outlive the drawings. */
     clear(): void;
     /** Whether a symbol change empties the chart of its drawings (see {@link onSymbolChange}). */
     getClearOnSymbolChange(): boolean;
@@ -1710,6 +1766,28 @@ declare class DrawingController {
     copy(ids: readonly string[]): void;
     paste(): Drawing[];
     all(): SerializedDrawing[];
+    /** The drawings' groups (copies). */
+    groups(): DrawingGroup[];
+    /** Replace the drawings' groups; `drawing:groups` fires when they changed. Groups are not
+     *  an undo step. */
+    setGroups(groups: readonly DrawingGroup[]): void;
+    /** The drawing's price at `time`, or null where it has none (or the type reports none). */
+    valueAt(id: string, time: number): number | null;
+    /** The values the drawing reports. */
+    readout(id: string): DrawingReadoutRow[];
+    /** The drawing under a plot pixel, and the part of it there. */
+    at(x: number, y: number): {
+        id: string;
+        part: string | null;
+    } | null;
+    /** The drawing the pointer is over right now, and the part of it there. */
+    hovered(): {
+        id: string;
+        part: string | null;
+    } | null;
+    /** Add a source of magnet targets (an indicator's values, round prices, another drawing's
+     *  points). Returns the function that removes it. */
+    addSnapSource(source: DrawingSnapSource): Unsubscribe;
     toJSON(): DrawingsDocument;
     fromJSON(doc: unknown): void;
     /** Put `doc` in place of every drawing and say so: nothing else tells a list, a count
@@ -1830,6 +1908,39 @@ declare class DrawingsControl {
     paste(): this;
     /** Every drawing as plain JSON, in paint order. */
     all(): SerializedDrawing[];
+    /** The drawings' groups (the object tree's bundles), as copies. They persist with the
+     *  drawings in {@link toJSON}. */
+    groups(): DrawingGroup[];
+    /** Replace the drawings' groups — for a host-side tree or list. Members that are not
+     *  drawings on this chart, or that an earlier group already holds, are left out.
+     *  Fires `drawing:groups` when the groups changed; not an undo step. */
+    setGroups(groups: readonly DrawingGroup[]): this;
+    /**
+     * A drawing's price at a time: a line's level there, a curve's value. This is what an
+     * alert on a drawing compares the price with. Null where the drawing has no value (off
+     * its ends), for an unknown id, and for a type that reports none.
+     */
+    valueAt(id: string, time: number): number | null;
+    /** The values a drawing reports (the ones the data window lists for it). */
+    readout(id: string): DrawingReadoutRow[];
+    /** The drawing under a plot pixel, and the named part of it there (null over its plain
+     *  body). Null when no drawing is there, or without renderer support. */
+    at(x: number, y: number): {
+        id: string;
+        part: string | null;
+    } | null;
+    /** The drawing the pointer is over right now, and the named part of it there. Follow
+     *  `drawing:hover` for changes. */
+    hovered(): {
+        id: string;
+        part: string | null;
+    } | null;
+    /**
+     * Give the magnet more to snap to. While a drawing is placed or reshaped, `source` is
+     * asked for targets near the pointer: a point (`{ time, price }`), a level (`{ price }`)
+     * or a time (`{ time }`). Returns the function that removes the source.
+     */
+    addSnapSource(source: DrawingSnapSource): () => void;
     /** Snapshot all drawings as a versioned document (persistence). */
     toJSON(): DrawingsDocument;
     /** Restore drawings from a document produced by {@link toJSON} (untrusted-safe). */
@@ -1846,7 +1957,8 @@ declare class DrawingsControl {
      *  persist it and hand it back to {@link setToolDefaults} on the next load. */
     toolDefaults(): Partial<Record<DrawingTypeKey, DrawingToolDefaults>>;
     /** Replace every tool's remembered settings (e.g. restoring persisted prefs). Malformed
-     *  entries and unknown types are dropped. Follow changes on `drawing:defaults`. */
+     *  entries are dropped; the settings of a tool that is not registered are kept for the
+     *  day it is. Follow changes on `drawing:defaults`. */
     setToolDefaults(map: Readonly<Record<string, unknown>>): this;
     /** Forget one tool's remembered settings (every tool's without an argument). */
     resetToolDefaults(type?: DrawingTypeKey): this;
@@ -2452,8 +2564,9 @@ interface ExternalIndicatorEntry {
      *  it here so the engine never spends anything on a tucked-away indicator. */
     hidden?: boolean;
 }
-/** Where an action is projected. */
-type WidgetActionTarget = 'topbar' | 'sidebar' | 'context:body' | 'context:price-axis' | 'context:time-axis';
+/** Where an action is projected. `'drawings'` is the menu of a drawing toolbar group (see
+ *  {@link WidgetActionDescriptor.group}). */
+type WidgetActionTarget = 'topbar' | 'sidebar' | 'drawings' | 'context:body' | 'context:price-axis' | 'context:time-axis';
 interface WidgetActionDescriptor {
     /** Stable id — re-registering an id replaces it. */
     id: string;
@@ -2489,6 +2602,12 @@ interface WidgetActionDescriptor {
      *  three-dots menu — a left (primary) action right after Layout, a right one at the
      *  end. Default: `'bar'` for `align: 'left'`, `'menu'` otherwise. */
     mobile?: 'bar' | 'menu';
+    /** Drawings only, and required there: the id of the toolbar group whose menu lists the
+     *  action, after the group's tools — a built-in group's id (`'text'`, `'measurements'`…)
+     *  or a group of yours (`registerDrawingGroup`). The mobile drawings drawer lists it at
+     *  the end of the same group. An action that names no group on the bar shows nowhere:
+     *  register the group with `showEmpty` to have the menu before its first tool. */
+    group?: string;
     /** Runtime gate — omitted ⇒ always shown. */
     when?: (ctx: WidgetContext) => boolean;
     /** Sidebar only: the pressed look of a toggle that is on (a panel of the plugin's own,
@@ -2725,26 +2844,30 @@ declare function unregisterLegendCallout(id: string): void;
 /** Every registered legend callout, `order`-sorted (registration order breaks ties). */
 declare function legendCallouts(): LegendCalloutDescriptor[];
 /** Where a contributed drawing action shows: the selection toolbar that floats by a
- *  selected drawing, and the drawing's settings dialog. */
-type DrawingActionSurface = 'toolbar' | 'settings';
+ *  selected drawing, the drawing's settings dialog, and the drawing's menus (`'menu'`: the
+ *  toolbar's overflow menu, and the chart's right-click menu over the drawing). */
+type DrawingActionSurface = 'toolbar' | 'settings' | 'menu';
 /**
  * A contributed DRAWING action: an icon button on the toolbar that floats by a selected
  * drawing, placed before its settings wheel, and a labelled button at the start of the
- * drawing's settings dialog footer. It acts on one drawing, so a multi-selection's toolbar
- * leaves it out. `when` gates per drawing (its type, its anchors); `run` receives the
- * shell's {@link WidgetContext} and the drawing as it is at click time.
+ * drawing's settings dialog footer. With the `'menu'` surface it is a row at the end of the
+ * toolbar's overflow menu and at the top of the chart's right-click menu over the drawing.
+ * It acts on one drawing, so a multi-selection's toolbar leaves it out. `when` gates per
+ * drawing (its type, its anchors); `run` receives the shell's {@link WidgetContext} and the
+ * drawing as it is at click time.
  */
 interface DrawingActionDescriptor {
     /** Stable id — re-registering an id replaces it. */
     id: string;
     /** Icon id from the `vela/ui` icon registry (register yours with `registerIcon`). */
     icon: string;
-    /** The toolbar button's tooltip and accessible name, and the settings dialog button's
-     *  text. A message (`msg(id, 'English')`) follows the chart's language. */
+    /** The toolbar button's tooltip and accessible name, and the text of the settings dialog
+     *  button and of the menu rows. A message (`msg(id, 'English')`) follows the chart's
+     *  language. */
     label: MessageLike;
     /** Sort key within the contributed group (ascending; default 0; ties keep registration order). */
     order?: number;
-    /** Where the action shows (default: both). */
+    /** Where the action shows (default: the toolbar and the settings dialog). */
     surfaces?: readonly DrawingActionSurface[];
     /** Per-drawing gate — omitted ⇒ shown on every drawing. */
     when?: (drawing: SerializedDrawing) => boolean;
@@ -2851,4 +2974,4 @@ declare function unregisterDefaultEngine(language: string): void;
  *  language. The shell layers (widget, workspace cell) register exactly this result. */
 declare function resolveEngines(overrides?: Record<string, EngineFactory>): Record<string, EngineFactory>;
 
-export { type NativeIndicatorInfo as $, type ExecutionMarket as A, type BarsChangeReason as B, type CellStateContext as C, type DrawingsDocument as D, type ExternalIndicatorEntry as E, type ExecutionRequest as F, type ExecutionSession as G, type FetchSeries as H, type IndicatorHandle as I, type FullscreenControl as J, type IndicatorEventMap as K, type IndicatorSummary as L, type LegendActionDescriptor as M, type LegendCalloutContent as N, type LegendCalloutDescriptor as O, type LegendCalloutItem as P, type LegendCalloutSpec as Q, type ReplayState as R, type ScriptingEngine as S, type TopbarComposition as T, type LegendIndicatorInfo as U, Vela as V, type WidgetContext as W, MarksControl as X, type NativeIndicator as Y, type NativeIndicatorContext as Z, type NativeIndicatorDescriptor as _, type SidebarComposition as a, unregisterWidgetAction as a$, type NativeIndicatorOutput as a0, OVERRIDABLE_TOPBAR_IDS as a1, type PanelDockView as a2, type ParsedSymbol as a3, type PreparedScript as a4, RendererControl as a5, ReplayControl as a6, type ReplayEndReason as a7, type ReplayStartOptions as a8, type RunIndicatorResult as a9, isDataUnavailableError as aA, legendActions as aB, legendCallouts as aC, nativeIndicatorDescriptors as aD, nativeIndicatorTypes as aE, registerDefaultEngine as aF, registerDrawingAction as aG, registerLegendAction as aH, registerLegendCallout as aI, registerNativeIndicator as aJ, registerSidePanel as aK, registerStatePersistence as aL, registerSymbolRanking as aM, registerWidgetAction as aN, registerWidgetAttachment as aO, resolveEngines as aP, sidePanels as aQ, statePersistenceHandlers as aR, symbolRanking as aS, topbarActionOverride as aT, unregisterDefaultEngine as aU, unregisterDrawingAction as aV, unregisterLegendAction as aW, unregisterLegendCallout as aX, unregisterNativeIndicator as aY, unregisterSidePanel as aZ, unregisterStatePersistence as a_, SIDEBAR_DEFAULT_BOTTOM as aa, SIDEBAR_DEFAULT_TOP as ab, type SceneInspection as ac, type ScriptRunCause as ad, type ScriptRunResult as ae, type SidePanelButton as af, type SidePanelDescriptor as ag, type SidePanelHandle as ah, type SidePanelHeader as ai, type SidebarControl as aj, type StatePersistenceHandler as ak, type StrategyFill as al, type StrategyState as am, type StrategyTrade as an, type SymbolRankingHook as ao, type TopbarItemId as ap, type TopbarItems as aq, TypedEventBus as ar, type VelaDeps as as, type VisibleBarRange as at, type WidgetActionDescriptor as au, type WidgetActionTarget as av, type WidgetAttachment as aw, composeSidebar as ax, drawingActions as ay, getNativeIndicator as az, type ReplayBounds as b, unregisterWidgetAttachment as b0, widgetActions as b1, widgetAttachments as b2, DEFAULT_PANEL_ORDER as b3, type ResolvedTopbarComposition as b4, SIDEBAR_ACTIONS_SLOT as b5, SIDEBAR_PANELS_SLOT as b6, SIDEBAR_SEPARATOR as b7, type SidebarLayout as b8, type SidebarSource as b9, TOPBAR_BUILTIN_IDS as ba, TOPBAR_DEFAULT_LEFT as bb, TOPBAR_DEFAULT_RIGHT as bc, pinnedTopbarActionIds as bd, resolveTopbarComposition as be, topbarHas as bf, type VelaEventMap as c, type ScriptRun as d, type Resolved as e, type ReplayTick as f, DataControl as g, type ReplayTickSource as h, type CodeUpdateResult as i, type ContextMenuPointer as j, type ContextSelect as k, type DataUnavailableDetails as l, DataUnavailableError as m, type DataUnavailableReason as n, type DockStripOptions as o, type DockedPanelInfo as p, type DockedStrip as q, type DrawingActionDescriptor as r, type DrawingActionSurface as s, DrawingsControl as t, type EngineAlert as u, type EngineCapabilities as v, type EngineContextSnapshot as w, type EngineFactory as x, type EngineWarning as y, type ExecutionHandlers as z };
+export { type NativeIndicatorDescriptor as $, type ExecutionHandlers as A, type BarsChangeReason as B, type CellStateContext as C, type DrawingGroup as D, type ExternalIndicatorEntry as E, type ExecutionMarket as F, type ExecutionRequest as G, type ExecutionSession as H, type IndicatorHandle as I, type FetchSeries as J, type FullscreenControl as K, type IndicatorEventMap as L, type IndicatorSummary as M, type LegendActionDescriptor as N, type LegendCalloutContent as O, type LegendCalloutDescriptor as P, type LegendCalloutItem as Q, type ReplayState as R, type ScriptingEngine as S, type TopbarComposition as T, type LegendCalloutSpec as U, Vela as V, type WidgetContext as W, type LegendIndicatorInfo as X, MarksControl as Y, type NativeIndicator as Z, type NativeIndicatorContext as _, type SidebarComposition as a, unregisterStatePersistence as a$, type NativeIndicatorInfo as a0, type NativeIndicatorOutput as a1, OVERRIDABLE_TOPBAR_IDS as a2, type PanelDockView as a3, type ParsedSymbol as a4, type PreparedScript as a5, RendererControl as a6, ReplayControl as a7, type ReplayEndReason as a8, type ReplayStartOptions as a9, getNativeIndicator as aA, isDataUnavailableError as aB, legendActions as aC, legendCallouts as aD, nativeIndicatorDescriptors as aE, nativeIndicatorTypes as aF, registerDefaultEngine as aG, registerDrawingAction as aH, registerLegendAction as aI, registerLegendCallout as aJ, registerNativeIndicator as aK, registerSidePanel as aL, registerStatePersistence as aM, registerSymbolRanking as aN, registerWidgetAction as aO, registerWidgetAttachment as aP, resolveEngines as aQ, sidePanels as aR, statePersistenceHandlers as aS, symbolRanking as aT, topbarActionOverride as aU, unregisterDefaultEngine as aV, unregisterDrawingAction as aW, unregisterLegendAction as aX, unregisterLegendCallout as aY, unregisterNativeIndicator as aZ, unregisterSidePanel as a_, type RunIndicatorResult as aa, SIDEBAR_DEFAULT_BOTTOM as ab, SIDEBAR_DEFAULT_TOP as ac, type SceneInspection as ad, type ScriptRunCause as ae, type ScriptRunResult as af, type SidePanelButton as ag, type SidePanelDescriptor as ah, type SidePanelHandle as ai, type SidePanelHeader as aj, type SidebarControl as ak, type StatePersistenceHandler as al, type StrategyFill as am, type StrategyState as an, type StrategyTrade as ao, type SymbolRankingHook as ap, type TopbarItemId as aq, type TopbarItems as ar, TypedEventBus as as, type VelaDeps as at, type VisibleBarRange as au, type WidgetActionDescriptor as av, type WidgetActionTarget as aw, type WidgetAttachment as ax, composeSidebar as ay, drawingActions as az, type ReplayBounds as b, unregisterWidgetAction as b0, unregisterWidgetAttachment as b1, widgetActions as b2, widgetAttachments as b3, DEFAULT_PANEL_ORDER as b4, type ResolvedTopbarComposition as b5, SIDEBAR_ACTIONS_SLOT as b6, SIDEBAR_PANELS_SLOT as b7, SIDEBAR_SEPARATOR as b8, type SidebarLayout as b9, type SidebarSource as ba, TOPBAR_BUILTIN_IDS as bb, TOPBAR_DEFAULT_LEFT as bc, TOPBAR_DEFAULT_RIGHT as bd, pinnedTopbarActionIds as be, resolveTopbarComposition as bf, topbarHas as bg, type VelaEventMap as c, type ScriptRun as d, type DrawingsDocument as e, type Resolved as f, type ReplayTick as g, DataControl as h, type ReplayTickSource as i, type CodeUpdateResult as j, type ContextMenuPointer as k, type ContextSelect as l, type DataUnavailableDetails as m, DataUnavailableError as n, type DataUnavailableReason as o, type DockStripOptions as p, type DockedPanelInfo as q, type DockedStrip as r, type DrawingActionDescriptor as s, type DrawingActionSurface as t, DrawingsControl as u, type EngineAlert as v, type EngineCapabilities as w, type EngineContextSnapshot as x, type EngineFactory as y, type EngineWarning as z };

@@ -1,6 +1,6 @@
-import { a as SymbolDescriptor, D as DataProvider, W as WallClock, V as VisibleRangePreset } from './DataProvider-l65c5k9q.cjs';
-import { S as ScriptingEngine, T as TopbarComposition, a as SidebarComposition, V as Vela } from './contributions-CwSc8Qq7.cjs';
-import { M as MessageLike, T as Translator } from './types-DXVlW2vL.cjs';
+import { a as SymbolDescriptor, D as DataProvider, W as WallClock, V as VisibleRangePreset } from './DataProvider-65rbDgtj.js';
+import { S as ScriptingEngine, T as TopbarComposition, a as SidebarComposition, V as Vela } from './contributions-DhjZzLEF.js';
+import { M as MessageLike, T as Translator } from './types-65q8U9PE.js';
 
 /** The linkable dimensions. `crosshair` mirrors the pointer time onto same-group
  *  cells as GHOST crosshairs (renderers without the optional `setExternalCrosshair`

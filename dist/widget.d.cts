@@ -1,12 +1,12 @@
-import { V as Vela, W as WidgetContext, T as TopbarComposition, af as SidePanelButton, a2 as PanelDockView } from './contributions-CwSc8Qq7.cjs';
-export { C as CellStateContext, j as ContextMenuPointer, b3 as DEFAULT_PANEL_ORDER, E as ExternalIndicatorEntry, J as FullscreenControl, a1 as OVERRIDABLE_TOPBAR_IDS, b4 as ResolvedTopbarComposition, b5 as SIDEBAR_ACTIONS_SLOT, aa as SIDEBAR_DEFAULT_BOTTOM, ab as SIDEBAR_DEFAULT_TOP, b6 as SIDEBAR_PANELS_SLOT, b7 as SIDEBAR_SEPARATOR, ag as SidePanelDescriptor, ah as SidePanelHandle, a as SidebarComposition, aj as SidebarControl, b8 as SidebarLayout, b9 as SidebarSource, ak as StatePersistenceHandler, ao as SymbolRankingHook, ba as TOPBAR_BUILTIN_IDS, bb as TOPBAR_DEFAULT_LEFT, bc as TOPBAR_DEFAULT_RIGHT, au as WidgetActionDescriptor, av as WidgetActionTarget, aw as WidgetAttachment, ax as composeSidebar, bd as pinnedTopbarActionIds, aK as registerSidePanel, aL as registerStatePersistence, aM as registerSymbolRanking, aN as registerWidgetAction, aO as registerWidgetAttachment, be as resolveTopbarComposition, aQ as sidePanels, aR as statePersistenceHandlers, aS as symbolRanking, aT as topbarActionOverride, bf as topbarHas, aZ as unregisterSidePanel, a_ as unregisterStatePersistence, a$ as unregisterWidgetAction, b0 as unregisterWidgetAttachment, b1 as widgetActions, b2 as widgetAttachments } from './contributions-CwSc8Qq7.cjs';
-import { c as VelaOptions, f as MarketSession, H as DataWindowReadout } from './DataProvider-l65c5k9q.cjs';
-import { c as VelaShellOptions, W as WidgetHistory, b as RangePreset, f as WorkspaceState, a as StatuslinePart, P as PanelsState } from './statusline-model-9-UvArRD.cjs';
-export { B as Bottombar, m as BottombarOptions, C as CellState, g as ChartState, D as DrawingToolsState, I as IndicatorLoader, n as IndicatorManifest, o as IndicatorManifestEntry, p as RANGE_PRESETS, R as ResolvedIndicator, h as SYMBOL_PICKER_DEFAULT_CATEGORIES, q as SymbolPicker, i as SymbolPickerCategory, j as SymbolPickerConfig, r as SymbolPickerOptions, V as VelaStorage, t as WidgetStorage, k as decodeState, l as encodeState, u as filterSymbols, v as localStorageAdapter, w as resolveIndicators, s as sanitizeState } from './statusline-model-9-UvArRD.cjs';
-import { a as KeymapManager } from './keymap-Bv49ugg9.cjs';
-import { T as Translator, b as LocalizationOptions, c as LocaleChangedEvent, M as MessageLike, i as MessageDescriptor } from './types-DXVlW2vL.cjs';
-import { d as SidePanel } from './side-panel-TCLdOEYq.cjs';
-export { C as CONTEXT_MENU_BUILTIN_ORDER, D as DEFAULT_PANEL_MAX_WIDTH, a as DEFAULT_PANEL_MIN_WIDTH, b as DEFAULT_PANEL_WIDTH, S as SidePanelOptions, c as clampPanelWidth } from './side-panel-TCLdOEYq.cjs';
+import { V as Vela, W as WidgetContext, T as TopbarComposition, ag as SidePanelButton, a3 as PanelDockView } from './contributions-DB7w2BU4.cjs';
+export { C as CellStateContext, k as ContextMenuPointer, b4 as DEFAULT_PANEL_ORDER, E as ExternalIndicatorEntry, K as FullscreenControl, a2 as OVERRIDABLE_TOPBAR_IDS, b5 as ResolvedTopbarComposition, b6 as SIDEBAR_ACTIONS_SLOT, ab as SIDEBAR_DEFAULT_BOTTOM, ac as SIDEBAR_DEFAULT_TOP, b7 as SIDEBAR_PANELS_SLOT, b8 as SIDEBAR_SEPARATOR, ah as SidePanelDescriptor, ai as SidePanelHandle, a as SidebarComposition, ak as SidebarControl, b9 as SidebarLayout, ba as SidebarSource, al as StatePersistenceHandler, ap as SymbolRankingHook, bb as TOPBAR_BUILTIN_IDS, bc as TOPBAR_DEFAULT_LEFT, bd as TOPBAR_DEFAULT_RIGHT, av as WidgetActionDescriptor, aw as WidgetActionTarget, ax as WidgetAttachment, ay as composeSidebar, be as pinnedTopbarActionIds, aL as registerSidePanel, aM as registerStatePersistence, aN as registerSymbolRanking, aO as registerWidgetAction, aP as registerWidgetAttachment, bf as resolveTopbarComposition, aR as sidePanels, aS as statePersistenceHandlers, aT as symbolRanking, aU as topbarActionOverride, bg as topbarHas, a_ as unregisterSidePanel, a$ as unregisterStatePersistence, b0 as unregisterWidgetAction, b1 as unregisterWidgetAttachment, b2 as widgetActions, b3 as widgetAttachments } from './contributions-DB7w2BU4.cjs';
+import { c as VelaOptions, f as MarketSession, H as DataWindowReadout } from './DataProvider-O23YaAyZ.cjs';
+import { c as VelaShellOptions, W as WidgetHistory, b as RangePreset, f as WorkspaceState, a as StatuslinePart, P as PanelsState } from './statusline-model-Dyku2JgS.cjs';
+export { B as Bottombar, m as BottombarOptions, C as CellState, g as ChartState, D as DrawingToolsState, I as IndicatorLoader, n as IndicatorManifest, o as IndicatorManifestEntry, p as RANGE_PRESETS, R as ResolvedIndicator, h as SYMBOL_PICKER_DEFAULT_CATEGORIES, q as SymbolPicker, i as SymbolPickerCategory, j as SymbolPickerConfig, r as SymbolPickerOptions, V as VelaStorage, t as WidgetStorage, k as decodeState, l as encodeState, u as filterSymbols, v as localStorageAdapter, w as resolveIndicators, s as sanitizeState } from './statusline-model-Dyku2JgS.cjs';
+import { a as KeymapManager } from './keymap-vVl2PX49.cjs';
+import { T as Translator, b as LocalizationOptions, c as LocaleChangedEvent, M as MessageLike, i as MessageDescriptor } from './types-65q8U9PE.cjs';
+import { d as SidePanel } from './side-panel-DwwhSFyU.cjs';
+export { C as CONTEXT_MENU_BUILTIN_ORDER, D as DEFAULT_PANEL_MAX_WIDTH, a as DEFAULT_PANEL_MIN_WIDTH, b as DEFAULT_PANEL_WIDTH, S as SidePanelOptions, c as clampPanelWidth } from './side-panel-DwwhSFyU.cjs';
 import '@luxalgo/vela-ui/theme';
 
 interface VelaWidgetOptions extends VelaOptions, VelaShellOptions {
@@ -79,6 +79,9 @@ interface TopbarOptions {
     /** A dropdown star was toggled. Omitted, the dropdown carries no stars and the
      *  chips never render — the host owns (and persists) the favorite set. */
     onTimeframeFavorite?: (tf: string, on: boolean) => void;
+    /** A quick-switch chip was clicked. Omitted, a chip calls {@link onTimeframe} as a menu
+     *  row does; a host that checks the choice against the active symbol first takes it here. */
+    onTimeframeChip?: (tf: string) => void;
     onPriceStyle: (style: string) => void;
     /** Optional workspace LAYOUT dropdown (rendered after the style dropdown when
      *  given) — the grid-canvas picker composing uniform grids, with the workspace
@@ -126,7 +129,6 @@ interface TopbarOptions {
     i18n?: Translator;
 }
 declare class Topbar {
-    private readonly onFavoriteTimeframe?;
     readonly el: HTMLElement;
     private readonly symbolEl;
     /** Duration-sorted favorite chips (plus an unstarred current, when needed). */
@@ -183,7 +185,7 @@ declare class Topbar {
     private readonly relabels;
     private get i18n();
     private t;
-    constructor(host: HTMLElement, opts: TopbarOptions, onFavoriteTimeframe?: TopbarOptions["onTimeframe"] | undefined);
+    constructor(host: HTMLElement, opts: TopbarOptions);
     setSymbol(symbol: string): void;
     setTimeframe(tf: string): void;
     /** Grey out unavailable choices in the menu and omit them from the favorite chips. */
@@ -480,6 +482,13 @@ interface TimeframeQuickOptions {
     host?: HTMLElement;
     /** The shell's translator. Absent: English. */
     i18n?: Translator;
+    /**
+     * Whether the active symbol can serve `canonical`, asked before a typed timeframe is
+     * applied. `false` keeps the dialog open with an explanation. `undefined` says the
+     * question no longer applies (the market changed while it was asked): the entry is
+     * dropped. Omitted, every valid timeframe applies.
+     */
+    isAvailable?: (canonical: string) => Promise<boolean | undefined>;
 }
 declare class TimeframeQuick {
     private readonly dialog;
@@ -488,7 +497,7 @@ declare class TimeframeQuick {
     private readonly i18n;
     private submission;
     private t;
-    constructor(opts: TimeframeQuickOptions, isAvailable?: (canonical: string) => Promise<boolean | undefined>);
+    constructor(opts: TimeframeQuickOptions);
     /** The dialog's title in the shell's language, re-read on every open. */
     relabel(): void;
     open(seed?: string): void;
@@ -598,10 +607,6 @@ declare class ObjectTree extends SidePanel {
     private symbolName;
     /** The raw (possibly venue-prefixed) symbol — what icon resolution routes on. */
     private symbolRaw;
-    /** Drawing bundles — a view-side grouping, held for the panel's lifetime and never persisted.
-     *  Kept per chart because a workspace points this one panel at whichever chart is active, and
-     *  each chart's bundles have to survive the switch. */
-    private readonly groupsPerChart;
     /** Group ids currently folded shut. Ids are never reused, so entries left behind by a group
      *  that is gone are inert and can outlive it. */
     private collapsed;
@@ -612,10 +617,12 @@ declare class ObjectTree extends SidePanel {
     /** Set while the panel pushes its pick to the chart, so the `drawing:selected` that comes
      *  back is recognised as our own echo instead of a fresh chart-side selection. */
     private syncingSelection;
-    private groupSeq;
     private unsubs;
+    /** Drawing bundles. The chart keeps them with its drawings (`drawings.groups()`), so they
+     *  persist where the drawings do and each chart of a workspace has its own. */
     private get groups();
     private set groups(value);
+    private writingGroups;
     /** The last render's model, kept so a right-click reads the same state the rows show. */
     private pass;
     private readonly menu;
@@ -690,8 +697,8 @@ declare class ObjectTree extends SidePanel {
     private removeGroup;
     /** Apply one patch to every member of a group as a single undo step. */
     private setMembers;
-    /** Duplicate a drawing, keeping the copy in the same group as its original — the chart has
-     *  no notion of our groups, so the new id has to be spotted and filed here. */
+    /** Duplicate a drawing, keeping the copy in the same group as its original — a clone joins
+     *  no group by itself, so the new id has to be spotted and filed here. */
     private cloneInto;
     private onPointerDown;
     private onDragMove;
@@ -743,7 +750,8 @@ declare class ObjectTree extends SidePanel {
     private groupingItems;
     private groupMenu;
     /** Forget everything that refers to a drawing or group the chart no longer has — otherwise a
-     *  deleted drawing would keep a group alive, or stay counted in the selection bar. */
+     *  deleted drawing would stay counted in the selection bar. The chart drops a deleted
+     *  drawing from its group itself. */
     private prune;
 }
 
@@ -819,6 +827,9 @@ declare class ChartContextMenu {
     private lastZone;
     /** The pane whose scale the open price-axis menu targets (null ⇒ the main scale). */
     private lastPane;
+    /** The drawing under the pointer when the menu opened on the chart body: the one its
+     *  drawing rows act on. Kept by id, as an edit replaces the drawing's record. */
+    private drawingId;
     /** The rows for this right-click, read from where it landed. */
     private readonly itemsAt;
     constructor(host: HTMLElement, cbs: ContextMenuCallbacks);
@@ -833,6 +844,8 @@ declare class ChartContextMenu {
      *  descriptor: the context's getters must stay LIVE, and a spread would freeze them. */
     private context;
     private contributed;
+    /** The drawing the open menu is about, as it is now. */
+    private drawing;
     private itemsFor;
     private builtinItems;
     private run;
