@@ -6,6 +6,8 @@ All notable changes to Vela, newest first.
 
 ### Added
 
+- **Native indicators can read the visible range at startup.** Call `ctx.getVisibleRange?.()`
+  in `start()` to plan the first data load for the chart's current view.
 - **Configurable symbol search categories.** Hosts can add, hide, and reorder tabs in the built-in
   symbol picker and define which symbols each tab includes. All stays available for the whole catalog.
 
@@ -13,11 +15,6 @@ All notable changes to Vela, newest first.
 
 - **Minute-based providers accept whole-minute second intervals.** They convert intervals such as
   120S to minutes and refuse unsupported intervals such as 90S through the existing data fallback.
-
-### Fixed
-
-- **Viewport-aware native indicators draw when added.** They receive the chart's
-  current visible range when they start, including after a timeframe change.
 
 ## [0.10.20]
 

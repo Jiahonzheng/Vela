@@ -70,6 +70,12 @@ export interface NativeIndicatorContext {
     readonly session?: string;
     /** The canonical bar array (a live accessor — always current). */
     bars(): readonly OHLCV[];
+    /**
+     * The renderer's current visible time range (epoch ms). Read it in `start()`
+     * to plan an initial data load. Returns null if there is no range or this
+     * context has ended.
+     */
+    getVisibleRange?(): VisibleRange | null;
     /** Market-data access (trades / capabilities) for data-driven natives. */
     readonly data: DataControl;
     /**
@@ -112,7 +118,7 @@ export interface NativeIndicator {
     /** The bars changed — a live tick, older history landing, or the candles re-derived
      *  by a price style — recompute + emit. */
     onBars(): void;
-    /** The current viewport at startup and after scroll or zoom, for range-aware natives. */
+    /** The viewport changed (scroll/zoom) — for range-aware natives (see `reactsToViewport`). */
     onViewport(range: VisibleRange): void;
     /** Settings changed — recompute + emit. */
     setInputs(inputs: Record<string, InputValue>): void;
@@ -147,7 +153,7 @@ export interface NativeIndicatorDescriptor {
     readonly shortTitle?: MessageLike;
     readonly paneHint: 'price' | 'new';
     readonly overlay: boolean;
-    /** Whether instances receive the current viewport at startup when available, and later viewport changes. */
+    /** Whether instances react to viewport changes (drives the orchestrator's viewport poke). */
     readonly reactsToViewport?: boolean;
     /**
      * Compute only over the chart's COMPLETE history, the way script indicators do. While

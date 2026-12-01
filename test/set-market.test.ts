@@ -281,43 +281,31 @@ class DrawingEngine implements ScriptingEngine {
     }
 }
 
-interface NativeProbeInstance {
-    symbol?: string;
-    timeframe?: string;
-    ctx?: NativeIndicatorContext;
-    started: number;
-    stopped: number;
-    resumed: number;
-    suspended: number;
-    events: Array<'start' | 'viewport'>;
-    viewports: VisibleRange[];
-}
-
 /** A probe native-indicator type: records each instance's start context + lifecycle. */
-function probeNative(): { descriptor: NativeIndicatorDescriptor; instances: NativeProbeInstance[] } {
-    const instances: NativeProbeInstance[] = [];
+type ProbeInstance = { symbol?: string; ctx?: NativeIndicatorContext; startRange?: VisibleRange | null; started: number; stopped: number; resumed: number; suspended: number };
+
+function probeNative(): { descriptor: NativeIndicatorDescriptor; instances: ProbeInstance[] } {
+    const instances: ProbeInstance[] = [];
     const descriptor: NativeIndicatorDescriptor = {
         type: 'probe',
         title: 'Probe',
         paneHint: 'price',
         overlay: true,
-        reactsToViewport: true,
         inputsSchema: () => [],
         defaultInputs: () => ({}),
         create: () => {
-            const rec: NativeProbeInstance = { started: 0, stopped: 0, resumed: 0, suspended: 0, events: [], viewports: [] };
+            const rec: ProbeInstance = { started: 0, stopped: 0, resumed: 0, suspended: 0 };
             instances.push(rec);
             return {
                 start(ctx: NativeIndicatorContext) {
                     rec.started += 1;
                     rec.symbol = ctx.symbol;
-                    rec.timeframe = ctx.timeframe;
                     rec.ctx = ctx;
+                    rec.startRange = ctx.getVisibleRange?.();
                     ctx.emit({});
-                    rec.events.push('start');
                 },
                 onBars() {},
-                onViewport(range: VisibleRange) { rec.events.push('viewport'); rec.viewports.push(range); },
+                onViewport() {},
                 setInputs() {},
                 suspend() { rec.suspended += 1; },
                 resume() { rec.resumed += 1; },
@@ -617,29 +605,36 @@ describe('setMarket — in-place market switch', () => {
         expect(fresh.lines![0]!.x1).toBe(renderer.bars[0]!.time);
     });
 
-    it('restarts a native indicator with the current viewport after a timeframe switch, keeping the record id', async () => {
+    it('restarts a native indicator with a fresh context, keeping the record id', async () => {
         const { descriptor, instances } = probeNative();
         registerNativeIndicator(descriptor);
         const feed = new SwitchFeed();
-        const renderer = new FakeRenderer();
+        const renderer = new class extends FakeRenderer {
+            override setVisibleRange(range: VisibleRange): void {
+                super.setVisibleRange(range);
+                this.visibleRange = range;
+            }
+        }();
+        const beforeSwitch = { from: 1_700_000_000_000, to: 1_700_007_200_000 };
+        const afterSwitch = { from: 1_700_021_600_000, to: 1_700_028_800_000 };
+        renderer.visibleRange = beforeSwitch;
         const chart = make({ symbol: 'AAA', timeframe: '60', volume: false }, { renderer, engines: [], dataFeed: feed });
         const handle = chart.addNativeIndicator('probe');
         await chart.ready();
         await flush();
         expect(instances).toHaveLength(1);
         expect(instances[0]!.symbol).toBe('AAA');
+        expect(instances[0]!.startRange).toEqual(beforeSwitch);
 
-        const switchedRange = { from: 1_700_020_000_000, to: 1_700_030_000_000 };
-        renderer.visibleRange = switchedRange;
-        await chart.setMarket({ timeframe: '240' });
+        await chart.setMarket({ symbol: 'BBB', timeframe: '120', visibleRange: afterSwitch });
         await flush();
 
         expect(instances[0]!.stopped).toBe(1); // old instance released
+        expect(instances[0]!.ctx?.getVisibleRange?.()).toBeNull();
         expect(instances).toHaveLength(2); // fresh instance from the descriptor
-        expect(instances[1]!.symbol).toBe('AAA');
-        expect(instances[1]!.timeframe).toBe('240'); // …started over the NEW timeframe
-        expect(instances[1]!.events).toEqual(['start', 'viewport']);
-        expect(instances[1]!.viewports).toEqual([switchedRange]);
+        expect(instances[1]!.symbol).toBe('BBB'); // …started over the NEW market
+        expect(instances[1]!.ctx?.timeframe).toBe('120');
+        expect(instances[1]!.startRange).toEqual(afterSwitch);
         expect(chart.indicators().some((h) => h.id === handle.id)).toBe(true); // same record/legend
     });
 
