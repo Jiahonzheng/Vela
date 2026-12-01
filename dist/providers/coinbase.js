@@ -1,5 +1,4 @@
 import { ledgerCryptoIconUrl, baseOf } from '../chunk-W4EJWLEO.js';
-import { minuteBarTimeframe } from '../chunk-MZKXDQ4O.js';
 
 // src/data/providers/coinbase/RequestGate.ts
 var REAL_CLOCK = {
@@ -186,9 +185,9 @@ var CoinbaseProvider = class {
     };
   }
   async getBars(ticker, timeframe, range) {
-    const tf = normalizeTf(minuteBarTimeframe(ticker, timeframe));
     try {
       const product = parseProductId(ticker);
+      const tf = normalizeTf(timeframe);
       const gran = TF_TO_GRAN[tf];
       if (gran) return dedupeSorted(await this.fetchCandles(product, gran, range));
       if (tf === "W" || tf === "M") {

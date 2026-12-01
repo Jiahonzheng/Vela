@@ -1,5 +1,4 @@
 import { ledgerCryptoIconUrl, baseOf } from '../chunk-W4EJWLEO.js';
-import { minuteBarTimeframe } from '../chunk-MZKXDQ4O.js';
 
 // src/data/providers/binance/BinanceProvider.ts
 var SPOT_BASE = "https://api.binance.com/api/v3";
@@ -133,10 +132,10 @@ var BinanceProvider = class {
     };
   }
   async getBars(ticker, timeframe, range) {
-    const tf = normalizeTf(minuteBarTimeframe(ticker, timeframe));
     try {
       const { apiSymbol, isFutures } = parseTicker(ticker);
       const base = isFutures ? FUTURES_BASE : await this.spotBase();
+      const tf = normalizeTf(timeframe);
       const nativeInterval = TF_TO_INTERVAL[tf];
       if (nativeInterval) {
         return dedupeSorted(klinesToOHLCV(await this.fetchKlines(base, apiSymbol, nativeInterval, range)));

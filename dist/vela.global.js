@@ -10047,36 +10047,6 @@ var Vela = (function (exports) {
     return { ...mark, glyph: { ...mark.glyph } };
   }
 
-  // src/core/data-unavailable.ts
-  var NAME = "DataUnavailableError";
-  var DataUnavailableError = class extends Error {
-    constructor(details, message) {
-      super(message ?? dataUnavailableMessage(details));
-      this.name = NAME;
-      this.reason = details.reason;
-      if (details.symbol !== void 0) this.symbol = details.symbol;
-      if (details.timeframe !== void 0) this.timeframe = details.timeframe;
-      if (details.finest !== void 0) this.finest = details.finest;
-      if (details.default !== void 0) this.default = details.default;
-    }
-  };
-  function dataUnavailableMessage(d) {
-    const what = d.symbol ?? "The series";
-    if (d.reason === "timeframe") {
-      const hints = [];
-      if (d.finest !== void 0) hints.push(`its finest timeframe is ${d.finest}`);
-      if (d.default !== void 0 && d.default !== d.finest) hints.push(`its default timeframe is ${d.default}`);
-      return `${what} is not served at ${d.timeframe ?? "this timeframe"}${hints.length > 0 ? `; ${hints.join(", ")}` : ""}`;
-    }
-    return `${what}${d.timeframe !== void 0 ? ` at ${d.timeframe}` : ""} is not available (${d.reason})`;
-  }
-  var optionalString = (v) => v === void 0 || typeof v === "string";
-  function isDataUnavailableError(e) {
-    if (typeof e !== "object" || e === null) return false;
-    const o = e;
-    return o.name === NAME && typeof o.reason === "string" && typeof o.message === "string" && optionalString(o.symbol) && optionalString(o.timeframe) && optionalString(o.finest) && optionalString(o.default);
-  }
-
   // src/data/timeframe.ts
   var NAMED_TF_MS = { D: 864e5, W: 6048e5, M: 2592e6 };
   var UNIT_MS = { s: 1e3, m: 6e4, h: 36e5, d: 864e5, w: 6048e5, M: 2592e6 };
@@ -10103,13 +10073,6 @@ var Vela = (function (exports) {
       if (mult !== void 0) return parseInt(m[1], 10) * mult;
     }
     return 36e5;
-  }
-  function minuteBarTimeframe(ticker, timeframe) {
-    const match3 = /^(\d+)\s*S$/i.exec(timeframe.trim());
-    if (!match3) return timeframe;
-    const seconds = Number(match3[1]);
-    if (seconds > 0 && seconds % 60 === 0) return String(seconds / 60);
-    throw new DataUnavailableError({ reason: "timeframe", symbol: ticker, timeframe, finest: "1", default: "1" });
   }
 
   // src/core/engine/DrawingSeriesService.ts
@@ -10539,6 +10502,36 @@ var Vela = (function (exports) {
       return Promise.all([...this.entries.values()].map((e) => e.settle)).then(() => void 0);
     }
   };
+
+  // src/core/data-unavailable.ts
+  var NAME = "DataUnavailableError";
+  var DataUnavailableError = class extends Error {
+    constructor(details, message) {
+      super(message ?? dataUnavailableMessage(details));
+      this.name = NAME;
+      this.reason = details.reason;
+      if (details.symbol !== void 0) this.symbol = details.symbol;
+      if (details.timeframe !== void 0) this.timeframe = details.timeframe;
+      if (details.finest !== void 0) this.finest = details.finest;
+      if (details.default !== void 0) this.default = details.default;
+    }
+  };
+  function dataUnavailableMessage(d) {
+    const what = d.symbol ?? "The series";
+    if (d.reason === "timeframe") {
+      const hints = [];
+      if (d.finest !== void 0) hints.push(`its finest timeframe is ${d.finest}`);
+      if (d.default !== void 0 && d.default !== d.finest) hints.push(`its default timeframe is ${d.default}`);
+      return `${what} is not served at ${d.timeframe ?? "this timeframe"}${hints.length > 0 ? `; ${hints.join(", ")}` : ""}`;
+    }
+    return `${what}${d.timeframe !== void 0 ? ` at ${d.timeframe}` : ""} is not available (${d.reason})`;
+  }
+  var optionalString = (v) => v === void 0 || typeof v === "string";
+  function isDataUnavailableError(e) {
+    if (typeof e !== "object" || e === null) return false;
+    const o = e;
+    return o.name === NAME && typeof o.reason === "string" && typeof o.message === "string" && optionalString(o.symbol) && optionalString(o.timeframe) && optionalString(o.finest) && optionalString(o.default);
+  }
 
   // src/chart-types/registry.ts
   var RANGE_MIN = msg("chart.settings.rangeMin", "{label} \u2014 min");
@@ -63262,10 +63255,10 @@ ${timeZone}`;
       };
     }
     async getBars(ticker, timeframe, range) {
-      const tf = normalizeTf(minuteBarTimeframe(ticker, timeframe));
       try {
         const { apiSymbol, isFutures } = parseTicker(ticker);
         const base = isFutures ? FUTURES_BASE : await this.spotBase();
+        const tf = normalizeTf(timeframe);
         const nativeInterval = TF_TO_INTERVAL[tf];
         if (nativeInterval) {
           return dedupeSorted(klinesToOHLCV(await this.fetchKlines(base, apiSymbol, nativeInterval, range)));
@@ -63678,9 +63671,9 @@ ${timeZone}`;
       };
     }
     async getBars(ticker, timeframe, range) {
-      const tf = normalizeTf2(minuteBarTimeframe(ticker, timeframe));
       try {
         const coin = await this.resolveCoin(ticker);
+        const tf = normalizeTf2(timeframe);
         const nativeInterval = TF_TO_INTERVAL2[tf];
         if (nativeInterval) {
           return dedupeSorted2((await this.fetchCandles(coin, nativeInterval, tfMs(tf), range)).map(candleToOHLCV));
@@ -64207,9 +64200,9 @@ ${timeZone}`;
       };
     }
     async getBars(ticker, timeframe, range) {
-      const tf = normalizeTf3(minuteBarTimeframe(ticker, timeframe));
       try {
         const product = parseProductId(ticker);
+        const tf = normalizeTf3(timeframe);
         const gran = TF_TO_GRAN[tf];
         if (gran) return dedupeSorted3(await this.fetchCandles(product, gran, range));
         if (tf === "W" || tf === "M") {

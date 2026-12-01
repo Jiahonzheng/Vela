@@ -7595,6 +7595,64 @@ var DrawingStore = class {
   }
 };
 
+// src/data/timeframe.ts
+var NAMED_TF_MS = { D: 864e5, W: 6048e5, M: 2592e6 };
+var UNIT_MS = { s: 1e3, m: 6e4, h: 36e5, d: 864e5, w: 6048e5, M: 2592e6 };
+function parseTickTimeframe(timeframe) {
+  const tf = timeframe.trim();
+  const m = /^(\d*)\s*[tT]$/.exec(tf);
+  if (!m) return null;
+  const count = m[1] === "" ? 1 : parseInt(m[1], 10);
+  return Number.isFinite(count) && count >= 1 ? count : null;
+}
+function isTickTimeframe(timeframe) {
+  return parseTickTimeframe(timeframe) !== null;
+}
+function isVariableDurationTimeframe(timeframe) {
+  return isTickTimeframe(timeframe);
+}
+function timeframeToMs(timeframe) {
+  const tf = timeframe.trim();
+  if (NAMED_TF_MS[tf]) return NAMED_TF_MS[tf];
+  const m = /^(\d+)\s*([a-zA-Z])?$/.exec(tf);
+  if (m) {
+    const letter = m[2] ?? "m";
+    const mult = UNIT_MS[letter === "M" ? "M" : letter.toLowerCase()];
+    if (mult !== void 0) return parseInt(m[1], 10) * mult;
+  }
+  return 36e5;
+}
+
+// src/core/data-unavailable.ts
+var NAME = "DataUnavailableError";
+var DataUnavailableError = class extends Error {
+  constructor(details, message) {
+    super(message ?? dataUnavailableMessage(details));
+    this.name = NAME;
+    this.reason = details.reason;
+    if (details.symbol !== void 0) this.symbol = details.symbol;
+    if (details.timeframe !== void 0) this.timeframe = details.timeframe;
+    if (details.finest !== void 0) this.finest = details.finest;
+    if (details.default !== void 0) this.default = details.default;
+  }
+};
+function dataUnavailableMessage(d) {
+  const what = d.symbol ?? "The series";
+  if (d.reason === "timeframe") {
+    const hints = [];
+    if (d.finest !== void 0) hints.push(`its finest timeframe is ${d.finest}`);
+    if (d.default !== void 0 && d.default !== d.finest) hints.push(`its default timeframe is ${d.default}`);
+    return `${what} is not served at ${d.timeframe ?? "this timeframe"}${hints.length > 0 ? `; ${hints.join(", ")}` : ""}`;
+  }
+  return `${what}${d.timeframe !== void 0 ? ` at ${d.timeframe}` : ""} is not available (${d.reason})`;
+}
+var optionalString = (v) => v === void 0 || typeof v === "string";
+function isDataUnavailableError(e) {
+  if (typeof e !== "object" || e === null) return false;
+  const o = e;
+  return o.name === NAME && typeof o.reason === "string" && typeof o.message === "string" && optionalString(o.symbol) && optionalString(o.timeframe) && optionalString(o.finest) && optionalString(o.default);
+}
+
 // src/chart-types/registry.ts
 var RANGE_MIN = msg("chart.settings.rangeMin", "{label} — min");
 var RANGE_MAX = msg("chart.settings.rangeMax", "{label} — max");
@@ -10167,4 +10225,4 @@ var SidePanel = class {
   }
 };
 
-export { AnchoredVwap, ArrowMark, BORDER_FIELDS, Box, CONTEXT_MENU_BUILTIN_ORDER, Callout, CalloutBase, ClockCorrection, Comment, DEDEKIND_CURVATURE_OPTIONS, DEFAULT_DRAWING_COLOR, DEFAULT_PANEL_MAX_WIDTH, DEFAULT_PANEL_MIN_WIDTH, DEFAULT_PANEL_ORDER, DEFAULT_PANEL_WIDTH, DIRECTION_OPTIONS, DRAWING_ACTION_PREFIX, DedekindTessellation, Drawing, DrawingController, DrawingStore, FIB_PRESETS, FILL_FIELDS, FibLevels, FibRatios, FibRetracement, FibSpiral, FixedRangeVolumeProfile, GANN_SQUARE_ARCS, GLYPH_OPTIONS, GannSquare, GlyphStamp, HarmonicPattern, INVALID_FILL, LINE_FIELDS, LINE_STYLE_OPTIONS, Liquidity, MACH_NUMBER_OPTIONS, MACH_WAVE_COUNT_OPTIONS, MAX_EMBED_DEPTH, MachFigure, Magnifier, MeasureBox, Note, OVERRIDABLE_TOPBAR_IDS, PatternDrawing, PinnedLabel, PositionTool, PriceActionZone, PriceLabel, PriceNote, RadialFib, RegressionChannel, SIDEBAR_ACTIONS_SLOT, SIDEBAR_DEFAULT_BOTTOM, SIDEBAR_DEFAULT_TOP, SIDEBAR_PANELS_SLOT, SIDEBAR_SEPARATOR, STAMP_SIZE_OPTIONS, SecondClock, SegmentDrawing, ShapeDrawing, SidePanel, Signpost, TEXT_FIELDS, TEXT_SIZE_OPTIONS, TIMEFRAME_BANDS, TIMEZONES, TOPBAR_BUILTIN_IDS, TOPBAR_DEFAULT_LEFT, TOPBAR_DEFAULT_RIGHT, TextLabel, TrendLine, TwoPointLine, UnknownDrawing, VALID_FILL, applyToolDefaults, bodyItems, buildToolbar, builtinToolTemplates, captureToolDefaults, chartType, chartTypes, clampPanelWidth, clockCorrection, clonePlain, closedBarIndex, composeMenu, composeSidebar, createDrawing, defaultToolbar, defineDrawing, deserializeDrawing, distToPolyline, distToSegment, drawingActions, drawingActionsProviderFor, drawingMenuActions, drawingMenuItems, drawingTypes, effectiveFillColor, extendRay, foldBaseModulation, getDrawingType, getNativeIndicator, handleAt, hitShapes, injectChromeStyles, inputDeltas, inputVisible, invertWrite, isBuiltinDrawingType, isExchangeTimezone, isLineLikeSeries, isNewerBar, isSameBar, isTransparentStrokeColor, joinMultiValue, legendActions, legendActionsProviderFor, legendCallouts, legendCalloutsProviderFor, lineSegmentIntersection, lineValueAt, magnifierTimeframeLabel, magnifierTimeframesBelow, matchFibPreset, matchSeriesAdapter, measureLines, mobilePlacement, nativeIndicatorDescriptors, nativeIndicatorEntries, nativeIndicatorEntry, nativeIndicatorTypes, nativeInstanceChannel, normalizeSettingsRow, normalizeTimezone, onDrawingTypesChange, paneScaleAt, parseMultiValue, pinnedTopbarActionIds, pointInBox, pointInCircle, pointInPolygon, priceAxisItems, priceFromUnit, priceInUnit, priceOnlyState, priceStyleApplies, priceUnits, registerChartType, registerDefaultEngine, registerDrawingAction, registerDrawingGroup, registerDrawingType, registerLegendAction, registerLegendCallout, registerNativeIndicator, registerRendererDefaults, registerRendererLayer, registerSeriesAdapter, registerShellDefaults, registerSidePanel, registerStatePersistence, registerSymbolRanking, registerWidgetAction, registerWidgetAttachment, rendererDefaults, rendererLayers, reportDrawingError, resetDrawingSettings, resolveEngines, resolveTimezone, resolveTopbarComposition, reviveDrawing, sameBarValues, scaleChoiceOf, scaleWrites, seriesAdapters, seriesInScale, seriesShownOn, settingsRowValueKeys, settingsRowVisible, settingsSectionOf, shapeContext, shapeFontSize, shapesBounds, shellDefaults, shownOnTimeframe, shownPriceStyle, sidePanels, stableSeriesId, statePersistenceHandlers, symbolRanking, textAngle, tickerModifierIds, timeAxisItems, timeframeBandOf, timezoneMenuRows, toolbarWithActions, topbarActionOverride, topbarHas, tzButtonLabel, tzMenuLabel, tzOffset, unregisterChartType, unregisterDefaultEngine, unregisterDrawingAction, unregisterDrawingGroup, unregisterDrawingType, unregisterLegendAction, unregisterLegendCallout, unregisterNativeIndicator, unregisterRendererDefaults, unregisterRendererLayer, unregisterSeriesAdapter, unregisterShellDefaults, unregisterSidePanel, unregisterStatePersistence, unregisterWidgetAction, unregisterWidgetAttachment, usableShapes, widgetActions, widgetAttachments };
+export { AnchoredVwap, ArrowMark, BORDER_FIELDS, Box, CONTEXT_MENU_BUILTIN_ORDER, Callout, CalloutBase, ClockCorrection, Comment, DEDEKIND_CURVATURE_OPTIONS, DEFAULT_DRAWING_COLOR, DEFAULT_PANEL_MAX_WIDTH, DEFAULT_PANEL_MIN_WIDTH, DEFAULT_PANEL_ORDER, DEFAULT_PANEL_WIDTH, DIRECTION_OPTIONS, DRAWING_ACTION_PREFIX, DataUnavailableError, DedekindTessellation, Drawing, DrawingController, DrawingStore, FIB_PRESETS, FILL_FIELDS, FibLevels, FibRatios, FibRetracement, FibSpiral, FixedRangeVolumeProfile, GANN_SQUARE_ARCS, GLYPH_OPTIONS, GannSquare, GlyphStamp, HarmonicPattern, INVALID_FILL, LINE_FIELDS, LINE_STYLE_OPTIONS, Liquidity, MACH_NUMBER_OPTIONS, MACH_WAVE_COUNT_OPTIONS, MAX_EMBED_DEPTH, MachFigure, Magnifier, MeasureBox, Note, OVERRIDABLE_TOPBAR_IDS, PatternDrawing, PinnedLabel, PositionTool, PriceActionZone, PriceLabel, PriceNote, RadialFib, RegressionChannel, SIDEBAR_ACTIONS_SLOT, SIDEBAR_DEFAULT_BOTTOM, SIDEBAR_DEFAULT_TOP, SIDEBAR_PANELS_SLOT, SIDEBAR_SEPARATOR, STAMP_SIZE_OPTIONS, SecondClock, SegmentDrawing, ShapeDrawing, SidePanel, Signpost, TEXT_FIELDS, TEXT_SIZE_OPTIONS, TIMEFRAME_BANDS, TIMEZONES, TOPBAR_BUILTIN_IDS, TOPBAR_DEFAULT_LEFT, TOPBAR_DEFAULT_RIGHT, TextLabel, TrendLine, TwoPointLine, UnknownDrawing, VALID_FILL, applyToolDefaults, bodyItems, buildToolbar, builtinToolTemplates, captureToolDefaults, chartType, chartTypes, clampPanelWidth, clockCorrection, clonePlain, closedBarIndex, composeMenu, composeSidebar, createDrawing, dataUnavailableMessage, defaultToolbar, defineDrawing, deserializeDrawing, distToPolyline, distToSegment, drawingActions, drawingActionsProviderFor, drawingMenuActions, drawingMenuItems, drawingTypes, effectiveFillColor, extendRay, foldBaseModulation, getDrawingType, getNativeIndicator, handleAt, hitShapes, injectChromeStyles, inputDeltas, inputVisible, invertWrite, isBuiltinDrawingType, isDataUnavailableError, isExchangeTimezone, isLineLikeSeries, isNewerBar, isSameBar, isTickTimeframe, isTransparentStrokeColor, isVariableDurationTimeframe, joinMultiValue, legendActions, legendActionsProviderFor, legendCallouts, legendCalloutsProviderFor, lineSegmentIntersection, lineValueAt, magnifierTimeframeLabel, magnifierTimeframesBelow, matchFibPreset, matchSeriesAdapter, measureLines, mobilePlacement, nativeIndicatorDescriptors, nativeIndicatorEntries, nativeIndicatorEntry, nativeIndicatorTypes, nativeInstanceChannel, normalizeSettingsRow, normalizeTimezone, onDrawingTypesChange, paneScaleAt, parseMultiValue, parseTickTimeframe, pinnedTopbarActionIds, pointInBox, pointInCircle, pointInPolygon, priceAxisItems, priceFromUnit, priceInUnit, priceOnlyState, priceStyleApplies, priceUnits, registerChartType, registerDefaultEngine, registerDrawingAction, registerDrawingGroup, registerDrawingType, registerLegendAction, registerLegendCallout, registerNativeIndicator, registerRendererDefaults, registerRendererLayer, registerSeriesAdapter, registerShellDefaults, registerSidePanel, registerStatePersistence, registerSymbolRanking, registerWidgetAction, registerWidgetAttachment, rendererDefaults, rendererLayers, reportDrawingError, resetDrawingSettings, resolveEngines, resolveTimezone, resolveTopbarComposition, reviveDrawing, sameBarValues, scaleChoiceOf, scaleWrites, seriesAdapters, seriesInScale, seriesShownOn, settingsRowValueKeys, settingsRowVisible, settingsSectionOf, shapeContext, shapeFontSize, shapesBounds, shellDefaults, shownOnTimeframe, shownPriceStyle, sidePanels, stableSeriesId, statePersistenceHandlers, symbolRanking, textAngle, tickerModifierIds, timeAxisItems, timeframeBandOf, timeframeToMs, timezoneMenuRows, toolbarWithActions, topbarActionOverride, topbarHas, tzButtonLabel, tzMenuLabel, tzOffset, unregisterChartType, unregisterDefaultEngine, unregisterDrawingAction, unregisterDrawingGroup, unregisterDrawingType, unregisterLegendAction, unregisterLegendCallout, unregisterNativeIndicator, unregisterRendererDefaults, unregisterRendererLayer, unregisterSeriesAdapter, unregisterShellDefaults, unregisterSidePanel, unregisterStatePersistence, unregisterWidgetAction, unregisterWidgetAttachment, usableShapes, widgetActions, widgetAttachments };

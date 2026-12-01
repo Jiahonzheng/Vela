@@ -1,5 +1,4 @@
 import { ledgerCryptoIconUrl, baseOf } from '../chunk-W4EJWLEO.js';
-import { minuteBarTimeframe } from '../chunk-MZKXDQ4O.js';
 
 // src/data/providers/hyperliquid/HyperliquidProvider.ts
 var INFO_URL = "https://api.hyperliquid.xyz/info";
@@ -141,9 +140,9 @@ var HyperliquidProvider = class {
     };
   }
   async getBars(ticker, timeframe, range) {
-    const tf = normalizeTf(minuteBarTimeframe(ticker, timeframe));
     try {
       const coin = await this.resolveCoin(ticker);
+      const tf = normalizeTf(timeframe);
       const nativeInterval = TF_TO_INTERVAL[tf];
       if (nativeInterval) {
         return dedupeSorted((await this.fetchCandles(coin, nativeInterval, tfMs(tf), range)).map(candleToOHLCV));
