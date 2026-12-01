@@ -1,5 +1,5 @@
 import { a as SymbolDescriptor, D as DataProvider, W as WallClock, V as VisibleRangePreset } from './DataProvider-O23YaAyZ.cjs';
-import { S as ScriptingEngine, T as TopbarComposition, a as SidebarComposition, V as Vela } from './contributions-DB7w2BU4.cjs';
+import { S as ScriptingEngine, T as TopbarComposition, a as SidebarComposition, V as Vela } from './contributions-XmVWtXCj.cjs';
 import { M as MessageLike, T as Translator } from './types-65q8U9PE.cjs';
 
 /** The linkable dimensions. `crosshair` mirrors the pointer time onto same-group

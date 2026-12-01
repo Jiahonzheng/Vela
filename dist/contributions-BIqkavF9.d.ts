@@ -1,5 +1,5 @@
-import { K as Millis, aW as InputSchema, aR as IndicatorMeta, S as SymbolInfo, i as PriceStyle, O as OHLCV, B as BarRange, I as InputValue, s as IndicatorModel, r as MoveTarget, M as MarketDataFeed, D as DataProvider, P as ProviderInfo, a as SymbolDescriptor, Z as ProviderCapabilities, U as Unsubscribe, bh as PaneAxis, bG as SeriesSpec, aL as Fill, a4 as Background, bs as PriceLine, ar as DrawingLine, ak as DrawingBox, aq as DrawingLabel, av as DrawingPolyline, as as DrawingLinefill, aD as DrawingTable, m as IndicatorStatus, b as VisibleRange, h as SerializedDrawing, n as SymbolFacts, d as VelaTheme, X as DrawingTypeKey, Q as SnapMode, at as DrawingMode, F as MarkClickEvent, j as IChartRenderer, R as RendererCapabilities, u as LegendActionView, v as DrawingActionView, w as LegendCalloutView, C as CrosshairEvent, y as ClickEvent, A as AxisLongPressEvent, H as DataWindowReadout, e as SymbolPickerFn, W as WallClock, cm as PaneInfo, aG as DrawingsOption, ay as DrawingSeriesGateway, cn as DrawingToolDefaults, co as DrawingToolTemplate, g as Drawing, aw as DrawingReadoutRow, aB as DrawingSnapSource, z as TimelineMark, E as MarkGroup, c as VelaOptions, a0 as AddIndicatorOptions, bg as MarketSwitch, $ as MarketSnapshot, V as VisibleRangePreset } from './DataProvider-O23YaAyZ.cjs';
-import { M as MessageLike, T as Translator, c as LocaleChangedEvent, b as LocalizationOptions } from './types-65q8U9PE.cjs';
+import { K as Millis, aW as InputSchema, aR as IndicatorMeta, S as SymbolInfo, i as PriceStyle, O as OHLCV, B as BarRange, I as InputValue, s as IndicatorModel, r as MoveTarget, M as MarketDataFeed, D as DataProvider, P as ProviderInfo, a as SymbolDescriptor, Z as ProviderCapabilities, b as VisibleRange, U as Unsubscribe, bh as PaneAxis, bG as SeriesSpec, aL as Fill, a4 as Background, bs as PriceLine, ar as DrawingLine, ak as DrawingBox, aq as DrawingLabel, av as DrawingPolyline, as as DrawingLinefill, aD as DrawingTable, m as IndicatorStatus, h as SerializedDrawing, n as SymbolFacts, d as VelaTheme, X as DrawingTypeKey, Q as SnapMode, at as DrawingMode, F as MarkClickEvent, j as IChartRenderer, R as RendererCapabilities, u as LegendActionView, v as DrawingActionView, w as LegendCalloutView, C as CrosshairEvent, y as ClickEvent, A as AxisLongPressEvent, H as DataWindowReadout, e as SymbolPickerFn, W as WallClock, cm as PaneInfo, aG as DrawingsOption, ay as DrawingSeriesGateway, cn as DrawingToolDefaults, co as DrawingToolTemplate, g as Drawing, aw as DrawingReadoutRow, aB as DrawingSnapSource, z as TimelineMark, E as MarkGroup, c as VelaOptions, a0 as AddIndicatorOptions, bg as MarketSwitch, $ as MarketSnapshot, V as VisibleRangePreset } from './DataProvider-65rbDgtj.js';
+import { M as MessageLike, T as Translator, c as LocaleChangedEvent, b as LocalizationOptions } from './types-65q8U9PE.js';
 
 /**
  * A strategy's broker state at ONE bar — the flat summary a host reads while a script
@@ -554,6 +554,12 @@ interface NativeIndicatorContext {
     readonly session?: string;
     /** The canonical bar array (a live accessor — always current). */
     bars(): readonly OHLCV[];
+    /**
+     * The renderer's current visible time range (epoch ms). Read it in `start()`
+     * to plan an initial data load. Returns null if there is no range or this
+     * context has ended.
+     */
+    getVisibleRange?(): VisibleRange | null;
     /** Market-data access (trades / capabilities) for data-driven natives. */
     readonly data: DataControl;
     /**
@@ -595,7 +601,7 @@ interface NativeIndicator {
     /** The bars changed — a live tick, older history landing, or the candles re-derived
      *  by a price style — recompute + emit. */
     onBars(): void;
-    /** The current viewport at startup and after scroll or zoom, for range-aware natives. */
+    /** The viewport changed (scroll/zoom) — for range-aware natives (see `reactsToViewport`). */
     onViewport(range: VisibleRange): void;
     /** Settings changed — recompute + emit. */
     setInputs(inputs: Record<string, InputValue>): void;
@@ -629,7 +635,7 @@ interface NativeIndicatorDescriptor {
     readonly shortTitle?: MessageLike;
     readonly paneHint: 'price' | 'new';
     readonly overlay: boolean;
-    /** Whether instances receive the current viewport at startup when available, and later viewport changes. */
+    /** Whether instances react to viewport changes (drives the orchestrator's viewport poke). */
     readonly reactsToViewport?: boolean;
     /**
      * Compute only over the chart's COMPLETE history, the way script indicators do. While

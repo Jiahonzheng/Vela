@@ -11681,8 +11681,6 @@ ${STATIC_DECLS}
       this.unresolvedUnsub = null;
       /** Latest chart visible range (left/right bar times), fed to viewport-dependent scripts. */
       this.visibleRange = null;
-      this.viewportRevision = 0;
-      this.nativeViewportRevisions = /* @__PURE__ */ new WeakMap();
       this.viewportUnsub = null;
       this.viewportTimer = null;
       // ── live gap-heal state (missed bars while a tab was backgrounded/frozen) ──
@@ -11739,8 +11737,6 @@ ${STATIC_DECLS}
       /** Invalidates detached async work (backfill loops, in-flight loads, gap heals):
        *  bumped by init(), setMarket() and destroy(). */
       this.generation = 0;
-      /** Invalidates the starting native's viewport when the current series is replaced. */
-      this.seriesGeneration = 0;
       /** Aborts the in-flight PROGRESSIVE load's source polling on supersession — an
        *  abandoned stream left polling to its own budget starves the browser's per-host
        *  connection pool, and the NEXT symbol's very first fetch with it (measured). */
@@ -11831,14 +11827,6 @@ ${STATIC_DECLS}
       const r = this.renderer.getVisibleRange();
       return r ? { left: r.from, right: r.to } : void 0;
     }
-    notifyNativeViewport(record, range, revision) {
-      const native = record.native;
-      if (!native.started) return;
-      const instance = native.instance;
-      if (this.nativeViewportRevisions.get(instance) === revision) return;
-      instance.onViewport(range);
-      this.nativeViewportRevisions.set(instance, revision);
-    }
     /** Resolve the engine for a language, defaulting when unspecified. */
     engineFor(language) {
       const lang = language ?? this.defaultLanguage;
@@ -11884,7 +11872,6 @@ ${STATIC_DECLS}
     }
     onViewportChange(range) {
       this.visibleRange = { left: range.from, right: range.to };
-      this.viewportRevision += 1;
       this.events.emit("viewport:changed", { from: range.from, to: range.to });
       if (this.viewportTimer != null) clearTimeout(this.viewportTimer);
       this.viewportTimer = setTimeout(() => {
@@ -11892,15 +11879,12 @@ ${STATIC_DECLS}
         if (this.switchingMarket) return;
         const window2 = this.visibleRange;
         if (!window2) return;
-        const revision = this.viewportRevision;
         for (const record of this.registry.all()) {
           if (!record.renderHandle || record.hidden) continue;
           if (record.session && record.prepared?.reactsToViewport) {
             record.pendingCause = "viewport";
             record.session.setVisibleRange(window2);
-          } else if (record.native?.descriptor.reactsToViewport) {
-            this.notifyNativeViewport(record, { from: window2.left, to: window2.right }, revision);
-          }
+          } else if (record.native?.descriptor.reactsToViewport) record.native.instance.onViewport({ from: window2.left, to: window2.right });
         }
         if (this.activeEngineStyle) this.typeEngines.get(this.activeEngineStyle)?.onViewport?.({ from: window2.left, to: window2.right });
       }, VIEWPORT_DEBOUNCE_MS);
@@ -11915,9 +11899,8 @@ ${STATIC_DECLS}
     }
     /** Bump the generation — superseding every detached continuation — and release
      *  superseded setMarket awaiters so their promises resolve instead of hanging. */
-    bumpGeneration(preserveSeries = false) {
+    bumpGeneration() {
       const gen = ++this.generation;
-      if (!preserveSeries) this.seriesGeneration = gen;
       this.progressiveAbort?.abort();
       this.progressiveAbort = null;
       for (const w of this.supersedeWaiters.splice(0)) w();
@@ -12210,7 +12193,7 @@ ${STATIC_DECLS}
       const sessionOnly = identityChanged && next2.session !== void 0 && next2.data === void 0 && (next2.symbol === void 0 || next2.symbol === m.symbol) && (next2.timeframe === void 0 || next2.timeframe === m.timeframe);
       const carried = sessionOnly && next2.visibleRange === void 0 ? this.currentVisibleRange() : void 0;
       const carriedCount = carried ? this.rawBars.filter((b) => b.time >= carried.left && b.time <= carried.right).length : 0;
-      const gen = this.bumpGeneration(depthOnly);
+      const gen = this.bumpGeneration();
       this.switchingMarket = true;
       try {
         this.stopLive();
@@ -13736,6 +13719,7 @@ ${STATIC_DECLS}
           live: this.config.live && this.replayQueue === null,
           session: this.config.market.session,
           bars: () => this.bars,
+          getVisibleRange: () => alive ? this.getVisibleRange() : null,
           data: this.dataControl,
           fetchSeries: (symbol, timeframe, range) => this.fetchSeries(symbol, timeframe, { ...this.config.market.session ? { session: this.config.market.session } : {}, ...range }),
           subscribeSeries: (symbol, timeframe, onBar) => {
@@ -13768,15 +13752,8 @@ ${STATIC_DECLS}
             if (alive && record.renderHandle && !record.hidden) this.renderer.setIndicatorStatus?.(record.renderHandle, status);
           }
         };
-        const seriesGeneration = this.seriesGeneration;
         native.instance.start(ctx, record.inputValues);
-        if (!alive) return;
         native.started = true;
-        if (!record.hidden && this.seriesGeneration === seriesGeneration && native.descriptor.reactsToViewport) {
-          const range = this.renderer.getVisibleRange();
-          if (range) this.notifyNativeViewport(record, range, this.viewportRevision);
-          else this.nativeViewportRevisions.set(native.instance, this.viewportRevision);
-        }
       } catch (err) {
         this.fail(id, handle, err);
       }
