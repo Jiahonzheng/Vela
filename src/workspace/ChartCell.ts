@@ -13,7 +13,6 @@ import type { VisibleRangePreset } from '../core/visible-range';
 import type { VisibleRange } from '../core/ports/IChartRenderer';
 import type { DrawingsOption } from '../core/drawings';
 import type { MarketDataFeed, SymbolInfo } from '../core/ports/MarketDataFeed';
-import { MultiProviderFeed } from '../data/MultiProviderFeed';
 import { isTickTimeframe } from '../data/timeframe';
 import { matchSeriesAdapter } from '../data/series-adapters';
 import type { ScriptingEngine } from '../core/ports/ScriptingEngine';
@@ -313,8 +312,9 @@ export class ChartCell {
      *  rule resolves to on this cell. Undefined until metadata lands or when none is declared. */
     private exchangeZone: string | undefined;
     /** The current symbol's metadata, shared by the pickers and quick entry. */
-    private timeframeMetadata: { symbol: string; market: string | null; info: SymbolInfo | undefined } | null = null;
+    private timeframeMetadata: { symbol: string; info: SymbolInfo | undefined } | null = null;
     private timeframeChoicesRevision = 0;
+    private providerRevision = 0;
     /** Timeframe choices the active symbol's source cannot serve. */
     private unavailableTfs: { symbol: string; session: MarketSession; choices: string[] } | null = null;
 
@@ -769,22 +769,17 @@ export class ChartCell {
         const chart = this.inner;
         if (!chart || !symbol) return;
         this.metadataProbeSymbol = symbol; // last ask wins — a slow probe must not overwrite a newer verdict
-        const market = this.timeframeInfoSymbol(symbol);
-        const infoSymbol = market ?? symbol;
-        void chart.data.symbolInfo(infoSymbol).then((si) => {
-            if (this.inner !== chart || this.metadataProbeSymbol !== symbol) return;
+        const providerRevision = this.providerRevision;
+        void chart.data.symbolInfo(symbol).then((si) => {
+            if (this.inner !== chart || this.metadataProbeSymbol !== symbol || this.providerRevision !== providerRevision) return;
             if (si === undefined && retry) {
                 // Nothing resolved the symbol yet: the EARLY pass can precede the provider
                 // indexes (the bar load itself awaits them, which is why the committed pass
                 // never saw this). Ask again once they settle, then give up — the
                 // `market:changed` pass is the backstop.
                 void chart.data.ready().then(() => {
-                    if (this.inner === chart && this.metadataProbeSymbol === symbol) this.refreshSymbolMetadata(symbol, false);
+                    if (this.inner === chart && this.metadataProbeSymbol === symbol && this.providerRevision === providerRevision) this.refreshSymbolMetadata(symbol, false);
                 });
-                return;
-            }
-            if (this.timeframeInfoSymbol(symbol) !== market) {
-                this.refreshSymbolMetadata(symbol, false);
                 return;
             }
             // The cell's own state may not carry this symbol yet — host code calling
@@ -806,27 +801,21 @@ export class ChartCell {
                 this.pushSettingsSections(); // the Trading session group follows the symbol
             }
             this.refreshSessionShading();
-            this.timeframeMetadata = { symbol, market, info: market === null ? undefined : si };
+            this.timeframeMetadata = { symbol, info: si };
             void this.refreshTimeframeChoices();
         });
     }
 
-    /** Re-probe provider metadata after the shared provider registry changes. */
+    /** @internal Recheck timeframe capabilities after the provider registry changes. */
     refreshTimeframeMetadata(): void {
+        ++this.providerRevision;
+        ++this.timeframeChoicesRevision;
         this.refreshSymbolMetadata();
     }
 
-    /** Resolve a provider-qualified metadata key when the current listing is unambiguous. */
-    private timeframeInfoSymbol(symbol: string): string | null {
-        const feed = this.deps.feed;
-        if (!this.inner || this.inner.market.offline || !(feed instanceof MultiProviderFeed)) return null;
-        const resolved = feed.resolveUnambiguousSymbol(symbol);
-        return resolved ? `${resolved.provider}:${resolved.ticker}` : null;
-    }
-
     /** Registered series adapters take precedence over the provider's symbol metadata. */
-    private timeframeAvailabilityFor(chart: Vela, market: string | null, si: SymbolInfo | undefined, session: MarketSession): (tf: string) => Promise<boolean> {
-        const resolved = market ? chart.data.resolve(market) : null;
+    private timeframeAvailabilityFor(chart: Vela, symbol: string, si: SymbolInfo | undefined, session: MarketSession): (tf: string) => Promise<boolean> {
+        const resolved = chart.data.resolve(symbol);
         const provider = resolved ? chart.data.providerInstance(resolved.provider) : undefined;
         const providerInfo = provider?.info?.();
         const providerHasTicks = providerInfo?.supportedTimeframes?.some((t) => isTickTimeframe(t)) === true;
@@ -869,15 +858,8 @@ export class ChartCell {
         const symbol = this.symbol;
         if (!chart || metadata?.symbol !== symbol) return;
         const session = this.session;
-        if (chart.market.offline) {
-            if (this.unavailableTimeframes().length > 0) {
-                this.unavailableTfs = { symbol, session, choices: [] };
-                this.deps.onTimeframesShown?.(this.id);
-            }
-            return;
-        }
         const revision = ++this.timeframeChoicesRevision;
-        const isAvailable = this.timeframeAvailabilityFor(chart, metadata.market, metadata.info, session);
+        const isAvailable = this.timeframeAvailabilityFor(chart, symbol, metadata.info, session);
         const next: string[] = [];
         for (const tf of this.deps.timeframes?.() ?? []) {
             if (!await isAvailable(tf)) next.push(tf);
@@ -894,27 +876,25 @@ export class ChartCell {
         const chart = this.inner;
         if (!chart) return undefined;
         const symbol = this.symbol;
-        const chartMarket = chart.market;
+        const market = chart.market;
+        const providerRevision = this.providerRevision;
         // A direct chart.setMarket already targets the new symbol while the cell
         // still projects the previous one. Wait for the cell to catch up.
-        if ((chartMarket.symbol ?? symbol) !== symbol) return undefined;
+        if ((market.symbol ?? symbol) !== symbol) return undefined;
         const isCurrent = () => {
             const current = chart.market;
-            return this.inner === chart && this.symbol === symbol
-                && current.symbol === chartMarket.symbol && current.session === chartMarket.session
-                && current.timeframe === chartMarket.timeframe && current.offline === chartMarket.offline;
+            return this.inner === chart && this.symbol === symbol && this.providerRevision === providerRevision
+                && current.symbol === market.symbol && current.session === market.session
+                && current.timeframe === market.timeframe;
         };
-        if (chartMarket.offline) return isCurrent() ? true : undefined;
         // The existing symbol-info cache also shares an in-flight metadata request.
-        let sourceMarket = this.timeframeInfoSymbol(symbol);
-        if (symbol && sourceMarket === null && !chart.data.resolve(symbol)) await chart.data.ready();
+        if (symbol && !chart.data.resolve(symbol)) await chart.data.ready();
         if (!isCurrent()) return undefined;
-        sourceMarket = this.timeframeInfoSymbol(symbol);
-        const info = sourceMarket === null ? undefined : await chart.data.symbolInfo(sourceMarket).catch(() => undefined);
-        if (!isCurrent() || this.timeframeInfoSymbol(symbol) !== sourceMarket) return undefined;
-        const isAvailable = this.timeframeAvailabilityFor(chart, sourceMarket, info, chartMarket.session ?? 'regular');
+        const info = await chart.data.symbolInfo(symbol).catch(() => undefined);
+        if (!isCurrent()) return undefined;
+        const isAvailable = this.timeframeAvailabilityFor(chart, symbol, info, market.session ?? 'regular');
         const available = await isAvailable(tf);
-        return isCurrent() && this.timeframeInfoSymbol(symbol) === sourceMarket ? available : undefined;
+        return isCurrent() ? available : undefined;
     }
 
     /** (Re)derive the pre/post-market shading bands for this cell's market. The bands

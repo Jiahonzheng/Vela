@@ -23,6 +23,8 @@ const CSS = css`@layer vela.chrome {
     text-transform: uppercase;
     color: ${t.fg.bright};
 }
+.vela-tfd-heading + .vela-tfd-ranges,
+.vela-tfd-heading + .vela-tfd-grid { padding-top: 0; }
 .vela-tfd-ranges {
     display: flex;
     gap: 6px;
@@ -39,8 +41,6 @@ const CSS = css`@layer vela.chrome {
     gap: 6px;
     padding-bottom: 4px;
 }
-.vela-tfd-heading + .vela-tfd-ranges,
-.vela-tfd-heading + .vela-tfd-grid { padding-top: 0; }
 .vela-tfd-chip {
     all: unset;
     box-sizing: border-box;
@@ -58,15 +58,15 @@ const CSS = css`@layer vela.chrome {
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
 }
-.vela-tfd-chip:disabled {
-    opacity: 0.38;
-    cursor: not-allowed;
-}
-.vela-tfd-chip:enabled:active { background: ${t.hover}; }
+.vela-tfd-chip:active { background: ${t.hover}; }
 .vela-tfd-chip[data-active='1'] {
     color: ${t.fg.bright};
     border-color: ${t.fg.bright};
     background: ${t.hover};
+}
+.vela-tfd-chip:disabled {
+    opacity: 0.38;
+    cursor: not-allowed;
 }
 
 }`;
@@ -131,8 +131,8 @@ export class TimeframeDrawer {
         for (const tf of opts.timeframes) {
             const chip = doc.createElement('button');
             chip.className = 'vela-tfd-chip';
+            chip.textContent = timeframeLabel(tf, opts.i18n);
             chip.addEventListener('click', () => {
-                if (chip.disabled) return;
                 opts.onTimeframe(tf);
                 this.drawer.hide();
             });
@@ -158,6 +158,7 @@ export class TimeframeDrawer {
         this.drawer.show();
     }
 
+    /** Reproject the current choices, including when metadata arrives while open. */
     refresh(): void {
         const tf = this.opts.currentTimeframe();
         const range = this.opts.activeRange();

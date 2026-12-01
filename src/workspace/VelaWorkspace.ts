@@ -1027,7 +1027,6 @@ export class VelaWorkspace {
         this.offRegistryChange = this.feed.onRegistryChange(() => {
             if (this.destroyed) return;
             for (const cell of this.cellsById.values()) cell.refreshTimeframeMetadata();
-            if (this.activeId) this.projectCellTimeframes(this.activeId);
         });
         // Shortcuts only fire while focus is INSIDE the workspace (the keymap listens
         // on the root) — autofocus makes them work before the first click.

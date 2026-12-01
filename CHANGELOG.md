@@ -16,6 +16,10 @@ All notable changes to Vela, newest first.
 - **Minute-based providers accept whole-minute second intervals.** They convert intervals such as
   120S to minutes and refuse unsupported intervals such as 90S through the existing data fallback.
 
+### Fixed
+
+- **Timeframe controls refresh when provider capabilities change.** An open mobile drawer reflects newly available metadata, and registering, replacing, or removing a data provider refreshes the active chart’s timeframe choices.
+
 ## [0.10.20]
 
 ### Added

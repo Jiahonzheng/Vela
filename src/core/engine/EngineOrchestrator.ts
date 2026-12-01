@@ -732,7 +732,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
             timeframe: m.timeframe,
             bars: m.bars,
             session: m.session,
-            offline: Boolean(m.data?.length),
+            offline: m.data !== undefined,
         };
     }
 
