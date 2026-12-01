@@ -1,8 +1,8 @@
-import { O as OHLCV, V as VisibleRangePreset, b as VisibleRange, c as VelaOptions, I as InputValue, M as MarketDataFeed, d as VelaTheme, N as NativeBackend, e as SymbolPickerFn, f as MarketSession } from './DataProvider-65rbDgtj.js';
-import { S as SyncSetting, V as VelaStorage, C as CellState, W as WidgetHistory, R as ResolvedIndicator, a as StatuslinePart, b as RangePreset, T as TrackSizes, c as VelaShellOptions, d as SyncOptions, e as SyncKind, f as WorkspaceState } from './statusline-model-BHEgkBcm.js';
-export { g as ChartState, D as DrawingToolsState, P as PanelsState, h as SYMBOL_PICKER_DEFAULT_CATEGORIES, i as SymbolPickerCategory, j as SymbolPickerConfig, k as decodeState, l as encodeState, s as sanitizeState } from './statusline-model-BHEgkBcm.js';
+import { O as OHLCV, V as VisibleRangePreset, b as VisibleRange, c as VelaOptions, I as InputValue, M as MarketDataFeed, d as VelaTheme, N as NativeBackend, e as SymbolPickerFn, f as MarketSession } from './DataProvider-BRarvkaE.js';
+import { S as SyncSetting, V as VelaStorage, C as CellState, W as WidgetHistory, R as ResolvedIndicator, a as StatuslinePart, b as RangePreset, T as TrackSizes, c as VelaShellOptions, d as SyncOptions, e as SyncKind, f as WorkspaceState } from './statusline-model-CvS8utqq.js';
+export { g as ChartState, D as DrawingToolsState, P as PanelsState, h as SYMBOL_PICKER_DEFAULT_CATEGORIES, i as SymbolPickerCategory, j as SymbolPickerConfig, k as decodeState, l as encodeState, s as sanitizeState } from './statusline-model-CvS8utqq.js';
 import { a as KeymapManager } from './keymap-BSdeRwJa.js';
-import { I as IndicatorHandle, S as ScriptingEngine, W as WidgetContext, V as Vela, E as ExternalIndicatorEntry, R as ReplayState, b as ReplayBounds, c as VelaEventMap, d as ScriptRun } from './contributions-BIqkavF9.js';
+import { I as IndicatorHandle, S as ScriptingEngine, W as WidgetContext, V as Vela, E as ExternalIndicatorEntry, R as ReplayState, b as ReplayBounds, c as VelaEventMap, d as ScriptRun } from './contributions-740IagNI.js';
 import { b as LocalizationOptions, M as MessageLike, T as Translator, c as LocaleChangedEvent } from './types-65q8U9PE.js';
 import '@luxalgo/vela-ui/theme';
 
@@ -204,6 +204,7 @@ declare class ChartCell {
     /** The current symbol's metadata, shared by the pickers and quick entry. */
     private timeframeMetadata;
     private timeframeChoicesRevision;
+    private providerRevision;
     /** Timeframe choices the active symbol's source cannot serve. */
     private unavailableTfs;
     private inner;
@@ -300,10 +301,8 @@ declare class ChartCell {
     /** Re-read the symbol's metadata: session posture (RTH/ETH toggle, shading) and its
      *  trading zone (the exchange rule). Async — the workspace re-projects when a verdict lands. */
     private refreshSymbolMetadata;
-    /** Re-probe provider metadata after the shared provider registry changes. */
+    /** @internal Recheck timeframe capabilities after the provider registry changes. */
     refreshTimeframeMetadata(): void;
-    /** Resolve a provider-qualified metadata key when the current listing is unambiguous. */
-    private timeframeInfoSymbol;
     /** Registered series adapters take precedence over the provider's symbol metadata. */
     private timeframeAvailabilityFor;
     /** @internal Reproject workspace presets and favorites after metadata or saved choices change. */

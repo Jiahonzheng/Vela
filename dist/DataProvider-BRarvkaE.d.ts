@@ -1,4 +1,4 @@
-import { M as MessageLike, T as Translator, m as TextDirection, b as LocalizationOptions } from './types-65q8U9PE.cjs';
+import { M as MessageLike, T as Translator, m as TextDirection, b as LocalizationOptions } from './types-65q8U9PE.js';
 import { ThemeSettings, UiTheme } from '@luxalgo/vela-ui/theme';
 
 /**
@@ -3141,8 +3141,8 @@ interface SymbolInfo {
     /**
      * The timeframes the source serves for this symbol. Timeframe strings use the uppercase
      * canonical form: `'1D'` (or `'D'`), `'W'`, `'1M'` (or `'M'`), `'3M'`, `'12M'`, or bare
-     * minutes such as `'60'`. Keep these strings canonical. When absent, the workspace
-     * offers its usual timeframe choices. `info().supportedTimeframes` is informational.
+     * minutes such as `'60'`. Never lowercase: `'1m'` is one minute, not one month. Absent ⇒
+     * the provider's `info().supportedTimeframes`, if any.
      */
     timeframes?: {
         /** The finest timeframe served. Every coarser one is served too, unless `list` is present. */

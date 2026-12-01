@@ -1,4 +1,4 @@
-import { LEGEND_AT_TOP_ATTR, priceStyleMessage, parseSymbol, priceStyleIds, PRICE_STYLE_UNAVAILABLE, BUILTIN_PRICE_STYLES, isGroupRow, defaultMemberOf, groupKeyOf, groupMembers, normalizeSession, Vela, MultiProviderFeed, compareDescriptor, TypedEventBus, registerBuiltinChartTypes, resolveTheme, createCustomMark, createAttributionMark, DrawingToolbar, relabelAttributionMark, applyAttributionMarkTheme, sharedBarStore, CANDLE_OVERRIDE_KEYS, withAlpha } from './chunk-64LTARUM.js';
+import { LEGEND_AT_TOP_ATTR, priceStyleMessage, parseSymbol, priceStyleIds, PRICE_STYLE_UNAVAILABLE, BUILTIN_PRICE_STYLES, isGroupRow, defaultMemberOf, groupKeyOf, groupMembers, normalizeSession, Vela, compareDescriptor, TypedEventBus, MultiProviderFeed, registerBuiltinChartTypes, resolveTheme, createCustomMark, createAttributionMark, DrawingToolbar, relabelAttributionMark, applyAttributionMarkTheme, sharedBarStore, CANDLE_OVERRIDE_KEYS, withAlpha } from './chunk-ZWIBWWHE.js';
 import { resolveTopbarComposition, injectChromeStyles, topbarActionOverride, TOPBAR_BUILTIN_IDS, widgetActions, tzButtonLabel, SecondClock, resolveTimezone, timezoneMenuRows, clockCorrection, SidePanel, sidePanels, DEFAULT_PANEL_ORDER, symbolRanking, iconAt, SESSION_OFF, SESSION_POST, SESSION_PRE, paneScaleAt, drawingMenuItems, drawingActions, composeMenu, priceAxisItems, scaleChoiceOf, priceOnlyState, timeAxisItems, bodyItems, DRAWING_ACTION_PREFIX, drawingMenuActions, scaleWrites, invertWrite, settingsSectionOf, resolveEngines, legendActionsProviderFor, legendCalloutsProviderFor, drawingActionsProviderFor, normalizeTimezone, matchSeriesAdapter, isExchangeTimezone, priceStyleApplies, CATEGORICAL, inputDeltas, statePersistenceHandlers, topbarHas, buildToolbar, shellDefaults, rendererDefaults, toolbarWithActions, getDrawingType, mobilePlacement, widgetAttachments, chartType, icon, nativeIndicatorEntry, svg16 as svg16$1, composeSidebar, categoricalColor } from './chunk-TJPE5FCH.js';
 import { registerIcon, svg16, applyPlotOverlayTokens, ensureUIHost, KeymapManager, isEditableTarget } from './chunk-LSLQHLRG.js';
 import { msg, sourceText, textOf, localizeNumberText, englishTranslator, sliceGraphemes, tickDecimals, LocaleState, pickLocalization, eventTimeText, withValues } from './chunk-QFAGOXE7.js';
@@ -6497,6 +6497,7 @@ var ChartCell = class {
     /** The current symbol's metadata, shared by the pickers and quick entry. */
     this.timeframeMetadata = null;
     this.timeframeChoicesRevision = 0;
+    this.providerRevision = 0;
     /** Timeframe choices the active symbol's source cannot serve. */
     this.unavailableTfs = null;
     /** Keeps the session shading on the symbol's real calendar (see {@link SessionShadingTracker}). */
@@ -6832,18 +6833,13 @@ var ChartCell = class {
     const chart = this.inner;
     if (!chart || !symbol) return;
     this.metadataProbeSymbol = symbol;
-    const market = this.timeframeInfoSymbol(symbol);
-    const infoSymbol = market ?? symbol;
-    void chart.data.symbolInfo(infoSymbol).then((si) => {
-      if (this.inner !== chart || this.metadataProbeSymbol !== symbol) return;
+    const providerRevision = this.providerRevision;
+    void chart.data.symbolInfo(symbol).then((si) => {
+      if (this.inner !== chart || this.metadataProbeSymbol !== symbol || this.providerRevision !== providerRevision) return;
       if (si === void 0 && retry) {
         void chart.data.ready().then(() => {
-          if (this.inner === chart && this.metadataProbeSymbol === symbol) this.refreshSymbolMetadata(symbol, false);
+          if (this.inner === chart && this.metadataProbeSymbol === symbol && this.providerRevision === providerRevision) this.refreshSymbolMetadata(symbol, false);
         });
-        return;
-      }
-      if (this.timeframeInfoSymbol(symbol) !== market) {
-        this.refreshSymbolMetadata(symbol, false);
         return;
       }
       if (this.state.symbol !== symbol) return;
@@ -6862,24 +6858,19 @@ var ChartCell = class {
         this.pushSettingsSections();
       }
       this.refreshSessionShading();
-      this.timeframeMetadata = { symbol, market, info: market === null ? void 0 : si };
+      this.timeframeMetadata = { symbol, info: si };
       void this.refreshTimeframeChoices();
     });
   }
-  /** Re-probe provider metadata after the shared provider registry changes. */
+  /** @internal Recheck timeframe capabilities after the provider registry changes. */
   refreshTimeframeMetadata() {
+    ++this.providerRevision;
+    ++this.timeframeChoicesRevision;
     this.refreshSymbolMetadata();
   }
-  /** Resolve a provider-qualified metadata key when the current listing is unambiguous. */
-  timeframeInfoSymbol(symbol) {
-    const feed = this.deps.feed;
-    if (!this.inner || this.inner.market.offline || !(feed instanceof MultiProviderFeed)) return null;
-    const resolved = feed.resolveUnambiguousSymbol(symbol);
-    return resolved ? `${resolved.provider}:${resolved.ticker}` : null;
-  }
   /** Registered series adapters take precedence over the provider's symbol metadata. */
-  timeframeAvailabilityFor(chart, market, si, session) {
-    const resolved = market ? chart.data.resolve(market) : null;
+  timeframeAvailabilityFor(chart, symbol, si, session) {
+    const resolved = chart.data.resolve(symbol);
     const provider = resolved ? chart.data.providerInstance(resolved.provider) : void 0;
     const providerInfo = provider?.info?.();
     const providerHasTicks = providerInfo?.supportedTimeframes?.some((t24) => isTickTimeframe(t24)) === true;
@@ -6920,15 +6911,8 @@ var ChartCell = class {
     const symbol = this.symbol;
     if (!chart || metadata?.symbol !== symbol) return;
     const session = this.session;
-    if (chart.market.offline) {
-      if (this.unavailableTimeframes().length > 0) {
-        this.unavailableTfs = { symbol, session, choices: [] };
-        this.deps.onTimeframesShown?.(this.id);
-      }
-      return;
-    }
     const revision = ++this.timeframeChoicesRevision;
-    const isAvailable = this.timeframeAvailabilityFor(chart, metadata.market, metadata.info, session);
+    const isAvailable = this.timeframeAvailabilityFor(chart, symbol, metadata.info, session);
     const next = [];
     for (const tf of this.deps.timeframes?.() ?? []) {
       if (!await isAvailable(tf)) next.push(tf);
@@ -6944,22 +6928,20 @@ var ChartCell = class {
     const chart = this.inner;
     if (!chart) return void 0;
     const symbol = this.symbol;
-    const chartMarket = chart.market;
-    if ((chartMarket.symbol ?? symbol) !== symbol) return void 0;
+    const market = chart.market;
+    const providerRevision = this.providerRevision;
+    if ((market.symbol ?? symbol) !== symbol) return void 0;
     const isCurrent = () => {
       const current = chart.market;
-      return this.inner === chart && this.symbol === symbol && current.symbol === chartMarket.symbol && current.session === chartMarket.session && current.timeframe === chartMarket.timeframe && current.offline === chartMarket.offline;
+      return this.inner === chart && this.symbol === symbol && this.providerRevision === providerRevision && current.symbol === market.symbol && current.session === market.session && current.timeframe === market.timeframe;
     };
-    if (chartMarket.offline) return isCurrent() ? true : void 0;
-    let sourceMarket = this.timeframeInfoSymbol(symbol);
-    if (symbol && sourceMarket === null && !chart.data.resolve(symbol)) await chart.data.ready();
+    if (symbol && !chart.data.resolve(symbol)) await chart.data.ready();
     if (!isCurrent()) return void 0;
-    sourceMarket = this.timeframeInfoSymbol(symbol);
-    const info = sourceMarket === null ? void 0 : await chart.data.symbolInfo(sourceMarket).catch(() => void 0);
-    if (!isCurrent() || this.timeframeInfoSymbol(symbol) !== sourceMarket) return void 0;
-    const isAvailable = this.timeframeAvailabilityFor(chart, sourceMarket, info, chartMarket.session ?? "regular");
+    const info = await chart.data.symbolInfo(symbol).catch(() => void 0);
+    if (!isCurrent()) return void 0;
+    const isAvailable = this.timeframeAvailabilityFor(chart, symbol, info, market.session ?? "regular");
     const available = await isAvailable(tf);
-    return isCurrent() && this.timeframeInfoSymbol(symbol) === sourceMarket ? available : void 0;
+    return isCurrent() ? available : void 0;
   }
   /** (Re)derive the pre/post-market shading bands for this cell's market. The bands
    *  expand locally from the symbol's session vocabulary, so they paint as soon as
@@ -9582,6 +9564,8 @@ var CSS17 = css`@layer vela.chrome {
     text-transform: uppercase;
     color: ${t.fg.bright};
 }
+.vela-tfd-heading + .vela-tfd-ranges,
+.vela-tfd-heading + .vela-tfd-grid { padding-top: 0; }
 .vela-tfd-ranges {
     display: flex;
     gap: 6px;
@@ -9598,8 +9582,6 @@ var CSS17 = css`@layer vela.chrome {
     gap: 6px;
     padding-bottom: 4px;
 }
-.vela-tfd-heading + .vela-tfd-ranges,
-.vela-tfd-heading + .vela-tfd-grid { padding-top: 0; }
 .vela-tfd-chip {
     all: unset;
     box-sizing: border-box;
@@ -9617,15 +9599,15 @@ var CSS17 = css`@layer vela.chrome {
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
 }
-.vela-tfd-chip:disabled {
-    opacity: 0.38;
-    cursor: not-allowed;
-}
-.vela-tfd-chip:enabled:active { background: ${t.hover}; }
+.vela-tfd-chip:active { background: ${t.hover}; }
 .vela-tfd-chip[data-active='1'] {
     color: ${t.fg.bright};
     border-color: ${t.fg.bright};
     background: ${t.hover};
+}
+.vela-tfd-chip:disabled {
+    opacity: 0.38;
+    cursor: not-allowed;
 }
 
 }`;
@@ -9666,8 +9648,8 @@ var TimeframeDrawer = class {
     for (const tf of opts.timeframes) {
       const chip = doc.createElement("button");
       chip.className = "vela-tfd-chip";
+      chip.textContent = timeframeLabel(tf, opts.i18n);
       chip.addEventListener("click", () => {
-        if (chip.disabled) return;
         opts.onTimeframe(tf);
         this.drawer.hide();
       });
@@ -9689,6 +9671,7 @@ var TimeframeDrawer = class {
     this.refresh();
     this.drawer.show();
   }
+  /** Reproject the current choices, including when metadata arrives while open. */
   refresh() {
     const tf = this.opts.currentTimeframe();
     const range = this.opts.activeRange();
@@ -11461,7 +11444,6 @@ var VelaWorkspace = class {
     this.offRegistryChange = this.feed.onRegistryChange(() => {
       if (this.destroyed) return;
       for (const cell of this.cellsById.values()) cell.refreshTimeframeMetadata();
-      if (this.activeId) this.projectCellTimeframes(this.activeId);
     });
     if (opts.autofocus) this.refocusActive();
     if (opts.indicators !== void 0) {

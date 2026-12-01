@@ -10199,23 +10199,6 @@ var ProviderRegistry = class {
     }
     return null;
   }
-  /** Resolve a market for shared UI when attribution to one provider is known. */
-  resolveUnambiguous(raw) {
-    const { provider, ticker } = this.parse(raw);
-    if (provider && this.entries.has(provider)) return this.resolve(raw);
-    if (this.entries.size > 1) {
-      if (!this.allSettled()) return null;
-      const normalized = normTicker(ticker);
-      let found = false;
-      for (const entry of this.entries.values()) {
-        const matches = provider ? entry.prefixIndex?.has(`${provider}:${normalized}`) : entry.index?.has(normalized);
-        if (!matches) continue;
-        if (found) return null;
-        found = true;
-      }
-    }
-    return this.resolve(raw, { lenient: true });
-  }
   /** What a resolved descriptor LOADS: itself — unless it is a GROUP row (listed, never
    *  served), which loads its default member (single `default`, else first listed). A
    *  memberless group keeps its own ticker and fails downstream like any unknown symbol. */
@@ -10987,7 +10970,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
       timeframe: m.timeframe,
       bars: m.bars,
       session: m.session,
-      offline: Boolean(m.data?.length)
+      offline: m.data !== void 0
     };
   }
   /**
@@ -13997,10 +13980,6 @@ var MultiProviderFeed = class {
   }
   resolveSymbol(raw) {
     return this.registry.resolve(raw, { default: this.primaryProvider });
-  }
-  /** @internal Resolve capability metadata without using a different cell's default venue. */
-  resolveUnambiguousSymbol(raw) {
-    return this.registry.resolveUnambiguous(raw);
   }
   /**
    * The DISPLAY prefix for `raw` — the descriptor's LISTING prefix when the data
