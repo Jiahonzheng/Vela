@@ -1,6 +1,6 @@
-import { a as SymbolDescriptor, D as DataProvider, W as WallClock, V as VisibleRangePreset } from './DataProvider-DZFGxCEb.cjs';
-import { S as ScriptingEngine, T as TopbarComposition, a as SidebarComposition, V as Vela } from './contributions-D_zmEYp-.cjs';
-import { M as MessageLike, T as Translator } from './types-65q8U9PE.cjs';
+import { a as SymbolDescriptor, D as DataProvider, W as WallClock, V as VisibleRangePreset, M as MarketSession } from './DataProvider-B1zyaKEE.cjs';
+import { S as ScriptingEngine, T as TopbarComposition, a as SidebarComposition, V as Vela } from './contributions-Zj9EyPyB.cjs';
+import { M as MessageLike, T as Translator } from './types-BHpzcb34.cjs';
 
 /** The linkable dimensions. `crosshair` mirrors the pointer time onto same-group
  *  cells as GHOST crosshairs (renderers without the optional `setExternalCrosshair`
@@ -67,7 +67,7 @@ interface CellState {
     timeframe?: string;
     priceStyle?: string;
     bars?: number;
-    /** Trading session shown (`'extended'` persisted; absent = regular, the default). */
+    /** Trading session shown (`'extended'` and `'all'` persisted; absent = regular, the default). */
     session?: string;
     /** Symbol watermark visibility — a per-chart display pref. */
     watermark?: boolean;
@@ -473,8 +473,8 @@ interface BottombarOptions {
     clock?: WallClock;
     onRange: (preset: RangePreset) => void;
     onTimezone: (zone: string) => void;
-    /** RTH/ETH toggled by the user. Fires only while the toggle is ENABLED (see {@link Bottombar.setSession}). */
-    onSession?: (session: 'regular' | 'extended') => void;
+    /** A session picked in the session dropdown, which shows only on a market that has sessions (see {@link Bottombar.setSession}). */
+    onSession?: (session: MarketSession) => void;
     onSettingsClick?: () => void;
     /** The workspace's translator (labels, the clock, the zone menu). Absent: English. */
     i18n?: Translator;
@@ -487,8 +487,14 @@ declare class Bottombar {
     private readonly tzMenu;
     private readonly settingsTip;
     private readonly rangeButtons;
-    private readonly sessionButtons;
-    private sessionEl;
+    private readonly sessionButton;
+    private readonly sessionSep;
+    private readonly sessionLabelEl;
+    private readonly sessionMenu;
+    /** The session the dropdown shows as picked. */
+    private sessionShown;
+    /** Whether the all-hours choice is offered (see {@link setSession}). */
+    private sessionAll;
     private timezone;
     private exchangeTimezone;
     private readonly unsubClock;
@@ -508,14 +514,20 @@ declare class Bottombar {
     setActiveRange(id: string | null): void;
     /**
      * Reflect the ACTIVE chart's session posture. `enabled: false` (a continuous
-     * market, or metadata not landed yet) HIDES the toggle entirely — RTH/ETH is
-     * meaningless there. Enabled, the chips appear and the active one tracks the
-     * chart's current session.
+     * market, or metadata not landed yet) HIDES the dropdown entirely — a session is
+     * meaningless there. Enabled, its trigger reads the chart's current session and its
+     * menu lists the regular and the extended sessions. `all: true` (the symbol declares
+     * an all-hours tape) adds the all-hours row; without it an `all` session reads as
+     * the extended tape it shows.
      */
     setSession(state: {
-        session: 'regular' | 'extended';
+        session: MarketSession;
         enabled: boolean;
+        all?: boolean;
     }): void;
+    /** The trigger's label and the menu's rows, from the picked session and what the symbol offers. */
+    private renderSession;
+    private sessionItems;
     destroy(): void;
     private tzItems;
     private t;

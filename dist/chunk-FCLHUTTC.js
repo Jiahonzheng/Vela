@@ -1,5 +1,5 @@
-import { LEGEND_AT_TOP_ATTR, priceStyleMessage, parseSymbol, priceStyleIds, PRICE_STYLE_UNAVAILABLE, BUILTIN_PRICE_STYLES, isGroupRow, defaultMemberOf, groupKeyOf, groupMembers, normalizeSession, Vela, compareDescriptor, TypedEventBus, MultiProviderFeed, registerBuiltinChartTypes, resolveTheme, createCustomMark, createAttributionMark, DrawingToolbar, relabelAttributionMark, applyAttributionMarkTheme, sharedBarStore, CANDLE_OVERRIDE_KEYS, withAlpha } from './chunk-BVZUSH4U.js';
-import { resolveTopbarComposition, injectChromeStyles, topbarActionOverride, TOPBAR_BUILTIN_IDS, widgetActions, tzButtonLabel, SecondClock, resolveTimezone, timezoneMenuRows, clockCorrection, SidePanel, sidePanels, DEFAULT_PANEL_ORDER, symbolRanking, iconAt, SESSION_OFF, SESSION_POST, SESSION_PRE, paneScaleAt, drawingMenuItems, drawingActions, composeMenu, priceAxisItems, scaleChoiceOf, priceOnlyState, timeAxisItems, bodyItems, DRAWING_ACTION_PREFIX, drawingMenuActions, scaleWrites, invertWrite, settingsSectionOf, resolveEngines, legendActionsProviderFor, legendCalloutsProviderFor, drawingActionsProviderFor, normalizeTimezone, isTickTimeframe, matchSeriesAdapter, isExchangeTimezone, priceStyleApplies, CATEGORICAL, inputDeltas, statePersistenceHandlers, timeframeToMs, topbarHas, buildToolbar, shellDefaults, rendererDefaults, toolbarWithActions, getDrawingType, mobilePlacement, widgetAttachments, chartType, isVariableDurationTimeframe, icon, nativeIndicatorEntry, svg16 as svg16$1, composeSidebar, categoricalColor } from './chunk-I4Y2VR7Z.js';
+import { LEGEND_AT_TOP_ATTR, priceStyleMessage, parseSymbol, priceStyleIds, PRICE_STYLE_UNAVAILABLE, BUILTIN_PRICE_STYLES, isGroupRow, defaultMemberOf, groupKeyOf, groupMembers, normalizeSession, Vela, declaresAllSession, effectiveSession, compareDescriptor, TypedEventBus, MultiProviderFeed, registerBuiltinChartTypes, resolveTheme, createCustomMark, createAttributionMark, DrawingToolbar, relabelAttributionMark, applyAttributionMarkTheme, sharedBarStore, CANDLE_OVERRIDE_KEYS, withAlpha } from './chunk-EX64DDAU.js';
+import { resolveTopbarComposition, injectChromeStyles, topbarActionOverride, TOPBAR_BUILTIN_IDS, widgetActions, tzButtonLabel, SecondClock, resolveTimezone, timezoneMenuRows, clockCorrection, SidePanel, sidePanels, DEFAULT_PANEL_ORDER, symbolRanking, iconAt, SESSION_OFF, SESSION_OVERNIGHT, SESSION_POST, SESSION_PRE, paneScaleAt, drawingMenuItems, drawingActions, composeMenu, priceAxisItems, scaleChoiceOf, priceOnlyState, timeAxisItems, bodyItems, DRAWING_ACTION_PREFIX, drawingMenuActions, scaleWrites, invertWrite, settingsSectionOf, resolveEngines, legendActionsProviderFor, legendCalloutsProviderFor, drawingActionsProviderFor, normalizeTimezone, isTickTimeframe, matchSeriesAdapter, isExchangeTimezone, priceStyleApplies, CATEGORICAL, inputDeltas, statePersistenceHandlers, timeframeToMs, topbarHas, buildToolbar, shellDefaults, rendererDefaults, toolbarWithActions, getDrawingType, mobilePlacement, widgetAttachments, chartType, isVariableDurationTimeframe, icon, nativeIndicatorEntry, svg16 as svg16$1, composeSidebar, categoricalColor } from './chunk-ZR65VNAE.js';
 import { registerIcon, svg16, applyPlotOverlayTokens, ensureUIHost, KeymapManager, isEditableTarget } from './chunk-LSLQHLRG.js';
 import { msg, sourceText, textOf, localizeNumberText, englishTranslator, sliceGraphemes, tickDecimals, LocaleState, pickLocalization, eventTimeText, withValues } from './chunk-QFAGOXE7.js';
 import { baseOf } from './chunk-W4EJWLEO.js';
@@ -1240,23 +1240,23 @@ var CSS3 = css`@layer vela.chrome {
     cursor: pointer;
 }
 .vela-bb-tz:hover { background: ${t.hover}; }
-.vela-bb-session { display: inline-flex; border: 1px solid ${t.border.strong}; border-radius: ${t.radius.sm}; overflow: hidden; margin-inline-start: 6px; }
-.vela-bb-session-btn {
+/* Between the time zone and the session dropdown; shown and hidden with the latter. */
+.vela-bb-sep { width: 1px; height: 16px; margin: 0 4px; flex: none; background: ${t.border.strong}; }
+.vela-bb-session {
     all: unset;
     box-sizing: border-box;
-    height: 24px;
+    height: 26px;
     display: inline-flex;
     align-items: center;
+    gap: 4px;
     padding: 0 8px;
-    color: ${t.fg.muted};
-    font-size: 11px;
+    border-radius: ${t.radius.sm};
     font-weight: 600;
+    color: ${t.fg.bright};
     cursor: pointer;
 }
-.vela-bb-session-btn:disabled { cursor: not-allowed; opacity: 0.55; }
-.vela-bb-session-btn:not(:disabled):hover { background: ${t.hover}; color: ${t.fg.bright}; }
-.vela-bb-session-btn.is-active { color: ${t.fg}; background: ${t.surface.elev}; }
-.vela-bb-session-btn.is-active:disabled { opacity: 0.8; }
+.vela-bb-session:hover { background: ${t.hover}; }
+.vela-bb-session-caret { display: inline-flex; color: ${t.fg.muted}; font-size: 10px; }
 .vela-bb-settings {
     all: unset;
     box-sizing: border-box;
@@ -1277,10 +1277,17 @@ var CSS3 = css`@layer vela.chrome {
 var TEXT3 = {
   timeZone: msg("widget.bottombar.timeZone", "Time zone"),
   session: msg("widget.bottombar.session", "Session — regular (RTH) vs extended (ETH) hours"),
+  sessionAll: msg("widget.bottombar.sessionAll", "Session — regular (RTH), extended (ETH) or all (ALL) hours"),
   regular: msg("widget.bottombar.regular", "RTH"),
   extended: msg("widget.bottombar.extended", "ETH"),
+  all: msg("widget.bottombar.all", "ALL"),
+  regularHours: msg("widget.bottombar.session.regular", "Regular trading hours"),
+  extendedHours: msg("widget.bottombar.session.extended", "Extended trading hours"),
+  allHours: msg("widget.bottombar.session.all", "All hours"),
   chartSettings: msg("widget.bottombar.chartSettings", "Chart settings")
 };
+var SESSION_SHORT = { regular: TEXT3.regular, extended: TEXT3.extended, all: TEXT3.all };
+var SESSION_LONG = { regular: TEXT3.regularHours, extended: TEXT3.extendedHours, all: TEXT3.allHours };
 var RANGE_LABELS = {
   "1D": msg("widget.bottombar.range.1d", "1D"),
   "7D": msg("widget.bottombar.range.7d", "7D"),
@@ -1299,8 +1306,10 @@ var Bottombar = class {
   constructor(host, opts) {
     this.settingsTip = null;
     this.rangeButtons = /* @__PURE__ */ new Map();
-    this.sessionButtons = /* @__PURE__ */ new Map();
-    this.sessionEl = null;
+    /** The session the dropdown shows as picked. */
+    this.sessionShown = "regular";
+    /** Whether the all-hours choice is offered (see {@link setSession}). */
+    this.sessionAll = false;
     this.i18n = opts.i18n ?? null;
     this.timezone = opts.timezone;
     this.exchangeTimezone = opts.exchangeTimezone;
@@ -1329,24 +1338,21 @@ var Bottombar = class {
     this.tzLabelEl = doc.createElement("span");
     this.tzLabelEl.textContent = tzButtonLabel(this.displayZone);
     this.tzButton.append(this.clockEl, this.tzLabelEl);
-    const session = doc.createElement("span");
+    const session = doc.createElement("button");
     session.className = "vela-bb-session";
-    this.sessionEl = session;
     session.style.display = "none";
-    session.title = this.t(TEXT3.session);
-    for (const [key, label] of [["regular", TEXT3.regular], ["extended", TEXT3.extended]]) {
-      const b = doc.createElement("button");
-      b.className = "vela-bb-session-btn" + (key === "regular" ? " is-active" : "");
-      b.textContent = this.t(label);
-      b.disabled = true;
-      b.addEventListener("click", () => {
-        if (b.disabled) return;
-        this.setSession({ session: key, enabled: true });
-        opts.onSession?.(key);
-      });
-      this.sessionButtons.set(key, b);
-      session.appendChild(b);
-    }
+    session.setAttribute("aria-label", this.t(TEXT3.session));
+    this.sessionButton = session;
+    this.sessionLabelEl = doc.createElement("span");
+    this.sessionLabelEl.textContent = this.t(SESSION_SHORT.regular);
+    const caret = doc.createElement("span");
+    caret.className = "vela-bb-session-caret";
+    caret.appendChild(iconEl("chevron-down", doc));
+    session.append(this.sessionLabelEl, caret);
+    this.sessionSep = doc.createElement("span");
+    this.sessionSep.className = "vela-bb-sep";
+    this.sessionSep.setAttribute("aria-hidden", "true");
+    this.sessionSep.style.display = "none";
     const settingsBtn = doc.createElement("button");
     this.settingsBtn = settingsBtn;
     settingsBtn.className = "vela-bb-settings";
@@ -1354,7 +1360,7 @@ var Bottombar = class {
     settingsBtn.setAttribute("aria-label", this.t(TEXT3.chartSettings));
     if (opts.onSettingsClick) settingsBtn.addEventListener("click", opts.onSettingsClick);
     this.settingsTip = new Tooltip(settingsBtn, { content: this.t(TEXT3.chartSettings), triggerId: "vela-bb-settings", host });
-    this.el.append(spacer, this.tzButton, session, settingsBtn);
+    this.el.append(spacer, this.tzButton, this.sessionSep, session, settingsBtn);
     host.appendChild(this.el);
     this.tzMenu = new DropdownMenu({
       trigger: this.tzButton,
@@ -1366,6 +1372,19 @@ var Bottombar = class {
       onSelect: (zone) => {
         this.setTimezone(zone, this.exchangeTimezone);
         opts.onTimezone(zone);
+      }
+    });
+    this.sessionMenu = new DropdownMenu({
+      trigger: this.sessionButton,
+      triggerId: "vela-bb-session",
+      host,
+      side: "top",
+      align: "end",
+      items: this.sessionItems(),
+      onSelect: (id) => {
+        const picked = id;
+        this.setSession({ session: picked, enabled: true, all: this.sessionAll });
+        opts.onSession?.(picked);
       }
     });
     this.tick();
@@ -1399,20 +1418,36 @@ var Bottombar = class {
   }
   /**
    * Reflect the ACTIVE chart's session posture. `enabled: false` (a continuous
-   * market, or metadata not landed yet) HIDES the toggle entirely — RTH/ETH is
-   * meaningless there. Enabled, the chips appear and the active one tracks the
-   * chart's current session.
+   * market, or metadata not landed yet) HIDES the dropdown entirely — a session is
+   * meaningless there. Enabled, its trigger reads the chart's current session and its
+   * menu lists the regular and the extended sessions. `all: true` (the symbol declares
+   * an all-hours tape) adds the all-hours row; without it an `all` session reads as
+   * the extended tape it shows.
    */
   setSession(state) {
-    if (this.sessionEl) this.sessionEl.style.display = state.enabled ? "" : "none";
-    for (const [key, b] of this.sessionButtons) {
-      b.disabled = !state.enabled;
-      b.classList.toggle("is-active", key === (state.enabled ? state.session : "regular"));
-    }
+    const all = state.enabled && state.all === true;
+    const shown = !state.enabled ? "regular" : state.session === "all" && !all ? "extended" : state.session;
+    this.sessionButton.style.display = state.enabled ? "" : "none";
+    this.sessionSep.style.display = state.enabled ? "" : "none";
+    if (all === this.sessionAll && shown === this.sessionShown) return;
+    this.sessionAll = all;
+    this.sessionShown = shown;
+    this.renderSession();
+  }
+  /** The trigger's label and the menu's rows, from the picked session and what the symbol offers. */
+  renderSession() {
+    this.sessionButton.setAttribute("aria-label", this.t(this.sessionAll ? TEXT3.sessionAll : TEXT3.session));
+    this.sessionLabelEl.textContent = this.t(SESSION_SHORT[this.sessionShown]);
+    this.sessionMenu.setItems(this.sessionItems());
+  }
+  sessionItems() {
+    const offered = this.sessionAll ? ["regular", "extended", "all"] : ["regular", "extended"];
+    return offered.map((id) => ({ id, label: this.t(SESSION_LONG[id]), hint: this.t(SESSION_SHORT[id]), checked: id === this.sessionShown }));
   }
   destroy() {
     this.unsubClock();
     this.tzMenu.destroy();
+    this.sessionMenu.destroy();
     this.settingsTip?.destroy();
     this.el.remove();
   }
@@ -1426,9 +1461,7 @@ var Bottombar = class {
   relocalize() {
     for (const [id, b] of this.rangeButtons) b.textContent = this.t(RANGE_LABELS[id] ?? id);
     this.tzButton.setAttribute("aria-label", this.t(TEXT3.timeZone));
-    if (this.sessionEl) this.sessionEl.title = this.t(TEXT3.session);
-    this.sessionButtons.get("regular").textContent = this.t(TEXT3.regular);
-    this.sessionButtons.get("extended").textContent = this.t(TEXT3.extended);
+    this.renderSession();
     this.settingsBtn.setAttribute("aria-label", this.t(TEXT3.chartSettings));
     this.settingsTip?.setContent(this.t(TEXT3.chartSettings));
     this.tzMenu.setItems(this.tzItems());
@@ -4553,7 +4586,7 @@ function sanitizeCell(raw) {
   if (typeof c.timeframe === "string") out.timeframe = c.timeframe;
   if (typeof c.priceStyle === "string") out.priceStyle = c.priceStyle;
   if (typeof c.bars === "number" && Number.isFinite(c.bars) && c.bars > 0) out.bars = c.bars;
-  if (c.session === "regular" || c.session === "extended") out.session = c.session;
+  if (c.session === "regular" || c.session === "extended" || c.session === "all") out.session = c.session;
   if (typeof c.watermark === "boolean") out.watermark = c.watermark;
   if (typeof c.replayWatermark === "boolean") out.replayWatermark = c.replayWatermark;
   if (typeof c.indicatorTitles === "boolean") out.indicatorTitles = c.indicatorTitles;
@@ -5010,6 +5043,7 @@ var MARKET_LABELS = {
   pre: msg("widget.statusline.market.pre", "Pre-Market"),
   post: msg("widget.statusline.market.post", "Post-Market"),
   extended: msg("widget.statusline.market.extended", "Extended Hours"),
+  overnight: msg("widget.statusline.market.overnight", "Overnight"),
   closed: msg("widget.statusline.market.closed", "Market Closed"),
   holiday: msg("widget.statusline.market.holiday", "Market Holiday")
 };
@@ -5022,6 +5056,7 @@ var MARKET_INKS = {
   pre: SESSION_PRE,
   post: SESSION_POST,
   extended: SESSION_POST,
+  overnight: SESSION_OVERNIGHT,
   closed: SESSION_OFF,
   holiday: SESSION_OFF
 };
@@ -5789,8 +5824,11 @@ function parseSessionSpec(si) {
     if (ext.start >= regular.end && ext.end >= regular.end) return { regular, extended: ext, overnight: true, timezone };
     return { regular, extended: { start: 0, end: 1440 }, overnight: false, timezone };
   }
-  const extended = ext && ext.start <= regular.start && ext.end >= regular.end ? ext : { start: 0, end: 1440 };
-  return { regular, extended, overnight: false, timezone };
+  const declared = ext !== null && ext.start <= regular.start && ext.end >= regular.end;
+  const extended = declared ? ext : { start: 0, end: 1440 };
+  const all = declared ? parseWindow(si?.["session_all"], true) : null;
+  const contains = all !== null && all.end >= extended.end && (all.start >= all.end || all.start <= extended.start);
+  return { regular, extended, overnight: false, ...all && contains ? { all } : {}, timezone };
 }
 var dtfCache = /* @__PURE__ */ new Map();
 function civilFormatter(tz) {
@@ -5837,12 +5875,15 @@ function mergeAbutting(bands) {
   }
   return out;
 }
-function expandSessionZones(spec, from, to) {
+function expandSessionZones(spec, from, to, allHours = false) {
   const pre = [];
   const post = [];
   const extended = [];
+  const all = allHours ? spec.all : void 0;
+  const wraps = all !== void 0 && all.start >= all.end;
+  const overnight = [];
   const dtf = civilFormatter(spec.timezone);
-  if (!dtf || !Number.isFinite(from) || !Number.isFinite(to)) return { pre, post, extended };
+  if (!dtf || !Number.isFinite(from) || !Number.isFinite(to)) return { pre, post, extended, ...all ? { overnight } : {} };
   const seen = /* @__PURE__ */ new Set();
   for (let cursor = from - DAY_MS; cursor < to + DAY_MS; cursor += DAY_MS) {
     const civil = civilParts(dtf, cursor);
@@ -5850,7 +5891,7 @@ function expandSessionZones(spec, from, to) {
     if (!Number.isFinite(key) || seen.has(key)) continue;
     seen.add(key);
     const sunday = civil.weekday === "Sun";
-    if (civil.weekday === "Sat" || sunday && !spec.overnight) continue;
+    if (civil.weekday === "Sat" || sunday && !spec.overnight && !wraps) continue;
     const naive = Date.UTC(civil.year, civil.month - 1, civil.day);
     const noonGuess = naive + 720 * MINUTE_MS;
     const atNoon = civilParts(dtf, noonGuess);
@@ -5864,10 +5905,19 @@ function expandSessionZones(spec, from, to) {
       if (civil.weekday !== "Fri") extended.push([at(spec.extended.start), at(1440)]);
       continue;
     }
+    if (all) {
+      if (wraps && civil.weekday !== "Fri") overnight.push([at(all.start), at(1440)]);
+      if (!sunday) {
+        const head = wraps ? 0 : all.start;
+        if (head < spec.extended.start) overnight.push([at(head), at(spec.extended.start)]);
+        if (spec.extended.end < all.end) overnight.push([at(spec.extended.end), at(all.end)]);
+      }
+    }
+    if (sunday) continue;
     if (spec.extended.start < spec.regular.start) pre.push([at(spec.extended.start), at(spec.regular.start)]);
     if (spec.regular.end < spec.extended.end) post.push([at(spec.regular.end), at(spec.extended.end)]);
   }
-  return { pre, post, extended: mergeAbutting(extended) };
+  return { pre, post, extended: mergeAbutting(extended), ...all ? { overnight: mergeAbutting(overnight) } : {} };
 }
 var COVER_PAD_MIN_MS = 2 * DAY_MS;
 var SessionShadingTracker = class {
@@ -5921,7 +5971,7 @@ var SessionShadingTracker = class {
       if (force) this.onZones(null);
       return;
     }
-    if (this.session !== "extended" || !this.intraday) {
+    if (this.session === "regular" || !this.intraday) {
       if (force) this.onZones({ pre: [], post: [], extended: [] });
       return;
     }
@@ -5932,7 +5982,7 @@ var SessionShadingTracker = class {
     const pad = Math.max(to - from, COVER_PAD_MIN_MS);
     const covered = { from: from - pad, to: to + pad };
     this.covered = covered;
-    this.onZones(expandSessionZones(this.spec, covered.from, covered.to));
+    this.onZones(expandSessionZones(this.spec, covered.from, covered.to, this.session === "all"));
   }
 };
 
@@ -5960,6 +6010,7 @@ function deriveMarketStatus(now, w, tz, overnight = false) {
     if (overnight) return "extended";
     return w.regular.some(([s]) => s >= now && s < ext[1]) ? "pre" : "post";
   }
+  if (w.all && within(w.all)) return "overnight";
   if (isWeekday(now, tz)) {
     const today = civilDate(now, tz);
     if (today !== "" && !w.extended.some(([s]) => civilDate(s, tz) === today)) return "holiday";
@@ -5968,7 +6019,7 @@ function deriveMarketStatus(now, w, tz, overnight = false) {
 }
 function nextStatusBoundary(now, w) {
   let next = null;
-  for (const ws of [w.regular, w.extended]) {
+  for (const ws of [w.regular, w.extended, w.all ?? []]) {
     for (const [s, e] of ws) {
       for (const t24 of [s, e]) {
         if (t24 > now && (next == null || t24 < next)) next = t24;
@@ -6012,16 +6063,18 @@ var MarketStatusTracker = class {
     const tz = typeof si?.timezone === "string" && si.timezone !== "" ? si.timezone : "Etc/UTC";
     const now = Date.now();
     const range = { from: now - FETCH_BACK_MS, to: now + FETCH_AHEAD_MS };
-    const [regular, extended] = await Promise.all([
+    const hasAll = declaresAllSession(si);
+    const [regular, extended, all] = await Promise.all([
       provider.getCalendar(resolved.ticker, { ...range, session: "regular" }).catch(() => null),
-      provider.getCalendar(resolved.ticker, { ...range, session: "extended" }).catch(() => null)
+      provider.getCalendar(resolved.ticker, { ...range, session: "extended" }).catch(() => null),
+      hasAll ? provider.getCalendar(resolved.ticker, { ...range, session: "all" }).catch(() => null) : void 0
     ]);
     if (my !== this.epoch) return;
-    if (!regular || !extended) {
+    if (!regular || !extended || all === null) {
       this.arm(my, data, symbol, RETRY_MS);
       return;
     }
-    const w = { regular, extended };
+    const w = all ? { regular, extended, all } : { regular, extended };
     const overnight = parseSessionSpec(si)?.overnight === true;
     this.onStatus(deriveMarketStatus(now, w, tz, overnight));
     const boundary = nextStatusBoundary(now, w);
@@ -6405,9 +6458,11 @@ var WidgetHistory = class {
 var TEXT14 = {
   regularHours: msg("workspace.settings.regularHours", "Regular hours (RTH)"),
   extendedHours: msg("workspace.settings.extendedHours", "Extended hours (ETH)"),
+  allHours: msg("workspace.settings.allHours", "All hours"),
   extendedColor: msg("workspace.settings.extendedColor", "Extended hours"),
   premarketColor: msg("workspace.settings.premarketColor", "Pre-market"),
   postmarketColor: msg("workspace.settings.postmarketColor", "Post-market"),
+  overnightColor: msg("workspace.settings.overnightColor", "Overnight"),
   tradingSession: msg("workspace.settings.tradingSession", "Trading session"),
   session: msg("workspace.settings.session", "Session"),
   advanced: msg("workspace.settings.advanced", "Advanced"),
@@ -6493,6 +6548,11 @@ var ChartCell = class {
     /** Latched: the symbol's extended tape wraps midnight (an overnight roll market) —
      *  one extended-hours shading phase instead of the pre/post split. */
     this.sessionOvernightFlag = false;
+    /** Latched: the symbol declares an all-hours tape (`session_all`) — the third session
+     *  choice is offered. Without it a stored `all` session shows the extended tape. */
+    this.sessionAllFlag = false;
+    /** Latched: that tape has hours outside the extended one to shade (the Overnight swatch). */
+    this.sessionAllShadeFlag = false;
     /** The current symbol's metadata, shared by the pickers and quick entry. */
     this.timeframeMetadata = null;
     this.timeframeChoicesRevision = 0;
@@ -6789,9 +6849,20 @@ var ChartCell = class {
   get sessionAvailable() {
     return this.sessionAvailableFlag;
   }
-  /** This cell's shown session (`regular` when unset — the provider default). */
+  /** Does this cell's symbol declare an all-hours tape (the `all` session choice)?
+   *  Asynchronous like {@link sessionAvailable}, and only ever true alongside it. */
+  get sessionAllAvailable() {
+    return this.sessionAllFlag;
+  }
+  /** This cell's chosen session (`regular` when unset — the provider default). */
   get session() {
     return normalizeSession(this.state.session) ?? "regular";
+  }
+  /** The session actually on screen: a chosen `all` on a symbol that declares no
+   *  all-hours tape is the extended one (the choice itself is kept for a symbol that does). */
+  get shownSession() {
+    const session = this.session;
+    return session === "all" && !this.sessionAllFlag ? "extended" : session;
   }
   /** Switch this cell's shown session in place (a reload — RTH and ETH are different bars). */
   setSession(session) {
@@ -6843,16 +6914,21 @@ var ChartCell = class {
       }
       if (this.state.symbol !== symbol) return;
       const available = typeof si?.session === "string" && si.session !== "" && si.session !== "24x7";
-      const overnight = parseSessionSpec(si)?.overnight === true;
+      const spec = parseSessionSpec(si);
+      const overnight = spec?.overnight === true;
+      const all = available && declaresAllSession(si);
+      const allShade = all && spec?.all !== void 0;
       const zone = typeof si?.timezone === "string" && si.timezone !== "" ? si.timezone : void 0;
       const zoneChanged = zone !== this.exchangeZone;
       if (zoneChanged) {
         this.exchangeZone = zone;
         this.applyTimezone();
       }
-      if (available !== this.sessionAvailableFlag || overnight !== this.sessionOvernightFlag || zoneChanged) {
+      if (available !== this.sessionAvailableFlag || overnight !== this.sessionOvernightFlag || all !== this.sessionAllFlag || allShade !== this.sessionAllShadeFlag || zoneChanged) {
         this.sessionAvailableFlag = available;
         this.sessionOvernightFlag = overnight;
+        this.sessionAllFlag = all;
+        this.sessionAllShadeFlag = allShade;
         this.deps.onMarketChanged(this.id);
         this.pushSettingsSections();
       }
@@ -6909,13 +6985,13 @@ var ChartCell = class {
     const metadata = this.timeframeMetadata;
     const symbol = this.symbol;
     if (!chart || metadata?.symbol !== symbol) return;
-    const session = this.session;
+    const session = this.shownSession;
     const revision = ++this.timeframeChoicesRevision;
     const isAvailable = this.timeframeAvailabilityFor(chart, symbol, metadata.info, session);
     const next = [];
     for (const tf of this.deps.timeframes?.() ?? []) {
       if (!await isAvailable(tf)) next.push(tf);
-      if (revision !== this.timeframeChoicesRevision || this.inner !== chart || this.metadataProbeSymbol !== symbol || this.session !== session) return;
+      if (revision !== this.timeframeChoicesRevision || this.inner !== chart || this.metadataProbeSymbol !== symbol || this.shownSession !== session) return;
     }
     const previous = this.unavailableTimeframes();
     if (next.length === previous.length && next.every((v, i) => v === previous[i])) return;
@@ -6938,7 +7014,7 @@ var ChartCell = class {
     if (!isCurrent()) return void 0;
     const info = await chart.data.symbolInfo(symbol).catch(() => void 0);
     if (!isCurrent()) return void 0;
-    const isAvailable = this.timeframeAvailabilityFor(chart, symbol, info, market.session ?? "regular");
+    const isAvailable = this.timeframeAvailabilityFor(chart, symbol, info, effectiveSession(market.session ?? "regular", info));
     const available = await isAvailable(tf);
     return isCurrent() ? available : void 0;
   }
@@ -6953,7 +7029,7 @@ var ChartCell = class {
     const requestedSpan = Math.max(this.state.bars ?? 1e3, this.rangeBars) * timeframeMs(this.timeframe);
     const fallbackSpan = Number.isFinite(requestedSpan) ? Math.max(3 * 864e5, requestedSpan) : 3 * 864e5;
     const range = chart.getVisibleRange() ?? { from: now - fallbackSpan, to: now };
-    this.sessionShading.track(chart.data, symbol, { session: this.session, timeframe: this.timeframe, range });
+    this.sessionShading.track(chart.data, symbol, { session: this.shownSession, timeframe: this.timeframe, range });
   }
   /** The session-shade colors live in the renderer CONFIG (persisted with it, edited
    *  live by the dialog swatch) — the cell only proxies them into its settings rows. */
@@ -6969,9 +7045,10 @@ var ChartCell = class {
   /**
    * (Re)contribute this cell's settings-dialog sections: status line parts, the
    * per-cell fetch depth, the watermark toggle, and — only while the cell's symbol
-   * HAS sessions — the Trading session group (RTH/ETH switch + the session shading
-   * colors: pre/post-market on day-split tapes, one extended-hours swatch on
-   * overnight roll markets) inside the Symbol tab. Bars/watermark/titles are
+   * HAS sessions — the Trading session group (RTH/ETH switch, with All hours on a
+   * symbol that declares that tape, + the session shading colors: pre/post-market on
+   * day-split tapes, joined by Overnight when the all-hours tape adds hours to shade,
+   * one extended-hours swatch on overnight roll markets) inside the Symbol tab. Bars/watermark/titles are
    * persistable cell state; a depth-only reload is silent, so mark dirty here.
    * Re-run whenever a gate changes (the dialog reads the sections on open).
    */
@@ -7000,7 +7077,16 @@ var ChartCell = class {
         id: "postmarket-color",
         get: () => this.sessionShadeColor("postmarketColor"),
         set: (v) => this.setSessionShadeColor("postmarketColor", v)
-      }
+      },
+      ...this.sessionAllShadeFlag ? [
+        {
+          kind: "color",
+          label: TEXT14.overnightColor,
+          id: "overnight-color",
+          get: () => this.sessionShadeColor("overnightColor"),
+          set: (v) => this.setSessionShadeColor("overnightColor", v)
+        }
+      ] : []
     ];
     const sessionSection = {
       title: TEXT14.tradingSession,
@@ -7013,10 +7099,11 @@ var ChartCell = class {
           id: "session",
           options: [
             ["regular", TEXT14.regularHours],
-            ["extended", TEXT14.extendedHours]
+            ["extended", TEXT14.extendedHours],
+            ...this.sessionAllFlag ? [["all", TEXT14.allHours]] : []
           ],
-          get: () => this.session === "extended" ? "extended" : "regular",
-          set: (v) => this.setSession(v === "extended" ? "extended" : "regular")
+          get: () => this.shownSession,
+          set: (v) => this.setSession(normalizeSession(v) ?? "regular")
         },
         ...shadeRows
       ]
@@ -7242,7 +7329,7 @@ var ChartCell = class {
   /** The workspace timeframe choices the cell's current symbol cannot serve. */
   unavailableTimeframes() {
     const unavailable = this.unavailableTfs;
-    return unavailable?.symbol === this.symbol && unavailable.session === this.session ? unavailable.choices : [];
+    return unavailable?.symbol === this.symbol && unavailable.session === this.shownSession ? unavailable.choices : [];
   }
   /** The style ids the symbol's data cannot draw — greyed in the style pickers. Empty while
    *  the symbol's facts are unknown. */
@@ -11386,7 +11473,7 @@ var VelaWorkspace = class {
         this.bottombar?.setActiveRange(preset.id);
       },
       onTimezone: (zone) => this.setTimezone(zone),
-      // RTH/ETH acts on the ACTIVE cell (like the range chips): sessions
+      // RTH/ETH/ALL acts on the ACTIVE cell (like the range chips): sessions
       // are a per-chart market dimension, not a shell preference.
       onSession: (session) => this.active.setSession(session),
       onSettingsClick: () => this.active.chart.renderer.openSettings()
@@ -12180,7 +12267,7 @@ var VelaWorkspace = class {
     this.objectTree.setSymbol(cell.symbol);
     this.dock.onChart(cell.chart);
     this.bottombar?.setActiveRange(cell.activeRangeId);
-    this.bottombar?.setSession({ session: cell.session, enabled: cell.sessionAvailable });
+    this.bottombar?.setSession({ session: cell.shownSession, enabled: cell.sessionAvailable, all: cell.sessionAllAvailable });
     this.projectTimezone();
     this.indicatorPicker?.sync();
     this.glider.stop();
@@ -13158,7 +13245,7 @@ var VelaWorkspace = class {
     this.mobileBar?.setSymbol(cell.symbol);
     this.mobileBar?.setTimeframe(cell.timeframe);
     this.objectTree.setSymbol(cell.symbol);
-    this.bottombar?.setSession({ session: cell.session, enabled: cell.sessionAvailable });
+    this.bottombar?.setSession({ session: cell.shownSession, enabled: cell.sessionAvailable, all: cell.sessionAllAvailable });
     this.projectTimezone();
     this.bottombar?.setActiveRange(cell.activeRangeId);
   }

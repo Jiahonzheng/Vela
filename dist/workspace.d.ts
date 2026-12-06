@@ -1,9 +1,9 @@
-import { O as OHLCV, V as VisibleRangePreset, b as VisibleRange, c as VelaOptions, I as InputValue, M as MarketDataFeed, d as VelaTheme, N as NativeBackend, e as SymbolPickerFn, f as MarketSession } from './DataProvider-BRarvkaE.js';
-import { S as SyncSetting, V as VelaStorage, C as CellState, W as WidgetHistory, R as ResolvedIndicator, a as StatuslinePart, b as RangePreset, T as TrackSizes, c as VelaShellOptions, d as SyncOptions, e as SyncKind, f as WorkspaceState } from './statusline-model-CvS8utqq.js';
-export { g as ChartState, D as DrawingToolsState, P as PanelsState, h as SYMBOL_PICKER_DEFAULT_CATEGORIES, i as SymbolPickerCategory, j as SymbolPickerConfig, k as decodeState, l as encodeState, s as sanitizeState } from './statusline-model-CvS8utqq.js';
-import { a as KeymapManager } from './keymap-BSdeRwJa.js';
-import { I as IndicatorHandle, S as ScriptingEngine, W as WidgetContext, V as Vela, E as ExternalIndicatorEntry, R as ReplayState, b as ReplayBounds, c as VelaEventMap, d as ScriptRun } from './contributions-740IagNI.js';
-import { b as LocalizationOptions, M as MessageLike, T as Translator, c as LocaleChangedEvent } from './types-65q8U9PE.js';
+import { O as OHLCV, V as VisibleRangePreset, b as VisibleRange, c as VelaOptions, I as InputValue, d as MarketDataFeed, e as VelaTheme, N as NativeBackend, f as SymbolPickerFn, M as MarketSession } from './DataProvider-BqExFXCi.js';
+import { S as SyncSetting, V as VelaStorage, C as CellState, W as WidgetHistory, R as ResolvedIndicator, a as StatuslinePart, b as RangePreset, T as TrackSizes, c as VelaShellOptions, d as SyncOptions, e as SyncKind, f as WorkspaceState } from './statusline-model-BRxV7BNu.js';
+export { g as ChartState, D as DrawingToolsState, P as PanelsState, h as SYMBOL_PICKER_DEFAULT_CATEGORIES, i as SymbolPickerCategory, j as SymbolPickerConfig, k as decodeState, l as encodeState, s as sanitizeState } from './statusline-model-BRxV7BNu.js';
+import { a as KeymapManager } from './keymap-E0Za7O4w.js';
+import { I as IndicatorHandle, S as ScriptingEngine, W as WidgetContext, V as Vela, E as ExternalIndicatorEntry, R as ReplayState, b as ReplayBounds, c as VelaEventMap, d as ScriptRun } from './contributions-iYwi7APd.js';
+import { b as LocalizationOptions, M as MessageLike, T as Translator, c as LocaleChangedEvent } from './types-BHpzcb34.js';
 import '@luxalgo/vela-ui/theme';
 
 /** The cells that follow `originId` under `setting` — PURE (never includes the origin). */
@@ -198,6 +198,11 @@ declare class ChartCell {
     /** Latched: the symbol's extended tape wraps midnight (an overnight roll market) —
      *  one extended-hours shading phase instead of the pre/post split. */
     private sessionOvernightFlag;
+    /** Latched: the symbol declares an all-hours tape (`session_all`) — the third session
+     *  choice is offered. Without it a stored `all` session shows the extended tape. */
+    private sessionAllFlag;
+    /** Latched: that tape has hours outside the extended one to shade (the Overnight swatch). */
+    private sessionAllShadeFlag;
     /** Latched: the symbol's own trading zone (`SymbolInfo.timezone`) — what the exchange
      *  rule resolves to on this cell. Undefined until metadata lands or when none is declared. */
     private exchangeZone;
@@ -280,8 +285,14 @@ declare class ChartCell {
      * workspace re-projects the shared bottombar when the verdict lands or changes.
      */
     get sessionAvailable(): boolean;
-    /** This cell's shown session (`regular` when unset — the provider default). */
+    /** Does this cell's symbol declare an all-hours tape (the `all` session choice)?
+     *  Asynchronous like {@link sessionAvailable}, and only ever true alongside it. */
+    get sessionAllAvailable(): boolean;
+    /** This cell's chosen session (`regular` when unset — the provider default). */
     get session(): MarketSession;
+    /** The session actually on screen: a chosen `all` on a symbol that declares no
+     *  all-hours tape is the extended one (the choice itself is kept for a symbol that does). */
+    get shownSession(): MarketSession;
     /** Switch this cell's shown session in place (a reload — RTH and ETH are different bars). */
     setSession(session: MarketSession): void;
     /**
@@ -320,9 +331,10 @@ declare class ChartCell {
     /**
      * (Re)contribute this cell's settings-dialog sections: status line parts, the
      * per-cell fetch depth, the watermark toggle, and — only while the cell's symbol
-     * HAS sessions — the Trading session group (RTH/ETH switch + the session shading
-     * colors: pre/post-market on day-split tapes, one extended-hours swatch on
-     * overnight roll markets) inside the Symbol tab. Bars/watermark/titles are
+     * HAS sessions — the Trading session group (RTH/ETH switch, with All hours on a
+     * symbol that declares that tape, + the session shading colors: pre/post-market on
+     * day-split tapes, joined by Overnight when the all-hours tape adds hours to shade,
+     * one extended-hours swatch on overnight roll markets) inside the Symbol tab. Bars/watermark/titles are
      * persistable cell state; a depth-only reload is silent, so mark dirty here.
      * Re-run whenever a gate changes (the dialog reads the sections on open).
      */

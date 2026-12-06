@@ -2,7 +2,11 @@ var Vela = (function (exports) {
   'use strict';
 
   // src/core/options.ts
-  var normalizeSession = (v) => v === "regular" || v === "extended" ? v : void 0;
+  var normalizeSession = (v) => v === "regular" || v === "extended" || v === "all" ? v : void 0;
+  var declaresAllSession = (si) => typeof si?.["session_all"] === "string" && si["session_all"] !== "";
+  function effectiveSession(session, si) {
+    return session === "all" && !declaresAllSession(si) ? "extended" : session;
+  }
   var ZOOM_EASE_DEFAULT_MS = 70;
   var PAN_INERTIA_DEFAULT_MS = 110;
   var SCROLL_EASE_DEFAULT_MS = 130;
@@ -891,11 +895,11 @@ var Vela = (function (exports) {
   var entries = [];
   var version = 0;
   var merged = /* @__PURE__ */ new Map();
-  function registerLocale(pack) {
-    if (!pack || typeof pack.locale !== "string" || !pack.messages || typeof pack.messages !== "object") {
+  function registerLocale(pack2) {
+    if (!pack2 || typeof pack2.locale !== "string" || !pack2.messages || typeof pack2.messages !== "object") {
       throw new TypeError("[vela] registerLocale expects { locale: string, messages: Record<string, string> }");
     }
-    const entry = { tag: canonicalLocale(pack.locale), messages: pack.messages };
+    const entry = { tag: canonicalLocale(pack2.locale), messages: pack2.messages };
     entries.push(entry);
     version += 1;
     let disposed = false;
@@ -1346,8 +1350,9 @@ var Vela = (function (exports) {
   var MARKER = "#ff5d00";
   var VALID = "#0ecb81";
   var INVALID = "#f6465d";
-  var SESSION_PRE = "#f97316";
-  var SESSION_POST = "#0ea5e9";
+  var SESSION_PRE = WARNING;
+  var SESSION_POST = ACCENT;
+  var SESSION_OVERNIGHT = "#9333ea";
   var SESSION_OFF = "#9ca3af";
   var SERIES_LINE = "#3b82f6";
   var CROSSHAIR = "#9aa0ad";
@@ -1729,23 +1734,16 @@ var Vela = (function (exports) {
     "market-open",
     svg24('<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>')
   );
-  registerIcon(
-    "market-pre",
-    svg24('<path d="M12 2v8"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="m8 6 4-4 4 4"/><path d="M16 18a4 4 0 0 0-8 0"/>')
-  );
-  registerIcon(
-    "market-post",
-    svg24('<path d="M12 10V2"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="m16 14-4 4-4-4"/><path d="M16 6a4 4 0 0 0-8 0"/>')
-  );
+  var HALF_SUN = '<path d="M2 21h20"/><path d="M8 17a4 4 0 0 1 8 0"/><path d="M2 17h2"/><path d="M20 17h2"/><path d="m5.64 10.64 1.41 1.41"/><path d="m18.36 10.64-1.41 1.41"/>';
+  registerIcon("market-pre", svg24(`<path d="m9 9 3-3 3 3"/>${HALF_SUN}`));
+  registerIcon("market-post", svg24(`<path d="m9 6 3 3 3-3"/>${HALF_SUN}`));
   registerIcon(
     "market-extended",
     svg24('<path d="M22 22H2"/><path d="M12 3a5 5 0 0 0 7.5 7.5A7.5 7.5 0 1 1 12 3Z"/>')
   );
-  registerIcon("market-closed", svg24('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'));
-  registerIcon(
-    "market-holiday",
-    svg24('<path d="m10 20-1.25-2.5L6 16"/><path d="M10 4 8.75 6.5 6 8"/><path d="m14 20 1.25-2.5L18 16"/><path d="m14 4 1.25 2.5L18 8"/><path d="m17 10-5 5-5-5"/><path d="M4 12h16"/>')
-  );
+  registerIcon("market-overnight", svg24('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/><path d="M19 3v4"/><path d="M21 5h-4"/>'));
+  registerIcon("market-closed", svg24('<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>'));
+  registerIcon("market-holiday", svg24('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="m10 13.5 4 4"/><path d="m14 13.5-4 4"/>'));
   registerIcon("chevron-right", S('<path d="m6 3.5 4.5 4.5L6 12.5"/>'));
   registerIcon("chevron-left", S('<path d="M10 3.5 5.5 8l4.5 4.5"/>'));
   registerIcon("chevron-down", S('<path d="M3.5 6 8 10.5 12.5 6"/>'));
@@ -1818,6 +1816,7 @@ var Vela = (function (exports) {
     // Pen + two stacked panes — drawing onto every linked chart at once.
     svg24('<path d="M13.8 4.2a2.1 2.1 0 0 1 3 3L8.5 15.5l-3.5 1 1-3.5Z"/><rect x="12.5" y="13.5" width="6" height="4.8" rx="1"/><path d="M15.5 18.3v1a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-2.8a1 1 0 0 0-1-1h-1"/>')
   );
+  registerIcon("bookmark", svg24('<path d="M7.5 3.5h9A1.5 1.5 0 0 1 18 5v15.2l-6-4.1-6 4.1V5a1.5 1.5 0 0 1 1.5-1.5Z"/>'));
   registerIcon("brush", svg24('<path d="M9.5 12 17 4.5a2.12 2.12 0 0 1 3 3L12.5 15"/><path d="M7 14a3 3 0 0 0-3 3c0 1.3-1.2 1.5-1.5 2 .8.9 2 1.5 3.5 1.5a3.5 3.5 0 0 0 3.5-3.5 3 3 0 0 0-2.5-3Z"/>'));
   registerIcon(
     "bucket",
@@ -6936,8 +6935,41 @@ var Vela = (function (exports) {
     target: msg("drawing.position.targetLabel", "Target +{percent}%"),
     targetAt: msg("drawing.position.targetLabelAt", "Target +{percent}%  @ {price}"),
     stop: msg("drawing.position.stopLabel", "Stop \u2212{percent}%"),
-    stopAt: msg("drawing.position.stopLabelAt", "Stop \u2212{percent}%  @ {price}")
+    stopAt: msg("drawing.position.stopLabelAt", "Stop \u2212{percent}%  @ {price}"),
+    /** Appended to the header once price has filled the entry; `sign` is `+` or `−`. */
+    open: msg("drawing.position.state.open", "{header}  \xB7  Open {sign}{percent}%"),
+    targetHit: msg("drawing.position.state.targetHit", "{header}  \xB7  Target hit +{percent}%"),
+    stopped: msg("drawing.position.state.stopped", "{header}  \xB7  Stopped \u2212{percent}%")
   };
+  function computePositionTrade(bars, entry, stop, target) {
+    if (!((target - entry) * (entry - stop) > 0)) return { status: "pending" };
+    const long = target > entry;
+    const hitsTarget = (b) => long ? b.high >= target : b.low <= target;
+    const hitsStop = (b) => long ? b.low <= stop : b.high >= stop;
+    const closesPastTarget = (b) => long ? b.close >= target : b.close <= target;
+    let fill2 = -1;
+    for (let i = 0; i < bars.length; i += 1) {
+      const b = bars[i];
+      const prev3 = i > 0 ? bars[i - 1].close : null;
+      const touched = b.low <= entry && b.high >= entry;
+      const gapped = prev3 !== null && (prev3 - entry) * (b.open - entry) < 0;
+      if (touched || gapped) {
+        fill2 = i;
+        break;
+      }
+    }
+    if (fill2 < 0) return { status: "pending" };
+    const fillTime = bars[fill2].time;
+    for (let i = fill2; i < bars.length; i += 1) {
+      const b = bars[i];
+      const stopHit = hitsStop(b);
+      const targetHit = i === fill2 ? closesPastTarget(b) : hitsTarget(b);
+      if (stopHit) return { status: "closed", fillTime, exitTime: b.time, exitPrice: stop, outcome: "stop" };
+      if (targetHit) return { status: "closed", fillTime, exitTime: b.time, exitPrice: target, outcome: "target" };
+    }
+    const last2 = bars[bars.length - 1];
+    return { status: "open", fillTime, lastTime: last2.time, lastPrice: last2.close };
+  }
   var DIRECTION_OPTIONS = [
     { value: "long", label: msg("drawing.position.option.long", "Long") },
     { value: "short", label: msg("drawing.position.option.short", "Short") }
@@ -6946,6 +6978,8 @@ var Vela = (function (exports) {
     constructor(init) {
       super(init);
       this.type = "position";
+      /** Last replay, keyed by the bars fingerprint + the levels + the time span. */
+      this.tradeCache = null;
       if (this.riskPercent === void 0) this.riskPercent = _PositionTool.DEFAULT_RISK_PERCENT;
       if (this.accountBalance === void 0) this.accountBalance = _PositionTool.DEFAULT_ACCOUNT_BALANCE;
       if (this.showText === void 0) this.showText = true;
@@ -6956,6 +6990,31 @@ var Vela = (function (exports) {
       if (this.showStopLabel === void 0) this.showStopLabel = true;
       if (this.profitColor === void 0) this.profitColor = _PositionTool.DEFAULT_PROFIT_COLOR;
       if (this.lossColor === void 0) this.lossColor = _PositionTool.DEFAULT_LOSS_COLOR;
+      if (this.showProgress === void 0) this.showProgress = true;
+    }
+    /**
+     * The trade's state against the chart's bars inside the box (from the bar that holds
+     * the entry anchor through the box's right edge). `pending` while placing, when the
+     * renderer exposes no bars, or when progress is switched off. Cached on the bars
+     * fingerprint so a paint with unchanged bars doesn't rescan the series.
+     */
+    trade(proj) {
+      const pending = { status: "pending" };
+      const entry = this.anchors[0];
+      const stop = this.anchors[1];
+      const target = this.anchors[2];
+      if (!this.showProgress || !entry || !stop || !target || !proj.barsInRange) return pending;
+      const end = Math.max(entry.time, stop.time, target.time);
+      const from = proj.barMs ? entry.time - proj.barMs + 1 : entry.time;
+      const key = proj.barsKey === void 0 ? null : `${proj.barsKey}#${from}|${end}|${entry.price}|${stop.price}|${target.price}`;
+      if (key !== null && this.tradeCache?.key === key) return this.tradeCache.trade;
+      const raw = proj.barsInRange(from, end);
+      let start = 0;
+      while (start + 1 < raw.length && raw[start + 1].time <= entry.time) start += 1;
+      const bars = start > 0 ? raw.slice(start) : raw;
+      const trade = computePositionTrade(bars, entry.price, stop.price, target.price);
+      if (key !== null) this.tradeCache = { key, trade };
+      return trade;
     }
     /** `'LONG'` or `'SHORT'`, computed from geometry so it flips live as the drag crosses the
      *  entry (target above entry → long; below → short). */
@@ -7132,10 +7191,24 @@ var Vela = (function (exports) {
     // ── painted label lines (each respects its own toggle; the painter checks showText) ──
     /** `DIR · R:R x.xx` — the always-on header when text is shown, in `i18n`'s language
      *  (English without one). */
-    headerLabel(i18n) {
-      return textOf(i18n, POSITION_TEXT.header, {
+    headerLabel(i18n, trade) {
+      const header = textOf(i18n, POSITION_TEXT.header, {
         direction: this.directionLabel() === "LONG" ? "long" : "short",
         ratio: localizeNumberText(this.rr().toFixed(2), i18n)
+      });
+      const p = this.prices();
+      if (!trade || trade.status === "pending" || !p || p.entry === 0) return header;
+      if (trade.status === "closed") {
+        const percent = localizeNumberText((trade.outcome === "target" ? this.rewardPct() : this.riskPct()).toFixed(2), i18n);
+        return textOf(i18n, trade.outcome === "target" ? POSITION_TEXT.targetHit : POSITION_TEXT.stopped, { header, percent });
+      }
+      const side = p.target >= p.entry ? 1 : -1;
+      const change2 = (trade.lastPrice - p.entry) / p.entry * 100 * side;
+      const rounded = Math.round(change2 * 100) / 100;
+      return textOf(i18n, POSITION_TEXT.open, {
+        header,
+        sign: rounded < 0 ? "\u2212" : "+",
+        percent: localizeNumberText(Math.abs(rounded).toFixed(2), i18n)
       });
     }
     /** `Loss … · Size …` — the painter hides it when showLossSize is off. */
@@ -7239,6 +7312,7 @@ var Vela = (function (exports) {
           { path: "showTargetLabel", label: msg("drawing.position.showTargetLabel", "Show target label"), kind: "boolean", group: "behavior" },
           { path: "showStopLabel", label: msg("drawing.position.showStopLabel", "Show stop label"), kind: "boolean", group: "behavior" },
           { path: "showPrices", label: msg("drawing.position.showPrices", "Show level prices"), kind: "boolean", group: "behavior" },
+          { path: "showProgress", label: msg("drawing.position.showProgress", "Show trade progress"), kind: "boolean", group: "behavior" },
           { path: "profitColor", label: msg("drawing.position.profitColor", "Profit zone"), kind: "color", group: "fill" },
           { path: "lossColor", label: msg("drawing.position.lossColor", "Loss zone"), kind: "color", group: "fill" },
           ...LINE_FIELDS.filter((f) => f.path !== "style.lineColor"),
@@ -7258,7 +7332,8 @@ var Vela = (function (exports) {
         showTargetLabel: this.showTargetLabel,
         showStopLabel: this.showStopLabel,
         profitColor: this.profitColor,
-        lossColor: this.lossColor
+        lossColor: this.lossColor,
+        showProgress: this.showProgress
       };
     }
     readProps(props) {
@@ -7276,6 +7351,7 @@ var Vela = (function (exports) {
       if (typeof props.showStopLabel === "boolean") this.showStopLabel = props.showStopLabel;
       if (typeof props.profitColor === "string") this.profitColor = props.profitColor;
       if (typeof props.lossColor === "string") this.lossColor = props.lossColor;
+      if (typeof props.showProgress === "boolean") this.showProgress = props.showProgress;
     }
   };
   /** Default reward:risk used to derive the stop from the placed (or default) target. */
@@ -9217,24 +9293,6 @@ var Vela = (function (exports) {
     }
     return [...byName.values()];
   }
-  var LINE_TOOLS = /* @__PURE__ */ new Set(["trendline", "ray", "extendedline", "hline", "hray", "vline", "crossline", "infoline", "trendangle"]);
-  var AREA_TOOLS = /* @__PURE__ */ new Set(["box", "rotatedrect", "ellipse", "circle", "triangle", "parallelchannel", "disjointchannel", "flattopbottom"]);
-  function builtinToolTemplates(type) {
-    if (LINE_TOOLS.has(type)) {
-      return [
-        { name: "Support", label: msg("drawing.template.support", "Support"), settings: { style: { lineColor: BULLISH, lineWidth: 2, lineStyle: "solid" } } },
-        { name: "Resistance", label: msg("drawing.template.resistance", "Resistance"), settings: { style: { lineColor: BEARISH, lineWidth: 2, lineStyle: "solid" } } },
-        { name: "Projection", label: msg("drawing.template.projection", "Projection"), settings: { style: { lineColor: NEUTRAL, lineWidth: 1, lineStyle: "dashed" } } }
-      ];
-    }
-    if (AREA_TOOLS.has(type)) {
-      return [
-        { name: "Demand", label: msg("drawing.template.demand", "Demand"), settings: { style: { lineColor: BULLISH, fillColor: `${BULLISH}26` } } },
-        { name: "Supply", label: msg("drawing.template.supply", "Supply"), settings: { style: { lineColor: BEARISH, fillColor: `${BEARISH}26` } } }
-      ];
-    }
-    return [];
-  }
 
   // src/core/drawings/DrawingController.ts
   function factoryDefaults(d) {
@@ -10678,6 +10736,62 @@ var Vela = (function (exports) {
 
   // packages/vela-ui/src/lib/component-index.ts
   var KIT_COMPONENTS = {
+    "ai-actions": {
+      parts: ["root"],
+      settings: ["gap"]
+    },
+    "ai-attachments": {
+      parts: ["root", "item", "preview", "image", "info", "name", "meta", "card-image"],
+      settings: ["radius", "tile-size", "gap"]
+    },
+    "ai-code-block": {
+      parts: ["root", "header", "language", "body", "code"],
+      settings: ["radius", "font-mono", "font-size", "max-height"]
+    },
+    "ai-conversation": {
+      parts: ["root", "viewport", "content", "empty"],
+      settings: ["max-width", "gap", "padding", "scroll-shadow"]
+    },
+    "ai-loader": {
+      parts: ["root", "dot"],
+      settings: ["size", "gap", "color"]
+    },
+    "ai-message": {
+      parts: ["root", "attachments", "content", "actions"],
+      settings: ["gap", "bubble-radius", "bubble-background", "bubble-max-width"]
+    },
+    "ai-model-selector": {
+      parts: ["root", "logo", "content", "search", "input", "list", "group", "heading", "item", "name", "hint", "providers", "check", "empty"],
+      settings: ["width", "list-height", "item-radius", "logo-size"]
+    },
+    "ai-prompt-input": {
+      parts: ["root", "attachments", "textarea", "footer", "tools", "input"],
+      settings: ["radius", "focus-ring", "background", "min-height", "max-height", "submit-radius"]
+    },
+    "ai-reasoning": {
+      parts: ["root", "trigger", "icon", "label", "chevron", "content", "body"],
+      settings: ["radius"]
+    },
+    "ai-response": {
+      parts: ["root", "heading", "paragraph", "list", "item", "check", "quote", "rule", "table-wrap", "table", "cell", "link", "code", "image"],
+      settings: ["gap", "font-size", "line-height", "code-radius", "table-radius", "font-mono"]
+    },
+    "ai-shimmer": {
+      parts: ["root"],
+      settings: ["color", "highlight"]
+    },
+    "ai-sources": {
+      parts: ["root", "trigger", "icon", "label", "chevron", "content", "list", "item", "title", "host"],
+      settings: ["radius"]
+    },
+    "ai-suggestions": {
+      parts: ["root"],
+      settings: ["gap", "radius"]
+    },
+    "ai-tool": {
+      parts: ["root", "trigger", "icon", "name", "status", "chevron", "content", "body", "section", "label", "error"],
+      settings: ["radius", "status-radius"]
+    },
     badge: {
       parts: ["root"],
       settings: ["radius"]
@@ -11814,6 +11928,15 @@ ${STATIC_DECLS}
       }
       return engine;
     }
+    /**
+     * The session the chart's bars actually run on — what every consumer context carries:
+     * `all` on a symbol that declares no `session_all` is `extended` (the feed loaded that
+     * tape). Read from the feed's metadata, which the load that precedes any consumer warmed.
+     */
+    servedSession() {
+      const session = this.config.market.session;
+      return session === "all" ? effectiveSession(session, this.feed.symbolInfo?.(this.config.market)) : session;
+    }
     /** Market metadata for an execution (Vela owns the bars). */
     market() {
       return {
@@ -11821,7 +11944,7 @@ ${STATIC_DECLS}
         timeframe: this.config.market.timeframe ?? "60",
         symbolInfo: this.feed.symbolInfo?.(this.config.market),
         chartStyle: this.priceStyle,
-        session: this.config.market.session
+        session: this.servedSession()
       };
     }
     /**
@@ -12887,7 +13010,7 @@ ${STATIC_DECLS}
         symbol: this.config.market.symbol ?? "TEST",
         timeframe: this.config.market.timeframe ?? "60",
         live: (this.config.live ?? false) && this.replayQueue === null,
-        session: this.config.market.session,
+        session: this.servedSession(),
         bars: () => this.bars,
         data: this.dataControl,
         pushData: (data) => {
@@ -13693,11 +13816,11 @@ ${STATIC_DECLS}
           symbol: this.config.market.symbol ?? "TEST",
           timeframe: this.config.market.timeframe ?? "60",
           live: this.config.live && this.replayQueue === null,
-          session: this.config.market.session,
+          session: this.servedSession(),
           bars: () => this.bars,
           getVisibleRange: () => alive ? this.getVisibleRange() : null,
           data: this.dataControl,
-          fetchSeries: (symbol, timeframe, range) => this.fetchSeries(symbol, timeframe, { ...this.config.market.session ? { session: this.config.market.session } : {}, ...range }),
+          fetchSeries: (symbol, timeframe, range) => this.fetchSeries(symbol, timeframe, { ...this.servedSession() ? { session: this.servedSession() } : {}, ...range }),
           subscribeSeries: (symbol, timeframe, onBar) => {
             if (!alive || !this.config.live || this.replayQueue !== null) return () => {
             };
@@ -13705,7 +13828,7 @@ ${STATIC_DECLS}
             const cfg = {
               symbol: parsed2.symbol,
               timeframe,
-              ...this.config.market.session ? { session: this.config.market.session } : {}
+              ...this.servedSession() ? { session: this.servedSession() } : {}
             };
             const rawOff = this.feed.subscribe(cfg, (bar) => {
               if (alive) onBar(bar);
@@ -15215,7 +15338,7 @@ ${STATIC_DECLS}
       const resolved4 = await this.registry.whenResolvable(rawSymbol(cfg), { default: this.primaryProvider });
       this.primaryProvider = resolved4.provider;
       this.prefetchSymbolInfo(resolved4);
-      return this.cache.load(canonical(cfg, resolved4));
+      return this.cache.load(canonical(cfg.session === "all" ? await this.onServedSession(cfg, resolved4) : cfg, resolved4));
     }
     /** Progressive twin of {@link load} — same resolution, the cache streams the batches. */
     async loadProgressive(cfg, onBatch, opts) {
@@ -15223,7 +15346,20 @@ ${STATIC_DECLS}
       const resolved4 = await this.registry.whenResolvable(rawSymbol(cfg), { default: this.primaryProvider });
       this.primaryProvider = resolved4.provider;
       this.prefetchSymbolInfo(resolved4);
-      return this.cache.loadProgressive(canonical(cfg, resolved4), onBatch, opts);
+      return this.cache.loadProgressive(canonical(cfg.session === "all" ? await this.onServedSession(cfg, resolved4) : cfg, resolved4), onBatch, opts);
+    }
+    /**
+     * The config with the session its symbol actually serves (see `effectiveSession`): an
+     * `all` request on a symbol that declares no `session_all` runs — and caches — as
+     * `extended`. Only an `all` request waits on the symbol's metadata, and only when none
+     * is known yet; unknown or failed metadata counts as undeclared.
+     */
+    async onServedSession(cfg, resolved4) {
+      if (cfg.session !== "all") return cfg;
+      const known = this.symInfoCache.get(symKey(resolved4))?.info;
+      const info = known ?? await this.fetchSymbolInfo(resolved4).catch(() => void 0);
+      const session = effectiveSession(cfg.session, info);
+      return session === cfg.session ? cfg : { ...cfg, session };
     }
     /**
      * Synchronous per-symbol metadata for engines (Pine `syminfo.*`), served from the cache
@@ -15243,7 +15379,7 @@ ${STATIC_DECLS}
       if (cfg.data && cfg.data.length > 0) return this.cache.loadRange(cfg, range);
       const resolved4 = this.registry.resolve(rawSymbol(cfg), { default: this.primaryProvider });
       if (!resolved4) return [];
-      return this.cache.loadRange(canonical(cfg, resolved4), range);
+      return this.cache.loadRange(canonical(cfg.session === "all" ? await this.onServedSession(cfg, resolved4) : cfg, resolved4), range);
     }
     /** Offline `data` has no source of ticks: the caller's bars are shown exactly as given,
      *  and live updates need a registered provider that implements `subscribe`. */
@@ -15253,7 +15389,8 @@ ${STATIC_DECLS}
       const resolved4 = this.registry.resolve(rawSymbol(cfg), { default: this.primaryProvider });
       if (!resolved4) return () => {
       };
-      return this.cache.subscribe(canonical(cfg, resolved4), onBar);
+      const session = effectiveSession(cfg.session, this.symInfoCache.get(symKey(resolved4))?.info);
+      return this.cache.subscribe(canonical(session === cfg.session ? cfg : { ...cfg, session }, resolved4), onBar);
     }
   };
   function rawSymbol(cfg) {
@@ -30432,9 +30569,9 @@ ${STATIC_DECLS}
       const x = m[1].toLowerCase();
       return { hex6: `#${x[0]}${x[0]}${x[1]}${x[1]}${x[2]}${x[2]}`, alpha: 1 };
     }
-    const rgba = /^rgba?\(([^)]+)\)/i.exec(s);
-    if (rgba) {
-      const p = rgba[1].split(",").map((v) => v.trim());
+    const rgba2 = /^rgba?\(([^)]+)\)/i.exec(s);
+    if (rgba2) {
+      const p = rgba2[1].split(",").map((v) => v.trim());
       const hx = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
       const a = p[3] != null ? Math.max(0, Math.min(1, parseFloat(p[3]))) : 1;
       return { hex6: `#${hx(parseInt(p[0] ?? "0", 10))}${hx(parseInt(p[1] ?? "0", 10))}${hx(parseInt(p[2] ?? "0", 10))}`, alpha: a };
@@ -35244,9 +35381,10 @@ ${overlayScrollbarCss(".vela-ind-multi")}
   var BASELINE_FILL_ALPHA_FAR = 0.05;
   var BASELINE_LEVEL_DEFAULT = 50;
   var COLUMNS_FILL_ALPHA = 0.5;
-  var PREMARKET_SHADE = withAlpha(WARNING, 0.08);
-  var POSTMARKET_SHADE = withAlpha(ACCENT, 0.08);
+  var PREMARKET_SHADE = withAlpha(SESSION_PRE, 0.08);
+  var POSTMARKET_SHADE = withAlpha(SESSION_POST, 0.08);
   var EXTENDED_SHADE = POSTMARKET_SHADE;
+  var OVERNIGHT_SHADE = withAlpha(SESSION_OVERNIGHT, 0.08);
   var DEFAULT_MARGINS = { top: 10, bottom: 10, right: 10 };
   function defaultChartStyle() {
     return {
@@ -35281,7 +35419,7 @@ ${overlayScrollbarCss(".vela-ind-multi")}
         baselineLevel: BASELINE_LEVEL_DEFAULT
       },
       columns: { upColor: null, downColor: null },
-      sessions: { premarketColor: PREMARKET_SHADE, postmarketColor: POSTMARKET_SHADE, extendedColor: EXTENDED_SHADE }
+      sessions: { premarketColor: PREMARKET_SHADE, postmarketColor: POSTMARKET_SHADE, extendedColor: EXTENDED_SHADE, overnightColor: OVERNIGHT_SHADE }
     };
   }
   var LINE_STYLES2 = ["solid", "dashed", "dotted"];
@@ -35616,7 +35754,8 @@ ${overlayScrollbarCss(".vela-ind-multi")}
       sessions: {
         premarketColor: isColor(sessions.premarketColor) ? sessions.premarketColor : base.sessions.premarketColor,
         postmarketColor: isColor(sessions.postmarketColor) ? sessions.postmarketColor : base.sessions.postmarketColor,
-        extendedColor: isColor(sessions.extendedColor) ? sessions.extendedColor : base.sessions.extendedColor
+        extendedColor: isColor(sessions.extendedColor) ? sessions.extendedColor : base.sessions.extendedColor,
+        overnightColor: isColor(sessions.overnightColor) ? sessions.overnightColor : base.sessions.overnightColor
       },
       stacking: {
         candles: isNum(stacking.candles) ? stacking.candles : base.stacking.candles,
@@ -37486,6 +37625,7 @@ void main() {
           e.preventDefault();
         }
         if (e.pointerType === "touch") {
+          if (this.touches.has(e.pointerId) || e.isPrimary === true && this.touches.size > 0) this.dropTouches(e);
           if (this.touches.size === 1 && this.dragging && (this.region === "data" || this.region === "crosshair")) {
             this.touches.set(e.pointerId, { x, y });
             this.beginPinch(e);
@@ -37661,10 +37801,20 @@ void main() {
         if (e.pointerType === "touch") this.touches.delete(e.pointerId);
         this.cancelLongPress();
         if (!this.dragging) return;
-        if (this.region === "drawing" && !Number.isNaN(this.cursorX)) this.deps.drawingsPointerUp?.(this.cursorX, this.cursorY, this.snapMode(e));
-        if (this.region === "separator") this.deps.endPaneResize?.();
-        if (this.region === "crosshair" || e.pointerType === "touch") this.deps.onPointerMove(null, null);
-        this.endGesture(e);
+        this.abandonGesture(e, e.pointerType === "touch");
+      };
+      /** The chart lost a finger's capture without its lift (another element took it, or the
+       *  platform dropped the contact): its pointerup will never reach the chart. A capture
+       *  handed from a child to the chart bubbles here too, with the child as its target. */
+      this.onLostCapture = (e) => {
+        if (e.pointerType !== "touch" || e.target !== this.el || !this.touches.has(e.pointerId)) return;
+        this.onCancel(e);
+      };
+      this.onVisibility = () => {
+        const doc = this.el?.ownerDocument;
+        if (!doc || doc.visibilityState !== "hidden" || this.touches.size === 0) return;
+        const pointerId = this.touches.keys().next().value;
+        this.dropTouches({ pointerId, pointerType: "touch", ctrlKey: false, metaKey: false });
       };
       this.onLeave = () => {
         this.cursorX = NaN;
@@ -37710,6 +37860,7 @@ void main() {
       el.addEventListener("pointerup", this.onUp);
       el.addEventListener("pointerleave", this.onLeave);
       el.addEventListener("pointercancel", this.onCancel);
+      el.addEventListener("lostpointercapture", this.onLostCapture);
       el.addEventListener("dblclick", this.onDblClick);
       el.addEventListener("wheel", this.onWheel, { passive: false });
       el.addEventListener("mousedown", this.onMiddleGuard);
@@ -37719,6 +37870,7 @@ void main() {
       win?.addEventListener("keydown", this.onModifier);
       win?.addEventListener("keyup", this.onModifier);
       win?.addEventListener("contextmenu", this.onTouchContextMenu, true);
+      el.ownerDocument?.addEventListener?.("visibilitychange", this.onVisibility);
     }
     detach() {
       const el = this.el;
@@ -37727,11 +37879,13 @@ void main() {
       win?.removeEventListener("keydown", this.onModifier);
       win?.removeEventListener("keyup", this.onModifier);
       win?.removeEventListener("contextmenu", this.onTouchContextMenu, true);
+      el.ownerDocument?.removeEventListener?.("visibilitychange", this.onVisibility);
       el.removeEventListener("pointerdown", this.onDown);
       el.removeEventListener("pointermove", this.onMove);
       el.removeEventListener("pointerup", this.onUp);
       el.removeEventListener("pointerleave", this.onLeave);
       el.removeEventListener("pointercancel", this.onCancel);
+      el.removeEventListener("lostpointercapture", this.onLostCapture);
       el.removeEventListener("dblclick", this.onDblClick);
       el.removeEventListener("wheel", this.onWheel);
       el.removeEventListener("mousedown", this.onMiddleGuard);
@@ -37785,6 +37939,7 @@ void main() {
     }
     /** Two fingers down: freeze the view and re-base the gesture as an anchored pinch. */
     beginPinch(e) {
+      if (this.touches.size < 2) return;
       this.cancelLongPress();
       if (this.region === "crosshair") this.deps.onPointerMove(null, null);
       const coords = this.deps.getCoords();
@@ -37843,6 +37998,19 @@ void main() {
         this.el?.releasePointerCapture(e.pointerId);
       } catch {
       }
+    }
+    /** Drop the gesture in flight where it is: no click, no fling, no stuck `dragging`. */
+    abandonGesture(e, touch) {
+      if (this.region === "drawing" && !Number.isNaN(this.cursorX)) this.deps.drawingsPointerUp?.(this.cursorX, this.cursorY, this.snapMode(e));
+      if (this.region === "separator") this.deps.endPaneResize?.();
+      if (this.region === "crosshair" || touch) this.deps.onPointerMove(null, null);
+      this.endGesture(e);
+    }
+    /** Forget every touch contact and end the touch gesture they drove. */
+    dropTouches(e) {
+      this.touches.clear();
+      this.cancelLongPress();
+      if (this.dragging) this.abandonGesture(e, true);
     }
     /** Shared double-click / double-tap routing, by the region under the point. */
     doubleActivate(x, y) {
@@ -38262,6 +38430,7 @@ void main() {
       for (const [from, to] of this.sessionZones.pre) out.push({ from, to, color: this.style.sessions.premarketColor });
       for (const [from, to] of this.sessionZones.post) out.push({ from, to, color: this.style.sessions.postmarketColor });
       for (const [from, to] of this.sessionZones.extended) out.push({ from, to, color: this.style.sessions.extendedColor });
+      for (const [from, to] of this.sessionZones.overnight ?? []) out.push({ from, to, color: this.style.sessions.overnightColor });
       return out;
     }
     indicatorsForPane(paneId) {
@@ -41258,8 +41427,8 @@ void main() {
       const showCountdown = cdText !== null;
       const showLabel = scene.showPriceLabel;
       if (!showLabel && !showCountdown) return;
-      const priceText = formatAxisValue(pricePane.scale, pricePane.bounds.height, last2.close, percentScaleFor(scene, pricePane), scene.priceMintick, void 0, scene.format, "lastPrice");
-      const PAD = 8;
+      const priceText2 = formatAxisValue(pricePane.scale, pricePane.bounds.height, last2.close, percentScaleFor(scene, pricePane), scene.priceMintick, void 0, scene.format, "lastPrice");
+      const PAD2 = 8;
       const x = dataW + 1;
       const textColor = tagTextColor(color, theme.background);
       ctx.textBaseline = "middle";
@@ -41268,20 +41437,20 @@ void main() {
         drawAxisNameTag(ctx, scene.symbolName, dataW, y, color, textColor);
       }
       if (showLabel && cdText !== null) {
-        const w2 = Math.max(ctx.measureText(priceText).width, ctx.measureText(cdText).width) + PAD;
+        const w2 = Math.max(ctx.measureText(priceText2).width, ctx.measureText(cdText).width) + PAD2;
         const top = y - 8;
-        const tx = x + PAD / 2;
+        const tx = x + PAD2 / 2;
         ctx.fillStyle = color;
         ctx.fillRect(x, top, w2, 32);
         ctx.fillStyle = textColor;
         ctx.textAlign = "left";
-        ctx.fillText(priceText, tx, top + 8);
+        ctx.fillText(priceText2, tx, top + 8);
         ctx.fillText(cdText, tx, top + 24);
         ctx.textAlign = "start";
         return;
       }
-      const text = showLabel ? priceText : cdText ?? "";
-      const w = ctx.measureText(text).width + PAD;
+      const text = showLabel ? priceText2 : cdText ?? "";
+      const w = ctx.measureText(text).width + PAD2;
       ctx.fillStyle = color;
       ctx.fillRect(x, y - 8, w, 16);
       ctx.fillStyle = textColor;
@@ -42403,8 +42572,8 @@ ${overlayScrollbarCss(".vela-sd-pane")}
       for (const def of chartTypes()) {
         if (!hasOwnCandlePaint(def.id)) continue;
         const bag = config.chartTypes[def.id] ?? {};
-        const colorOf2 = (key, shared) => typeof bag[key] === "string" && bag[key] !== "" ? bag[key] : shared;
-        const boolOf = (key, shared) => typeof bag[key] === "boolean" ? bag[key] : shared;
+        const colorOf2 = (key, shared2) => typeof bag[key] === "string" && bag[key] !== "" ? bag[key] : shared2;
+        const boolOf = (key, shared2) => typeof bag[key] === "boolean" ? bag[key] : shared2;
         const g = sid(this.group(), `symbol.style.${def.id}`);
         g.append(this.sectionTitle(TEXT8.candles));
         g.append(sid(this.toggleRow(TEXT8.body, boolOf("candleBodyVisible", config.candles.bodyVisible), (v) => this.emitType(def.id, "candleBodyVisible", v), [
@@ -43690,15 +43859,15 @@ ${timeZone}`;
     ctx.save();
     ctx.translate(s.at[0], s.at[1] + dy);
     if (angle) ctx.rotate(angle);
-    const plate = s.plate ? typeof s.plate === "object" ? s.plate : {} : null;
-    const plateFill = plate ? plate.fill ?? env.theme.background : null;
-    if (plate && plateFill) {
+    const plate2 = s.plate ? typeof s.plate === "object" ? s.plate : {} : null;
+    const plateFill = plate2 ? plate2.fill ?? env.theme.background : null;
+    if (plate2 && plateFill) {
       ctx.beginPath();
-      roundRect(ctx, L.x, L.y, L.w, L.h, plate.radius ?? 3);
+      roundRect(ctx, L.x, L.y, L.w, L.h, plate2.radius ?? 3);
       ctx.fillStyle = plateFill;
       ctx.fill();
-      if (plate.stroke) {
-        ctx.strokeStyle = plate.stroke;
+      if (plate2.stroke) {
+        ctx.strokeStyle = plate2.stroke;
         ctx.lineWidth = 1;
         ctx.setLineDash([]);
         ctx.stroke();
@@ -44901,6 +45070,15 @@ ${timeZone}`;
       };
       zone(ey, ty, d.profitColor);
       zone(ey, sy, d.lossColor);
+      const trade = d.trade(proj);
+      const progress = this.positionProgress(d, trade, proj, x1, x2, ey, sy, ty);
+      if (progress) {
+        ctx.save();
+        ctx.globalAlpha = 0.32 * ctx.globalAlpha;
+        ctx.fillStyle = progress.color;
+        ctx.fillRect(progress.fx, Math.min(ey, progress.py), progress.px - progress.fx, Math.abs(progress.py - ey));
+        ctx.restore();
+      }
       const line = (y, color) => this.stroke(ctx, { ...d.style, lineColor: color }, () => {
         ctx.moveTo(x1, y);
         ctx.lineTo(x2, y);
@@ -44908,6 +45086,33 @@ ${timeZone}`;
       line(ty, d.profitColor);
       line(sy, d.lossColor);
       line(ey, d.style.lineColor);
+      if (progress) {
+        ctx.save();
+        ctx.strokeStyle = d.text?.color ?? theme.textColor;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(progress.fx, ey);
+        ctx.lineTo(progress.px, progress.py);
+        ctx.stroke();
+        if (trade.status === "open" && progress.px < x2) {
+          ctx.globalAlpha = 0.5 * ctx.globalAlpha;
+          ctx.setLineDash([2, 3]);
+          ctx.beginPath();
+          ctx.moveTo(progress.px, progress.py);
+          ctx.lineTo(x2, progress.py);
+          ctx.stroke();
+        }
+        ctx.restore();
+        if (trade.status === "closed") {
+          ctx.save();
+          ctx.fillStyle = progress.color;
+          ctx.beginPath();
+          ctx.arc(progress.px, progress.py, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
       if (!d.showText) return;
       const fs = namedFontSize(d.text?.size ?? "normal");
       ctx.fillStyle = d.text?.color ?? theme.textColor;
@@ -44916,13 +45121,30 @@ ${timeZone}`;
       ctx.font = `${fs}px ${theme.fontFamily}`;
       const cx = x1 + w / 2;
       const topY = Math.min(ey, sy, ty) - 9;
-      if (d.showHeader) ctx.fillText(d.headerLabel(this.i18n), cx, d.showLossSize ? topY - Math.round(fs * 1.15) : topY);
+      if (d.showHeader) ctx.fillText(d.headerLabel(this.i18n, trade), cx, d.showLossSize ? topY - Math.round(fs * 1.15) : topY);
       ctx.font = `${Math.max(10, fs - 1)}px ${theme.fontFamily}`;
       if (d.showLossSize) ctx.fillText(d.lossSizeLabel(this.i18n), cx, topY);
       if (d.showTargetLabel) ctx.fillText(d.targetLabel(this.i18n), cx, (ey + ty) / 2);
       if (d.showStopLabel) ctx.fillText(d.stopLabel(this.i18n), cx, (ey + sy) / 2);
       ctx.textAlign = "left";
       ctx.textBaseline = "alphabetic";
+    }
+    /** Pixel geometry of a filled position's progress: the fill bar's x (`fx`), the newest or
+     *  exit bar's x + price y (`px`, `py`), all kept inside the box, and the color of the zone
+     *  that price sits in. Null while the trade is pending or the span collapses. */
+    positionProgress(d, trade, proj, x1, x2, ey, sy, ty) {
+      if (trade.status === "pending") return null;
+      const endTime = trade.status === "open" ? trade.lastTime : trade.exitTime;
+      const price = trade.status === "open" ? trade.lastPrice : trade.exitPrice;
+      const y = proj.yOf(price, d.paneId);
+      if (y == null) return null;
+      const clampX = (x) => Math.min(x2, Math.max(x1, x));
+      const fx = clampX(proj.xOf(trade.fillTime));
+      const px = clampX(proj.xOf(endTime));
+      const py = Math.min(Math.max(sy, ty), Math.max(Math.min(sy, ty), y));
+      if (px <= fx && Math.abs(py - ey) < 0.5) return null;
+      const color = (py - ey) * (ty - ey) >= 0 ? d.profitColor : d.lossColor;
+      return { fx, px, py, color };
     }
     /** Paint a linear-regression channel: the two shaded bands (mid→upper, mid→lower), the three
      *  lines (upper/mid/lower, each with its own color + dash), and the R² readout at the start. */
@@ -46367,6 +46589,7 @@ ${timeZone}`;
     showTargetLabel: msg("drawing.section.showTargetLabel", "Show target label"),
     showStopLabel: msg("drawing.section.showStopLabel", "Show stop label"),
     showLevelPrices: msg("drawing.section.showLevelPrices", "Show level prices"),
+    showProgress: msg("drawing.position.showProgress", "Show trade progress"),
     rows: msg("drawing.section.rows", "Rows"),
     valueArea: msg("drawing.section.valueArea", "Value Area"),
     widthPct: msg("drawing.section.widthPct", "Width %"),
@@ -46477,7 +46700,8 @@ ${timeZone}`;
       [t2(TEXT10.showLossAndSize), "showLossSize"],
       [t2(TEXT10.showTargetLabel), "showTargetLabel"],
       [t2(TEXT10.showStopLabel), "showStopLabel"],
-      [t2(TEXT10.showLevelPrices), "showPrices"]
+      [t2(TEXT10.showLevelPrices), "showPrices"],
+      [t2(TEXT10.showProgress), "showProgress"]
     ];
     for (const [label, path] of toggles) {
       grid.appendChild(fieldRow({
@@ -46600,8 +46824,233 @@ ${timeZone}`;
     levelRow(t2(TEXT10.developingVA), "showDevelopingVa", "developingVaColor", "developingVaStyle");
   }
 
+  // src/renderers/native/drawings/DrawingStyleMenu.ts
+  var STYLE_MENU_TEXT = {
+    styles: msg("drawing.settings.styles", "Styles"),
+    resetToDefault: msg("drawing.settings.resetToDefault", "Reset to default"),
+    saveAsStyle: msg("drawing.settings.saveAsStyle", "Save as style\u2026"),
+    deleteStyle: msg("drawing.settings.deleteStyle", "Delete {name}"),
+    styleName: msg("drawing.settings.styleName", "Style name"),
+    save: msg("drawing.settings.save", "Save")
+  };
+  var TEXT11 = STYLE_MENU_TEXT;
+  var STYLE_ID3 = "vela-dsm-styles";
+  var STYLE_REV = "3";
+  var CROSS = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>';
+  function ensureStyles3() {
+    if (typeof document === "undefined") return;
+    const existing = document.getElementById(STYLE_ID3);
+    if (existing?.dataset.rev === STYLE_REV) return;
+    const s = existing ?? document.createElement("style");
+    s.id = STYLE_ID3;
+    s.dataset.rev = STYLE_REV;
+    s.textContent = css`@layer vela.chrome {
+
+.vela-dsp-menu { min-width: 220px; max-height: 320px; overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 1px; }
+.vela-dsp-mi { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 8px; height: 30px; border-radius: ${t.radius.sm}; color: inherit; }
+.vela-dsp-mi:hover, .vela-dsp-mi:focus-visible { background: ${t.hover.strong}; }
+.vela-dsp-mi[aria-checked='true'] { color: ${t.fg.bright}; font-weight: 600; }
+.vela-dsp-mi > .vela-dsp-mi-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vela-dsp-mi-x { all: unset; cursor: pointer; flex: none; width: 24px; height: 24px; border-radius: ${t.radius.sm}; display: flex; align-items: center; justify-content: center; color: ${t.fg.muted}; }
+.vela-dsp-mi-x:hover { background: ${t.hover}; color: ${t.danger}; }
+.vela-dsp-msep { height: 1px; background: ${t.border}; margin: 4px 0; }
+.vela-dsp-mname { display: flex; gap: 6px; padding: 4px; }
+.vela-dsp-mname > input { flex: 1; min-width: 0; height: 28px; box-sizing: border-box; padding: 0 8px; border-radius: ${t.radius.md}; border: 1px solid ${t.border.strong}; background: transparent; color: inherit; font: inherit; outline: 2px solid transparent; }
+.vela-dsp-mname > input:focus { border-color: ${t.selected.bg}; }
+}`;
+    if (!existing) document.head.appendChild(s);
+  }
+  function toolStyles(actions) {
+    return actions.templates?.() ?? [];
+  }
+  function styleName(tpl, tr) {
+    return tpl.label ? tr(tpl.label) : tpl.name;
+  }
+  function openStyleMenu(anchor, o) {
+    closeOpenPopovers();
+    ensureStyles3();
+    const th = o.theme;
+    const doc = anchor.ownerDocument;
+    let outsideDismiss = false;
+    const onDown = (e) => {
+      const target = e.target;
+      outsideDismiss = target != null && !el.contains(target) && !anchor.contains(target);
+    };
+    const pop = new Popover({
+      trigger: anchor,
+      host: o.host,
+      theme: th,
+      position: "absolute",
+      collisionBoundary: o.host,
+      boundaryInset: 4,
+      viewportInset: 0,
+      sideOffset: 6,
+      align: o.align,
+      zIndex: 6e3,
+      onClose: () => {
+        doc.removeEventListener("pointerdown", onDown, true);
+        o.actions.preview?.(null);
+        anchor.setAttribute("aria-expanded", "false");
+        const at = doc.activeElement;
+        if (!outsideDismiss && (!at || at === doc.body || el.contains(at))) anchor.focus();
+        o.onClose?.();
+      }
+    });
+    const el = pop.el;
+    el.classList.add("vela-dsp-menu");
+    el.setAttribute("role", "menu");
+    el.style.cssText += `background:${th.background};border:1px solid var(--vela-border);border-radius:var(--vela-radius-lg);box-shadow:var(--vela-shadow);color:${th.textColor};font:13px ${th.fontFamily};pointer-events:auto;`;
+    applyChromeTokens(el, th);
+    el.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const rows = [...el.querySelectorAll(".vela-dsp-mi")];
+      if (rows.length === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const at = rows.indexOf(doc.activeElement);
+      const next2 = e.key === "ArrowDown" ? (at + 1) % rows.length : (at <= 0 ? rows.length : at) - 1;
+      rows[next2].focus();
+    });
+    const fill2 = (focus) => {
+      el.replaceChildren();
+      const saved = toolStyles(o.actions);
+      let namedRow = null;
+      const item = (tpl) => {
+        const row2 = document.createElement("button");
+        row2.type = "button";
+        row2.className = "vela-dsp-mi";
+        row2.setAttribute("role", "menuitemradio");
+        row2.setAttribute("aria-checked", String(matchesTemplate(o.live(), tpl.settings)));
+        row2.setAttribute("aria-keyshortcuts", "Delete");
+        if (typeof focus === "string" && tpl.name === focus) namedRow = row2;
+        const name = document.createElement("span");
+        name.className = "vela-dsp-mi-t";
+        name.textContent = styleName(tpl, o.t);
+        row2.append(name);
+        const x = document.createElement("span");
+        x.className = "vela-dsp-mi-x";
+        x.setAttribute("role", "button");
+        x.setAttribute("aria-label", o.t(TEXT11.deleteStyle, { name: styleName(tpl, o.t) }));
+        x.innerHTML = CROSS;
+        const remove = () => {
+          const at = [...el.querySelectorAll(".vela-dsp-mi")].indexOf(row2);
+          o.actions.preview?.(null);
+          o.actions.removeTemplate?.(tpl.name);
+          fill2(at);
+          o.onSavedChange?.();
+        };
+        x.addEventListener("click", (e) => {
+          e.stopPropagation();
+          remove();
+        });
+        row2.addEventListener("keydown", (e) => {
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
+          if (e.key !== "Delete" && e.key !== "Backspace") return;
+          e.preventDefault();
+          e.stopPropagation();
+          remove();
+        });
+        row2.appendChild(x);
+        row2.addEventListener("pointerenter", () => o.actions.preview?.(tpl.settings));
+        row2.addEventListener("pointerleave", () => o.actions.preview?.(null));
+        row2.addEventListener("click", () => {
+          const restoreFocus = el.contains(doc.activeElement);
+          o.actions.preview?.(null);
+          pop.hide();
+          o.actions.applyToolSettings?.(tpl.settings);
+          o.onApplied(restoreFocus);
+        });
+        return row2;
+      };
+      for (const tpl of saved) el.appendChild(item(tpl));
+      if (saved.length) el.appendChild(separator());
+      if (o.actions.saveTemplate) el.appendChild(saveRow(o, fill2, () => pop.reposition()));
+      const reset = document.createElement("button");
+      reset.type = "button";
+      reset.className = "vela-dsp-mi";
+      reset.setAttribute("role", "menuitem");
+      reset.appendChild(menuText(o.t(TEXT11.resetToDefault)));
+      reset.addEventListener("click", () => {
+        const restoreFocus = el.contains(doc.activeElement);
+        pop.hide();
+        o.actions.resetSettings();
+        o.onApplied(restoreFocus);
+      });
+      el.appendChild(reset);
+      if (pop.open) pop.reposition();
+      const rows = [...el.querySelectorAll(".vela-dsp-mi")];
+      const target = typeof focus === "string" ? namedRow ?? el.querySelector('[aria-checked="true"]') : focus == null ? null : rows[Math.min(focus, rows.length - 1)];
+      target?.focus();
+    };
+    fill2();
+    anchor.setAttribute("aria-expanded", "true");
+    doc.addEventListener("pointerdown", onDown, true);
+    pop.show();
+    if (o.focusFirst) el.querySelector(".vela-dsp-mi")?.focus();
+    return pop;
+  }
+  function saveRow(o, refill, reposition) {
+    const wrap4 = document.createElement("div");
+    const start = document.createElement("button");
+    start.type = "button";
+    start.className = "vela-dsp-mi";
+    start.setAttribute("role", "menuitem");
+    start.appendChild(menuText(o.t(TEXT11.saveAsStyle)));
+    start.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const form = document.createElement("div");
+      form.className = "vela-dsp-mname";
+      const input = document.createElement("input");
+      input.type = "text";
+      input.placeholder = o.t(TEXT11.styleName);
+      input.maxLength = 60;
+      input.setAttribute("aria-label", o.t(TEXT11.styleName));
+      const save = createButton({ text: o.t(TEXT11.save), variant: "default", size: "sm", onClick: () => commit() }).el;
+      save.style.height = "28px";
+      const commit = () => {
+        const name = input.value.trim();
+        if (!name) return;
+        o.actions.saveTemplate?.(name);
+        refill(name);
+        o.onSavedChange?.();
+      };
+      input.addEventListener("keydown", (ev) => {
+        ev.stopPropagation();
+        if (ev.key === "Enter") commit();
+      });
+      form.append(input, save);
+      wrap4.replaceChildren(form);
+      reposition();
+      input.focus();
+    });
+    wrap4.appendChild(start);
+    return wrap4;
+  }
+  function separator() {
+    const el = document.createElement("div");
+    el.className = "vela-dsp-msep";
+    return el;
+  }
+  function menuText(text) {
+    const span = document.createElement("span");
+    span.className = "vela-dsp-mi-t";
+    span.textContent = text;
+    return span;
+  }
+  function matchesTemplate(d, s) {
+    const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    const style = d.style;
+    for (const [k, v] of Object.entries(s.style ?? {})) if (!same(style[k], v)) return false;
+    const text = d.text ?? {};
+    for (const [k, v] of Object.entries(s.text ?? {})) if (!same(text[k], v)) return false;
+    const props = d.serialize().props ?? {};
+    for (const [k, v] of Object.entries(s.props ?? {})) if (!same(props[k], v)) return false;
+    return Object.keys(s.style ?? {}).length + Object.keys(s.text ?? {}).length + Object.keys(s.props ?? {}).length > 0;
+  }
+
   // src/renderers/native/drawings/DrawingSettingsPanel.ts
-  var TEXT11 = {
+  var TEXT12 = {
     settings: msg("drawing.settings.settings", "Settings"),
     cancel: msg("drawing.settings.cancel", "Cancel"),
     ok: msg("drawing.settings.ok", "OK"),
@@ -46663,11 +47112,6 @@ ${timeZone}`;
     chartTimeframe: msg("drawing.settings.chartTimeframe", "The chart's timeframe"),
     hiddenOnEveryTimeframe: msg("drawing.settings.hiddenOnEveryTimeframe", "Hidden on every timeframe."),
     hiddenOnThisTimeframe: msg("drawing.settings.hiddenOnThisTimeframe", "Hidden on this chart's timeframe."),
-    styles: msg("drawing.settings.styles", "Styles"),
-    presets: msg("drawing.settings.presets", "Presets"),
-    saved: msg("drawing.settings.saved", "Saved"),
-    resetToDefault: msg("drawing.settings.resetToDefault", "Reset to default"),
-    saveAsStyle: msg("drawing.settings.saveAsStyle", "Save as style\u2026"),
     pointCount: msg("drawing.settings.pointCount", "{count, plural, one {# point} other {# points}}"),
     pointTime: msg("drawing.settings.pointTime", "Time"),
     pointPrice: msg("drawing.settings.pointPrice", "Price"),
@@ -46675,9 +47119,6 @@ ${timeZone}`;
     level: msg("drawing.settings.level", "Level {n}"),
     levelColor: msg("drawing.settings.levelColor", "Level {n} color"),
     styleTitle: msg("drawing.settings.styleTitle", "Style: {name}"),
-    deleteStyle: msg("drawing.settings.deleteStyle", "Delete {name}"),
-    styleName: msg("drawing.settings.styleName", "Style name"),
-    save: msg("drawing.settings.save", "Save"),
     normal: msg("drawing.settings.normal", "Normal"),
     unit: msg("drawing.settings.unit", "{field} unit"),
     unitPrice: msg("drawing.settings.unitPrice", "Price"),
@@ -46685,23 +47126,22 @@ ${timeZone}`;
     unitPercent: msg("drawing.settings.unitPercent", "Percent"),
     unitTicks: msg("drawing.settings.unitTicks", "Ticks")
   };
-  var UNIT_LABELS = { price: TEXT11.unitPrice, points: TEXT11.unitPoints, percent: TEXT11.unitPercent, ticks: TEXT11.unitTicks };
+  var UNIT_LABELS = { price: TEXT12.unitPrice, points: TEXT12.unitPoints, percent: TEXT12.unitPercent, ticks: TEXT12.unitTicks };
   var LINE_LABEL_TYPES = /* @__PURE__ */ new Set(["trendline", "ray", "extendedline", "infoline", "trendangle", "hline", "hray"]);
   var LEVEL_LINE_TYPES = /* @__PURE__ */ new Set(["hline", "hray"]);
   var NO_POINTS = /* @__PURE__ */ new Set(["freehand", "highlighter", "vline", "position"]);
   var MAX_POINTS = 8;
   var MIN_ROOM = 200;
-  var POSITION_PATHS = /* @__PURE__ */ new Set(["riskPercent", "accountBalance", "quantity", "direction", "entryPrice", "stopPrice", "targetPrice", "showText", "showHeader", "showLossSize", "showTargetLabel", "showStopLabel", "showPrices"]);
+  var POSITION_PATHS = /* @__PURE__ */ new Set(["riskPercent", "accountBalance", "quantity", "direction", "entryPrice", "stopPrice", "targetPrice", "showText", "showHeader", "showLossSize", "showTargetLabel", "showStopLabel", "showPrices", "showProgress"]);
   var LEVEL_PATHS = /* @__PURE__ */ new Set(["showRatios"]);
   var builtinLevels = (d) => d instanceof FibRatios || d instanceof MachFigure;
   var INTRADAY = ["s", "1", "5", "15", "60", "240"];
   var HIGHER = ["60", "240", "D", "W", "M"];
   var openFolds = /* @__PURE__ */ new Map();
-  var STYLE_ID3 = "vela-dsp-styles";
-  var STYLE_REV = "2";
+  var STYLE_ID4 = "vela-dsp-styles";
+  var STYLE_REV2 = "3";
   var CHEVRON = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 2.5 3.5 3.5-3.5 3.5"/></svg>';
   var CHEVRON_DOWN = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>';
-  var CROSS = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>';
   var EXTEND_ICONS = {
     none: '<svg viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5 7h8"/><circle cx="5" cy="7" r="1.5" fill="currentColor"/><circle cx="13" cy="7" r="1.5" fill="currentColor"/></svg>',
     left: '<svg viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 7h12"/><path d="m3.5 4.5-2.5 2.5 2.5 2.5"/><circle cx="13" cy="7" r="1.5" fill="currentColor"/></svg>',
@@ -46710,13 +47150,13 @@ ${timeZone}`;
   };
   var widthIcon = (w) => `<svg viewBox="0 0 18 14" width="18" height="14"><rect x="2" y="${7 - w / 2}" width="14" height="${w}" rx="${w / 2}" fill="currentColor"/></svg>`;
   var dashIcon = (s) => `<svg viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="${s === "dashed" ? "4 3" : s === "dotted" ? "0.1 3.5" : "0"}"><path d="M2 7h14"/></svg>`;
-  function ensureStyles3() {
+  function ensureStyles4() {
     if (typeof document === "undefined") return;
-    const existing = document.getElementById(STYLE_ID3);
-    if (existing?.dataset.rev === STYLE_REV) return;
+    const existing = document.getElementById(STYLE_ID4);
+    if (existing?.dataset.rev === STYLE_REV2) return;
     const s = existing ?? document.createElement("style");
-    s.id = STYLE_ID3;
-    s.dataset.rev = STYLE_REV;
+    s.id = STYLE_ID4;
+    s.dataset.rev = STYLE_REV2;
     s.textContent = css`@layer vela.chrome {
 
 .vela-dsp-pass { pointer-events: none !important; }
@@ -46776,19 +47216,6 @@ ${timeZone}`;
 .vela-dsp-style { all: unset; box-sizing: border-box; cursor: pointer; flex: none; height: 28px; max-width: 150px; padding: 0 6px 0 10px; border-radius: ${t.radius.md}; border: 1px solid ${t.border.strong}; display: inline-flex; align-items: center; gap: 4px; color: ${t.fg}; font-size: 12px; }
 .vela-dsp-style > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vela-dsp-style:hover, .vela-dsp-style[aria-expanded='true'] { background: ${t.hover}; color: ${t.fg.bright}; }
-.vela-dsp-menu { min-width: 220px; max-height: 320px; overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 1px; }
-.vela-dsp-mh { padding: 6px 8px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: ${t.fg.muted}; }
-.vela-dsp-mi { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 8px; height: 30px; border-radius: 5px; color: inherit; }
-.vela-dsp-mi:hover, .vela-dsp-mi:focus-visible { background: ${t.hover.strong}; }
-.vela-dsp-mi[data-current] { color: ${t.fg.bright}; font-weight: 600; }
-.vela-dsp-mi > .vela-dsp-mi-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vela-dsp-mi-dot { flex: none; width: 14px; height: 14px; border-radius: ${t.radius.sm}; border: 1px solid ${t.border.strong}; }
-.vela-dsp-mi-x { all: unset; cursor: pointer; flex: none; width: 24px; height: 24px; border-radius: ${t.radius.sm}; display: flex; align-items: center; justify-content: center; color: ${t.fg.muted}; }
-.vela-dsp-mi-x:hover { background: ${t.hover}; color: ${t.danger}; }
-.vela-dsp-msep { height: 1px; background: ${t.border}; margin: 4px 0; }
-.vela-dsp-mname { display: flex; gap: 6px; padding: 4px; }
-.vela-dsp-mname > input { flex: 1; min-width: 0; height: 28px; box-sizing: border-box; padding: 0 8px; border-radius: ${t.radius.md}; border: 1px solid ${t.border.strong}; background: transparent; color: inherit; font: inherit; outline: none; }
-.vela-dsp-mname > input:focus { border-color: ${t.selected.bg}; }
 }`;
     if (!existing) document.head.appendChild(s);
   }
@@ -46824,7 +47251,7 @@ ${timeZone}`;
     }
     build(drawing, actions, anchor, toolbar) {
       this.close();
-      ensureStyles3();
+      ensureStyles4();
       const first2 = actions.resolve() ?? drawing;
       const snapshot2 = clonePlain(first2.serialize());
       const live = () => actions.resolve() ?? first2;
@@ -46864,7 +47291,7 @@ ${timeZone}`;
       const i18n = this.env.i18n?.();
       const ui = new Dialog({
         host: this.host,
-        title: meta?.label ?? this.t(TEXT11.settings),
+        title: meta?.label ?? this.t(TEXT12.settings),
         ...i18n ? { i18n } : {},
         modal: false,
         contained: true,
@@ -46880,9 +47307,9 @@ ${timeZone}`;
             b.dataset.drawingAction = extra.id;
             foot.append(b);
           }
-          const cancelBtn = button(this.t(TEXT11.cancel), false, cancel);
+          const cancelBtn = button(this.t(TEXT12.cancel), false, cancel);
           if (extras.length > 0) cancelBtn.style.marginInlineStart = "auto";
-          foot.append(cancelBtn, button(this.t(TEXT11.ok), true, () => this.close()));
+          foot.append(cancelBtn, button(this.t(TEXT12.ok), true, () => this.close()));
         },
         onOpenChange: (open) => {
           if (!open) this.close();
@@ -46973,8 +47400,8 @@ ${timeZone}`;
       const style = this.styleBlock(b, fields, has);
       if (style) out.push(style);
       if (d.editableLevels()) out.push(this.levelsBlock(b));
-      if (d instanceof PositionTool) out.push(this.richBlock(this.t(TEXT11.position), (grid) => buildPositionSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
-      if (d instanceof FixedRangeVolumeProfile) out.push(this.richBlock(this.t(TEXT11.profile), (grid) => buildProfileSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
+      if (d instanceof PositionTool) out.push(this.richBlock(this.t(TEXT12.position), (grid) => buildPositionSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
+      if (d instanceof FixedRangeVolumeProfile) out.push(this.richBlock(this.t(TEXT12.profile), (grid) => buildProfileSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
       const own = this.optionsBlock(b, fields, d);
       if (own) out.push(own);
       out.push(...this.sectionBlocks(b, fields, d));
@@ -46989,38 +47416,38 @@ ${timeZone}`;
       const rows = [];
       if (has("style.lineColor") || has("style.lineWidth")) {
         const ctrls = [];
-        if (has("style.lineColor")) ctrls.push(this.swatch(b, this.t(TEXT11.lineColor), () => b.live().style.lineColor || DEFAULT_DRAWING_COLOR, "style.lineColor"));
+        if (has("style.lineColor")) ctrls.push(this.swatch(b, this.t(TEXT12.lineColor), () => b.live().style.lineColor || DEFAULT_DRAWING_COLOR, "style.lineColor"));
         const wf = fields.find((f) => f.path === "style.lineWidth");
         if (wf) {
-          if ((wf.min ?? 1) > 1) ctrls.push(this.number(b, this.t(TEXT11.lineWidth), () => b.live().style.lineWidth, "style.lineWidth", wf));
-          else ctrls.push(this.seg(b, this.t(TEXT11.lineWidth), [1, 2, 3, 4].map((w) => ({ value: w, html: widthIcon(w), title: `${w}px` })), () => b.live().style.lineWidth, (v) => b.edit({ "style.lineWidth": v })));
+          if ((wf.min ?? 1) > 1) ctrls.push(this.number(b, this.t(TEXT12.lineWidth), () => b.live().style.lineWidth, "style.lineWidth", wf));
+          else ctrls.push(this.seg(b, this.t(TEXT12.lineWidth), [1, 2, 3, 4].map((w) => ({ value: w, html: widthIcon(w), title: `${w}px` })), () => b.live().style.lineWidth, (v) => b.edit({ "style.lineWidth": v })));
         }
-        rows.push(row(this.t(TEXT11.line), ...ctrls));
+        rows.push(row(this.t(TEXT12.line), ...ctrls));
       }
       if (has("style.lineStyle")) {
-        rows.push(row(this.t(TEXT11.style), this.seg(b, this.t(TEXT11.lineStyle), LINE_STYLE_OPTIONS.map((o) => ({ value: o.value, html: dashIcon(o.value), title: this.t(o.label) })), () => b.live().style.lineStyle, (v) => b.edit({ "style.lineStyle": v }))));
+        rows.push(row(this.t(TEXT12.style), this.seg(b, this.t(TEXT12.lineStyle), LINE_STYLE_OPTIONS.map((o) => ({ value: o.value, html: dashIcon(o.value), title: this.t(o.label) })), () => b.live().style.lineStyle, (v) => b.edit({ "style.lineStyle": v }))));
       }
       if (has("style.extendLeft") && has("style.extendRight")) {
         const opts = [
-          { value: "none", html: EXTEND_ICONS.none, title: this.t(TEXT11.dontExtend) },
-          { value: "left", html: EXTEND_ICONS.left, title: this.t(TEXT11.extendLeft) },
-          { value: "right", html: EXTEND_ICONS.right, title: this.t(TEXT11.extendRight) },
-          { value: "both", html: EXTEND_ICONS.both, title: this.t(TEXT11.extendBothWays) }
+          { value: "none", html: EXTEND_ICONS.none, title: this.t(TEXT12.dontExtend) },
+          { value: "left", html: EXTEND_ICONS.left, title: this.t(TEXT12.extendLeft) },
+          { value: "right", html: EXTEND_ICONS.right, title: this.t(TEXT12.extendRight) },
+          { value: "both", html: EXTEND_ICONS.both, title: this.t(TEXT12.extendBothWays) }
         ];
         const read = () => {
           const { extendLeft: l, extendRight: r } = b.live().style;
           return l && r ? "both" : l ? "left" : r ? "right" : "none";
         };
-        rows.push(row(this.t(TEXT11.extend), this.seg(b, this.t(TEXT11.extend), opts, read, (v) => b.edit({ "style.extendLeft": v === "left" || v === "both", "style.extendRight": v === "right" || v === "both" }))));
+        rows.push(row(this.t(TEXT12.extend), this.seg(b, this.t(TEXT12.extend), opts, read, (v) => b.edit({ "style.extendLeft": v === "left" || v === "both", "style.extendRight": v === "right" || v === "both" }))));
       }
       const arrows = [];
-      if (has("style.arrowLeft")) arrows.push(this.chip(b, this.t(TEXT11.startArrow), () => !!b.live().style.arrowLeft, (on) => b.edit({ "style.arrowLeft": on })));
-      if (has("style.arrowRight")) arrows.push(this.chip(b, has("style.arrowLeft") ? this.t(TEXT11.endArrow) : this.t(TEXT11.arrow), () => !!b.live().style.arrowRight, (on) => b.edit({ "style.arrowRight": on })));
-      if (arrows.length) rows.push(row(this.t(TEXT11.ends), chips(...arrows)));
+      if (has("style.arrowLeft")) arrows.push(this.chip(b, this.t(TEXT12.startArrow), () => !!b.live().style.arrowLeft, (on) => b.edit({ "style.arrowLeft": on })));
+      if (has("style.arrowRight")) arrows.push(this.chip(b, has("style.arrowLeft") ? this.t(TEXT12.endArrow) : this.t(TEXT12.arrow), () => !!b.live().style.arrowRight, (on) => b.edit({ "style.arrowRight": on })));
+      if (arrows.length) rows.push(row(this.t(TEXT12.ends), chips(...arrows)));
       if (has("style.fillColor")) {
-        rows.push(row(this.t(TEXT11.fill), this.swatch(b, this.t(TEXT11.fill), () => effectiveFillColor(b.live(), this.theme) ?? b.live().style.fillColor ?? DEFAULT_DRAWING_COLOR, "style.fillColor")));
+        rows.push(row(this.t(TEXT12.fill), this.swatch(b, this.t(TEXT12.fill), () => effectiveFillColor(b.live(), this.theme) ?? b.live().style.fillColor ?? DEFAULT_DRAWING_COLOR, "style.fillColor")));
       }
-      if (!has("text.value") && has("text.color")) rows.push(row(this.t(TEXT11.text), ...this.textStyling(b, has)));
+      if (!has("text.value") && has("text.color")) rows.push(row(this.t(TEXT12.text), ...this.textStyling(b, has)));
       return rows.length ? block(null, ...rows) : null;
     }
     /** The schema fields the shared look and the rich sections don't cover. */
@@ -47035,8 +47462,8 @@ ${timeZone}`;
       if (d instanceof FibRatios) {
         const sizes = TEXT_SIZE_OPTIONS.map((o) => ({ value: o.value, html: this.t(o.label) }));
         const fib = () => b.live();
-        rows.push(row(this.t(TEXT11.numbers), this.seg(b, this.t(TEXT11.numbersSize), sizes, () => fib().numbersSize ?? "small", (v) => b.edit({ numbersSize: v }), true)));
-        rows.push(row(this.t(TEXT11.labels), this.seg(b, this.t(TEXT11.labelsSize), sizes, () => fib().labelsSize ?? "normal", (v) => b.edit({ labelsSize: v }), true)));
+        rows.push(row(this.t(TEXT12.numbers), this.seg(b, this.t(TEXT12.numbersSize), sizes, () => fib().numbersSize ?? "small", (v) => b.edit({ numbersSize: v }), true)));
+        rows.push(row(this.t(TEXT12.labels), this.seg(b, this.t(TEXT12.labelsSize), sizes, () => fib().labelsSize ?? "normal", (v) => b.edit({ labelsSize: v }), true)));
       }
       return rows.length ? block(null, ...rows) : null;
     }
@@ -47175,7 +47602,7 @@ ${timeZone}`;
             compact: true,
             fill: false,
             commit: "blur",
-            title: this.t(TEXT11.level, { n: i + 1 }),
+            title: this.t(TEXT12.level, { n: i + 1 }),
             onChange: (n) => {
               if (!Number.isFinite(n) || !free && n <= 0) {
                 num4.setValue?.(ratio);
@@ -47189,7 +47616,7 @@ ${timeZone}`;
           const swatch = buildFieldControl({
             kind: "color",
             theme: this.theme,
-            title: this.t(TEXT11.levelColor, { n: i + 1 }),
+            title: this.t(TEXT12.levelColor, { n: i + 1 }),
             get: () => color,
             onChange: (v) => {
               color = v;
@@ -47207,7 +47634,7 @@ ${timeZone}`;
         rows.push(
           this.seg(
             b,
-            this.t(TEXT11.levelSet),
+            this.t(TEXT12.levelSet),
             FIB_PRESETS.map((p) => ({ value: p.key, html: this.t(p.label) })),
             () => {
               const f = b.live();
@@ -47221,28 +47648,28 @@ ${timeZone}`;
           )
         );
       }
-      if (d instanceof MachFigure) rows.push(row(this.t(TEXT11.ratios), this.switch(b, () => b.live().showRatios !== false, (v) => b.edit({ showRatios: v }))));
+      if (d instanceof MachFigure) rows.push(row(this.t(TEXT12.ratios), this.switch(b, () => b.live().showRatios !== false, (v) => b.edit({ showRatios: v }))));
       rows.push(grid);
       if (d instanceof FibLevels) {
         const fib = () => b.live();
         const flags = [
-          this.chip(b, this.t(TEXT11.ratios), () => fib().showRatios, (on) => b.edit({ showRatios: on })),
-          this.chip(b, this.t(TEXT11.prices), () => fib().showPrices, (on) => b.edit({ showPrices: on })),
-          this.chip(b, this.t(TEXT11.background), () => fib().background, (on) => b.edit({ background: on }))
+          this.chip(b, this.t(TEXT12.ratios), () => fib().showRatios, (on) => b.edit({ showRatios: on })),
+          this.chip(b, this.t(TEXT12.prices), () => fib().showPrices, (on) => b.edit({ showPrices: on })),
+          this.chip(b, this.t(TEXT12.background), () => fib().background, (on) => b.edit({ background: on }))
         ];
-        if (d instanceof FibRetracement) flags.push(this.chip(b, this.t(TEXT11.reverse), () => b.live().reverse, (on) => b.edit({ reverse: on })));
-        rows.push(row(this.t(TEXT11.show), chips(...flags)));
+        if (d instanceof FibRetracement) flags.push(this.chip(b, this.t(TEXT12.reverse), () => b.live().reverse, (on) => b.edit({ reverse: on })));
+        rows.push(row(this.t(TEXT12.show), chips(...flags)));
         rows.push(
           row(
-            this.t(TEXT11.labelSide),
-            this.seg(b, this.t(TEXT11.labelSide), [
-              { value: "left", html: this.t(TEXT11.left) },
-              { value: "right", html: this.t(TEXT11.right) }
+            this.t(TEXT12.labelSide),
+            this.seg(b, this.t(TEXT12.labelSide), [
+              { value: "left", html: this.t(TEXT12.left) },
+              { value: "right", html: this.t(TEXT12.right) }
             ], () => fib().labelSide, (v) => b.edit({ labelSide: v }))
           )
         );
       }
-      return block(this.t(TEXT11.levels), ...rows);
+      return block(this.t(TEXT12.levels), ...rows);
     }
     /** A rich per-type section on the shared field grid. */
     richBlock(title, fill2) {
@@ -47253,7 +47680,7 @@ ${timeZone}`;
     }
     /** A note, a callout, a text label: the words lead the panel. */
     textContentBlock(b, has) {
-      return block(null, this.textArea(b, this.t(TEXT11.text), 3), row(this.t(TEXT11.style), ...this.textStyling(b, has)));
+      return block(null, this.textArea(b, this.t(TEXT12.text), 3), row(this.t(TEXT12.style), ...this.textStyling(b, has)));
     }
     /** A shape's optional label: folded to one line saying what it reads. */
     textFold(b, has) {
@@ -47262,28 +47689,28 @@ ${timeZone}`;
       const summary = () => {
         if (!has("text.value")) return this.t(sizeLabel(b.live().text?.size));
         const w = words();
-        return w ? `\u201C${w.split("\n")[0]}\u201D` : this.t(TEXT11.none);
+        return w ? `\u201C${w.split("\n")[0]}\u201D` : this.t(TEXT12.none);
       };
-      return this.fold(b, "text", has("text.value") ? this.t(TEXT11.label) : this.t(TEXT11.text), summary, () => {
+      return this.fold(b, "text", has("text.value") ? this.t(TEXT12.label) : this.t(TEXT12.text), summary, () => {
         const rows = [];
-        if (has("text.value")) rows.push(this.textArea(b, this.t(TEXT11.addALabel), 1));
-        rows.push(row(this.t(TEXT11.style), ...this.textStyling(b, has)));
+        if (has("text.value")) rows.push(this.textArea(b, this.t(TEXT12.addALabel), 1));
+        rows.push(row(this.t(TEXT12.style), ...this.textStyling(b, has)));
         if (LINE_LABEL_TYPES.has(type) && has("text.value")) {
           const level = LEVEL_LINE_TYPES.has(type);
           const defaultPlace = type === "hline" ? void 0 : type === "hray" ? "start" : "middle";
           const place = row(
-            this.t(TEXT11.place),
-            this.seg(b, this.t(TEXT11.positionAlongTheLine), [
-              { value: "start", html: this.t(level ? TEXT11.left : TEXT11.start) },
-              { value: "middle", html: this.t(TEXT11.middle) },
-              { value: "end", html: this.t(level ? TEXT11.right : TEXT11.end) }
+            this.t(TEXT12.place),
+            this.seg(b, this.t(TEXT12.positionAlongTheLine), [
+              { value: "start", html: this.t(level ? TEXT12.left : TEXT12.start) },
+              { value: "middle", html: this.t(TEXT12.middle) },
+              { value: "end", html: this.t(level ? TEXT12.right : TEXT12.end) }
             ], () => b.live().text?.place ?? defaultPlace, (v) => b.edit({ "text.place": v }), true)
           );
           const side = row(
-            this.t(TEXT11.side),
-            this.seg(b, this.t(TEXT11.sideOfTheLine), [
-              { value: "above", html: this.t(TEXT11.above) },
-              { value: "below", html: this.t(TEXT11.below) }
+            this.t(TEXT12.side),
+            this.seg(b, this.t(TEXT12.sideOfTheLine), [
+              { value: "above", html: this.t(TEXT12.above) },
+              { value: "below", html: this.t(TEXT12.below) }
             ], () => b.live().text?.side ?? "above", (v) => b.edit({ "text.side": v }), true)
           );
           b.watch(() => place.hidden = side.hidden = words() === "");
@@ -47314,7 +47741,7 @@ ${timeZone}`;
     }
     textStyling(b, has) {
       const out = [];
-      if (has("text.color")) out.push(this.swatch(b, this.t(TEXT11.textColor), () => b.live().text?.color || this.theme.textColor, "text.color"));
+      if (has("text.color")) out.push(this.swatch(b, this.t(TEXT12.textColor), () => b.live().text?.color || this.theme.textColor, "text.color"));
       if (has("text.size")) {
         const sel = buildFieldControl({
           kind: "select",
@@ -47328,8 +47755,8 @@ ${timeZone}`;
         out.push(sel.el);
       }
       const flags = [];
-      if (has("text.bold")) flags.push(this.chip(b, "B", () => !!b.live().text?.bold, (on) => b.edit({ "text.bold": on }), this.t(TEXT11.bold)));
-      if (has("text.italic")) flags.push(this.chip(b, "I", () => !!b.live().text?.italic, (on) => b.edit({ "text.italic": on }), this.t(TEXT11.italic)));
+      if (has("text.bold")) flags.push(this.chip(b, "B", () => !!b.live().text?.bold, (on) => b.edit({ "text.bold": on }), this.t(TEXT12.bold)));
+      if (has("text.italic")) flags.push(this.chip(b, "I", () => !!b.live().text?.italic, (on) => b.edit({ "text.italic": on }), this.t(TEXT12.italic)));
       if (flags.length) out.push(chips(...flags));
       return out;
     }
@@ -47351,15 +47778,15 @@ ${timeZone}`;
         const a = b.live().anchors;
         if (priced.length) return priced.map((i) => fmt(a[i]?.price ?? 0)).join(" \u2192 ");
         const t2 = a[shown[0]]?.time;
-        return shown.length === 1 && t2 != null ? formatTimeStamp2(t2, this.env.timeZone(), this.env.chartBarMs()) : this.t(TEXT11.pointCount, { count: shown.length });
+        return shown.length === 1 && t2 != null ? formatTimeStamp2(t2, this.env.timeZone(), this.env.chartBarMs()) : this.t(TEXT12.pointCount, { count: shown.length });
       };
       return this.fold(
         b,
         "points",
-        this.t(TEXT11.points),
+        this.t(TEXT12.points),
         summary,
         () => shown.map((i, n) => {
-          const key = shown.length === 1 ? this.t(free(i) === "x" ? TEXT11.pointTime : TEXT11.pointPrice) : String.fromCharCode(65 + n);
+          const key = shown.length === 1 ? this.t(free(i) === "x" ? TEXT12.pointTime : TEXT12.pointPrice) : String.fromCharCode(65 + n);
           const line = document.createElement("div");
           line.className = "vela-dsp-pt";
           const k = document.createElement("span");
@@ -47372,7 +47799,7 @@ ${timeZone}`;
               value: shownPrice(d.anchors[i].price),
               fill: true,
               commit: "blur",
-              title: this.t(TEXT11.pointPriceTitle, { point: key }),
+              title: this.t(TEXT12.pointPriceTitle, { point: key }),
               onChange: (v) => b.edit({ [`anchors.${i}.price`]: v })
             });
             const input = ni.el.querySelector("input");
@@ -47403,25 +47830,25 @@ ${timeZone}`;
       const here = timeframeBandOf(this.env.chartBarMs());
       const summary = () => {
         const s = bands();
-        if (!s) return this.t(TEXT11.allTimeframes);
-        if (mode() === "intraday") return this.t(TEXT11.intraday);
-        if (mode() === "higher") return this.t(TEXT11.n1HAndUp);
-        if (s.length === 0) return this.t(TEXT11.nowhere);
+        if (!s) return this.t(TEXT12.allTimeframes);
+        if (mode() === "intraday") return this.t(TEXT12.intraday);
+        if (mode() === "higher") return this.t(TEXT12.n1HAndUp);
+        if (s.length === 0) return this.t(TEXT12.nowhere);
         return s.map((k) => {
           const band = TIMEFRAME_BANDS.find((t2) => t2.key === k);
           return band ? this.t(band.label) : k;
         }).join(", ");
       };
-      return this.fold(b, "show", this.t(TEXT11.showOn), summary, () => {
+      return this.fold(b, "show", this.t(TEXT12.showOn), summary, () => {
         const set = (next2) => b.edit({ showOn: next2 });
         const pick2 = this.seg(
           b,
-          this.t(TEXT11.showOn),
+          this.t(TEXT12.showOn),
           [
-            { value: "all", html: this.t(TEXT11.all) },
-            { value: "intraday", html: this.t(TEXT11.intraday) },
-            { value: "higher", html: this.t(TEXT11.n1HAndUp) },
-            { value: "custom", html: this.t(TEXT11.custom) }
+            { value: "all", html: this.t(TEXT12.all) },
+            { value: "intraday", html: this.t(TEXT12.intraday) },
+            { value: "higher", html: this.t(TEXT12.n1HAndUp) },
+            { value: "custom", html: this.t(TEXT12.custom) }
           ],
           mode,
           (v) => {
@@ -47441,7 +47868,7 @@ ${timeZone}`;
           btn.textContent = this.t(band.label);
           if (band.key === here) {
             btn.dataset.here = "";
-            btn.title = this.t(TEXT11.chartTimeframe);
+            btn.title = this.t(TEXT12.chartTimeframe);
           }
           btn.addEventListener("click", () => {
             const cur = new Set(bands() ?? []);
@@ -47459,13 +47886,13 @@ ${timeZone}`;
           const s = bands();
           const hidden = s != null && here != null && !s.includes(here);
           note.hidden = !hidden;
-          note.textContent = s?.length === 0 ? this.t(TEXT11.hiddenOnEveryTimeframe) : this.t(TEXT11.hiddenOnThisTimeframe);
+          note.textContent = s?.length === 0 ? this.t(TEXT12.hiddenOnEveryTimeframe) : this.t(TEXT12.hiddenOnThisTimeframe);
         });
         return [pick2, grid, note];
       });
     }
     // ── the style menu ──
-    /** The header's style menu: the tool's ready-made and saved looks (hover to preview, click
+    /** The header's style menu: the looks saved for the tool (hover to preview, click
      *  to apply), saving the current look, and going back to the tool's defaults. */
     styleMenuButton(b) {
       const btn = document.createElement("button");
@@ -47478,11 +47905,11 @@ ${timeZone}`;
       chev.style.display = "flex";
       chev.innerHTML = CHEVRON_DOWN;
       btn.append(label, chev);
-      const all = () => [...builtinToolTemplates(b.live().type), ...b.actions.templates?.() ?? []];
       const refresh = () => {
-        const match3 = all().filter((t2) => matchesTemplate(b.live(), t2.settings)).pop();
-        label.textContent = match3 ? this.templateName(match3) : this.t(TEXT11.style);
-        btn.title = match3 ? this.t(TEXT11.styleTitle, { name: this.templateName(match3) }) : this.t(TEXT11.styles);
+        const match3 = toolStyles(b.actions).filter((t2) => matchesTemplate(b.live(), t2.settings)).pop();
+        const name = match3 ? styleName(match3, (m, v) => this.t(m, v)) : null;
+        label.textContent = name ?? this.t(TEXT12.style);
+        btn.title = name ? this.t(TEXT12.styleTitle, { name }) : this.t(STYLE_MENU_TEXT.styles);
       };
       btn.addEventListener("pointerdown", (e) => e.stopPropagation());
       btn.addEventListener("click", (e) => {
@@ -47491,146 +47918,26 @@ ${timeZone}`;
           this.menu.hide();
           return;
         }
-        this.openStyleMenu(btn, b, all, refresh);
+        this.openStyleMenu(btn, b, refresh, e.detail === 0);
       });
       refresh();
       return { el: btn, refresh };
     }
-    openStyleMenu(anchor, b, all, refresh) {
-      closeOpenPopovers();
-      const t2 = this.theme;
-      const pop = new Popover({
-        trigger: anchor,
+    openStyleMenu(anchor, b, refresh, focusFirst) {
+      this.menu = openStyleMenu(anchor, {
         host: this.host,
-        theme: t2,
-        position: "absolute",
-        collisionBoundary: this.host,
-        boundaryInset: 4,
-        viewportInset: 0,
-        sideOffset: 6,
+        theme: this.theme,
+        t: (m, values) => this.t(m, values),
+        live: () => b.live(),
+        actions: b.actions,
         align: "end",
-        zIndex: 6e3,
+        focusFirst,
+        onApplied: () => b.rebuild(),
+        onSavedChange: refresh,
         onClose: () => {
-          b.actions.preview?.(null);
-          anchor.setAttribute("aria-expanded", "false");
-          if (this.menu === pop) this.menu = null;
+          this.menu = null;
         }
       });
-      const el = pop.el;
-      el.classList.add("vela-dsp-menu");
-      el.setAttribute("role", "menu");
-      el.style.cssText += `background:${t2.background};border:1px solid var(--vela-border);border-radius:var(--vela-radius-lg);box-shadow:var(--vela-shadow);color:${t2.textColor};font:13px ${t2.fontFamily};pointer-events:auto;`;
-      applyChromeTokens(el, t2);
-      const fill2 = () => {
-        el.replaceChildren();
-        const builtins = builtinToolTemplates(b.live().type);
-        const saved = b.actions.templates?.() ?? [];
-        const item = (tpl, removable) => {
-          const row2 = document.createElement("button");
-          row2.type = "button";
-          row2.className = "vela-dsp-mi";
-          row2.setAttribute("role", "menuitem");
-          if (matchesTemplate(b.live(), tpl.settings)) row2.dataset.current = "";
-          const dot = document.createElement("span");
-          dot.className = "vela-dsp-mi-dot";
-          dot.style.background = templateColor(tpl.settings) ?? "transparent";
-          const name = document.createElement("span");
-          name.className = "vela-dsp-mi-t";
-          name.textContent = this.templateName(tpl);
-          row2.append(dot, name);
-          if (removable) {
-            const x = document.createElement("span");
-            x.className = "vela-dsp-mi-x";
-            x.setAttribute("role", "button");
-            x.setAttribute("aria-label", this.t(TEXT11.deleteStyle, { name: this.templateName(tpl) }));
-            x.innerHTML = CROSS;
-            x.addEventListener("click", (e) => {
-              e.stopPropagation();
-              b.actions.preview?.(null);
-              b.actions.removeTemplate?.(tpl.name);
-              fill2();
-              refresh();
-            });
-            row2.appendChild(x);
-          }
-          row2.addEventListener("pointerenter", () => b.actions.preview?.(tpl.settings));
-          row2.addEventListener("pointerleave", () => b.actions.preview?.(null));
-          row2.addEventListener("click", () => {
-            b.actions.preview?.(null);
-            b.actions.applyToolSettings?.(tpl.settings);
-            pop.hide();
-            b.rebuild();
-          });
-          return row2;
-        };
-        if (builtins.length) {
-          el.appendChild(menuHeading(this.t(TEXT11.presets)));
-          for (const tpl of builtins) el.appendChild(item(tpl, false));
-        }
-        if (saved.length) {
-          el.appendChild(menuHeading(this.t(TEXT11.saved)));
-          for (const tpl of saved) el.appendChild(item(tpl, true));
-        }
-        if (builtins.length || saved.length) el.appendChild(separator());
-        if (b.actions.saveTemplate) el.appendChild(this.saveRow(b, fill2, refresh));
-        const reset = document.createElement("button");
-        reset.type = "button";
-        reset.className = "vela-dsp-mi";
-        reset.setAttribute("role", "menuitem");
-        reset.appendChild(menuText(this.t(TEXT11.resetToDefault)));
-        reset.addEventListener("click", () => {
-          b.actions.resetSettings();
-          pop.hide();
-          b.rebuild();
-        });
-        el.appendChild(reset);
-      };
-      fill2();
-      anchor.setAttribute("aria-expanded", "true");
-      this.menu = pop;
-      pop.show();
-    }
-    /** A style's name as the menu shows it: a built-in reads translated, a saved one as typed. */
-    templateName(tpl) {
-      return tpl.label ? this.t(tpl.label) : tpl.name;
-    }
-    /** "Save as style…": a menu row that turns into a name field. */
-    saveRow(b, refill, refresh) {
-      const wrap4 = document.createElement("div");
-      const start = document.createElement("button");
-      start.type = "button";
-      start.className = "vela-dsp-mi";
-      start.setAttribute("role", "menuitem");
-      start.appendChild(menuText(this.t(TEXT11.saveAsStyle)));
-      start.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const form = document.createElement("div");
-        form.className = "vela-dsp-mname";
-        const input = document.createElement("input");
-        input.type = "text";
-        input.placeholder = this.t(TEXT11.styleName);
-        input.maxLength = 60;
-        input.setAttribute("aria-label", this.t(TEXT11.styleName));
-        const save = button(this.t(TEXT11.save), true, () => commit());
-        save.style.height = "28px";
-        const commit = () => {
-          const name = input.value.trim();
-          if (!name) return;
-          b.actions.saveTemplate?.(name);
-          refill();
-          refresh();
-        };
-        input.addEventListener("keydown", (ev) => {
-          ev.stopPropagation();
-          if (ev.key === "Enter") commit();
-          if (ev.key === "Escape") refill();
-        });
-        form.append(input, save);
-        wrap4.replaceChildren(form);
-        input.focus();
-      });
-      wrap4.appendChild(start);
-      return wrap4;
     }
     // ── controls ──
     /** A fold: a one-line header saying what's set, opening to its rows. */
@@ -47799,7 +48106,7 @@ ${timeZone}`;
           value: unit,
           fill: false,
           theme: this.theme,
-          title: this.t(TEXT11.unit, { field: title }),
+          title: this.t(TEXT12.unit, { field: title }),
           onChange: (v) => pick2(v)
         });
         wrap4.appendChild(sel.el);
@@ -47839,28 +48146,11 @@ ${timeZone}`;
     el.append(...items);
     return el;
   }
-  function menuHeading(text) {
-    const el = document.createElement("div");
-    el.className = "vela-dsp-mh";
-    el.textContent = text;
-    return el;
-  }
-  function separator() {
-    const el = document.createElement("div");
-    el.className = "vela-dsp-msep";
-    return el;
-  }
   function button(label, primary, onClick) {
     return createButton({ text: label, variant: primary ? "default" : "outline", size: "sm", onClick }).el;
   }
-  function menuText(text) {
-    const span = document.createElement("span");
-    span.className = "vela-dsp-mi-t";
-    span.textContent = text;
-    return span;
-  }
   function sizeLabel(size3) {
-    return TEXT_SIZE_OPTIONS.find((o) => o.value === (size3 ?? "normal"))?.label ?? TEXT11.normal;
+    return TEXT_SIZE_OPTIONS.find((o) => o.value === (size3 ?? "normal"))?.label ?? TEXT12.normal;
   }
   function readPath(d, path) {
     let cur = d;
@@ -47890,22 +48180,9 @@ ${timeZone}`;
     if (same(HIGHER)) return "higher";
     return "custom";
   }
-  function matchesTemplate(d, s) {
-    const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-    const style = d.style;
-    for (const [k, v] of Object.entries(s.style ?? {})) if (!same(style[k], v)) return false;
-    const text = d.text ?? {};
-    for (const [k, v] of Object.entries(s.text ?? {})) if (!same(text[k], v)) return false;
-    const props = d.serialize().props ?? {};
-    for (const [k, v] of Object.entries(s.props ?? {})) if (!same(props[k], v)) return false;
-    return Object.keys(s.style ?? {}).length + Object.keys(s.text ?? {}).length + Object.keys(s.props ?? {}).length > 0;
-  }
-  function templateColor(s) {
-    return s.style?.lineColor ?? s.style?.fillColor ?? s.text?.color;
-  }
 
   // src/renderers/native/drawings/DrawingSettingsPopup.ts
-  var TEXT12 = {
+  var TEXT13 = {
     icon: msg("drawing.bar.icon", "Icon"),
     iconSize: msg("drawing.bar.iconSize", "Icon size"),
     lowerTimeframe: msg("drawing.bar.lowerTimeframe", "Lower timeframe"),
@@ -48014,15 +48291,15 @@ ${timeZone}`;
   }
   var BTN = 30;
   var ICON = 21;
-  var STYLE_ID4 = "vela-drawing-popup-styles";
-  var STYLE_REV2 = "4";
-  function ensureStyles4() {
+  var STYLE_ID5 = "vela-drawing-popup-styles";
+  var STYLE_REV3 = "4";
+  function ensureStyles5() {
     if (typeof document === "undefined") return;
-    const existing = document.getElementById(STYLE_ID4);
-    if (existing?.dataset.rev === STYLE_REV2) return;
+    const existing = document.getElementById(STYLE_ID5);
+    if (existing?.dataset.rev === STYLE_REV3) return;
     const s = existing ?? document.createElement("style");
-    s.id = STYLE_ID4;
-    s.dataset.rev = STYLE_REV2;
+    s.id = STYLE_ID5;
+    s.dataset.rev = STYLE_REV3;
     s.textContent = css`@layer vela.chrome {
 
 .vela-dpop-btn{background:transparent;color:${t.fg.muted};transition:background ${t.dur.fast} ease,color ${t.dur.fast} ease;}
@@ -48137,7 +48414,7 @@ ${timeZone}`;
       this.close(keepPanel);
       if (!drawing) return;
       this.current = drawings.length === 1 ? { drawing, actions, anchor } : null;
-      ensureStyles4();
+      ensureStyles5();
       this.onClose = onClose ?? null;
       const t2 = this.theme;
       const multi = drawings.length > 1;
@@ -48159,29 +48436,33 @@ ${timeZone}`;
       const bar = document.createElement("div");
       bar.style.cssText = "display:flex;align-items:center;gap:2px;padding:4px;";
       bar.appendChild(this.dragHandle());
+      if (!multi && actions.applyToolSettings) {
+        bar.appendChild(this.stylesButton(actions));
+        bar.appendChild(this.divider());
+      }
       if (paths.has("glyph")) {
         const cur = common((d) => d.glyph ?? GLYPH_OPTIONS[0]);
-        bar.appendChild(this.dropdown(this.t(TEXT12.icon), GLYPH_OPTIONS, cur, (g) => glyphIcon(g), (v) => actions.patch({ glyph: v })));
+        bar.appendChild(this.dropdown(this.t(TEXT13.icon), GLYPH_OPTIONS, cur, (g) => glyphIcon(g), (v) => actions.patch({ glyph: v })));
       }
       if (paths.has("size")) {
         const sz = common((d) => d.size ?? "normal");
-        bar.appendChild(this.dropdown(this.t(TEXT12.iconSize), STAMP_SIZE_OPTIONS, sz, (s) => stampSizeIcon(s), (v) => actions.patch({ size: v }), { label: (v) => this.sizeLabel(v) }));
+        bar.appendChild(this.dropdown(this.t(TEXT13.iconSize), STAMP_SIZE_OPTIONS, sz, (s) => stampSizeIcon(s), (v) => actions.patch({ size: v }), { label: (v) => this.sizeLabel(v) }));
       }
       if (paths.has("magnifier.timeframe") && every((d) => d instanceof Magnifier)) {
         const mag = (d) => d;
         const options = magnifierTimeframesBelow(this.chartBarMs());
         if (options.length > 0) {
           bar.appendChild(
-            this.dropdown(this.t(TEXT12.lowerTimeframe), options.map((o) => o.value), common((d) => mag(d).magnifier.timeframe), () => "", (v) => actions.patch({ "magnifier.timeframe": v }), {
+            this.dropdown(this.t(TEXT13.lowerTimeframe), options.map((o) => o.value), common((d) => mag(d).magnifier.timeframe), () => "", (v) => actions.patch({ "magnifier.timeframe": v }), {
               label: (v) => this.t(magnifierTimeframeLabel(String(v))),
               labelInTrigger: true
             })
           );
         }
-        bar.appendChild(swatch(this.t(TEXT12.upCandles), BUCKET_ICON, (d) => mag(d).magnifier.upColor || t2.upColor, "magnifier.upColor"));
-        bar.appendChild(swatch(this.t(TEXT12.downCandles), BUCKET_ICON, (d) => mag(d).magnifier.downColor || t2.downColor, "magnifier.downColor"));
+        bar.appendChild(swatch(this.t(TEXT13.upCandles), BUCKET_ICON, (d) => mag(d).magnifier.upColor || t2.upColor, "magnifier.upColor"));
+        bar.appendChild(swatch(this.t(TEXT13.downCandles), BUCKET_ICON, (d) => mag(d).magnifier.downColor || t2.downColor, "magnifier.downColor"));
       }
-      if (paths.has("style.lineColor")) bar.appendChild(swatch(this.t(TEXT12.lineColor), BRUSH_ICON, (d) => d.style.lineColor || (d instanceof Magnifier ? contrastColor(this.theme.background) : DEFAULT_DRAWING_COLOR), "style.lineColor"));
+      if (paths.has("style.lineColor")) bar.appendChild(swatch(this.t(TEXT13.lineColor), BRUSH_ICON, (d) => d.style.lineColor || (d instanceof Magnifier ? contrastColor(this.theme.background) : DEFAULT_DRAWING_COLOR), "style.lineColor"));
       if (paths.has("style.lineWidth")) {
         const widthField2 = (d) => d.schema().fields.find((f) => f.path === "style.lineWidth");
         const wf = widthField2(drawing);
@@ -48191,54 +48472,54 @@ ${timeZone}`;
           return f?.kind === "number" && (f.min ?? 1) > 1;
         });
         if (markers && wf?.kind === "number") {
-          bar.appendChild(this.numberInput(this.t(TEXT12.lineWidth), width, wf.min ?? 1, wf.max ?? 60, wf.step ?? 1, (v) => actions.patch({ "style.lineWidth": v })));
+          bar.appendChild(this.numberInput(this.t(TEXT13.lineWidth), width, wf.min ?? 1, wf.max ?? 60, wf.step ?? 1, (v) => actions.patch({ "style.lineWidth": v })));
         } else {
-          bar.appendChild(this.dropdown(this.t(TEXT12.lineWidth), [1, 2, 3, 4], width, (w) => lineIcon(w, "solid"), (v) => actions.patch({ "style.lineWidth": v }), { label: (v) => `${v}px`, labelInTrigger: true }));
+          bar.appendChild(this.dropdown(this.t(TEXT13.lineWidth), [1, 2, 3, 4], width, (w) => lineIcon(w, "solid"), (v) => actions.patch({ "style.lineWidth": v }), { label: (v) => `${v}px`, labelInTrigger: true }));
         }
       }
-      if (paths.has("style.lineStyle")) bar.appendChild(this.dropdown(this.t(TEXT12.lineStyle), LINE_STYLE_OPTIONS.map((o) => o.value), common((d) => d.style.lineStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "style.lineStyle": v }), { label: (v) => this.styleLabel(v) }));
-      if (paths.has("style.fillColor")) bar.appendChild(swatch(this.t(TEXT12.fill), BUCKET_ICON, (d) => effectiveFillColor(d, this.theme) ?? d.style.fillColor ?? DEFAULT_DRAWING_COLOR, "style.fillColor"));
+      if (paths.has("style.lineStyle")) bar.appendChild(this.dropdown(this.t(TEXT13.lineStyle), LINE_STYLE_OPTIONS.map((o) => o.value), common((d) => d.style.lineStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "style.lineStyle": v }), { label: (v) => this.styleLabel(v) }));
+      if (paths.has("style.fillColor")) bar.appendChild(swatch(this.t(TEXT13.fill), BUCKET_ICON, (d) => effectiveFillColor(d, this.theme) ?? d.style.fillColor ?? DEFAULT_DRAWING_COLOR, "style.fillColor"));
       const isPosition = paths.has("riskPercent") && every((d) => d instanceof PositionTool);
       if (isPosition) {
         const pos = (d) => d;
-        bar.appendChild(swatch(this.t(TEXT12.profitZone), BUCKET_ICON, (d) => pos(d).profitColor, "profitColor"));
-        bar.appendChild(swatch(this.t(TEXT12.lossZone), BUCKET_ICON, (d) => pos(d).lossColor, "lossColor"));
+        bar.appendChild(swatch(this.t(TEXT13.profitZone), BUCKET_ICON, (d) => pos(d).profitColor, "profitColor"));
+        bar.appendChild(swatch(this.t(TEXT13.lossZone), BUCKET_ICON, (d) => pos(d).lossColor, "lossColor"));
       }
       const regOf = (d) => d.reg;
       if (paths.has("reg.midColor") && every((d) => regOf(d) != null)) {
         const reg = (d) => regOf(d);
         const styles = LINE_STYLE_OPTIONS.map((o) => o.value);
-        bar.appendChild(swatch(this.t(TEXT12.midlineColor), BRUSH_ICON, (d) => reg(d).midColor, "reg.midColor"));
-        bar.appendChild(this.dropdown(this.t(TEXT12.midlineStyle), styles, common((d) => reg(d).midStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.midStyle": v }), { label: (v) => this.styleLabel(v) }));
-        bar.appendChild(swatch(this.t(TEXT12.upperLineColor), BRUSH_ICON, (d) => reg(d).upperColor, "reg.upperColor"));
-        bar.appendChild(this.dropdown(this.t(TEXT12.upperLineStyle), styles, common((d) => reg(d).upperStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.upperStyle": v }), { label: (v) => this.styleLabel(v) }));
-        bar.appendChild(swatch(this.t(TEXT12.lowerLineColor), BRUSH_ICON, (d) => reg(d).lowerColor, "reg.lowerColor"));
-        bar.appendChild(this.dropdown(this.t(TEXT12.lowerLineStyle), styles, common((d) => reg(d).lowerStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.lowerStyle": v }), { label: (v) => this.styleLabel(v) }));
-        bar.appendChild(swatch(this.t(TEXT12.upperFill), BUCKET_ICON, (d) => reg(d).upperFill, "reg.upperFill"));
-        bar.appendChild(swatch(this.t(TEXT12.lowerFill), BUCKET_ICON, (d) => reg(d).lowerFill, "reg.lowerFill"));
-        bar.appendChild(this.toggle(this.t(TEXT12.showRSquared), R2_ICON, common((d) => reg(d).showR2), (v) => actions.patch({ "reg.showR2": v })));
+        bar.appendChild(swatch(this.t(TEXT13.midlineColor), BRUSH_ICON, (d) => reg(d).midColor, "reg.midColor"));
+        bar.appendChild(this.dropdown(this.t(TEXT13.midlineStyle), styles, common((d) => reg(d).midStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.midStyle": v }), { label: (v) => this.styleLabel(v) }));
+        bar.appendChild(swatch(this.t(TEXT13.upperLineColor), BRUSH_ICON, (d) => reg(d).upperColor, "reg.upperColor"));
+        bar.appendChild(this.dropdown(this.t(TEXT13.upperLineStyle), styles, common((d) => reg(d).upperStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.upperStyle": v }), { label: (v) => this.styleLabel(v) }));
+        bar.appendChild(swatch(this.t(TEXT13.lowerLineColor), BRUSH_ICON, (d) => reg(d).lowerColor, "reg.lowerColor"));
+        bar.appendChild(this.dropdown(this.t(TEXT13.lowerLineStyle), styles, common((d) => reg(d).lowerStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.lowerStyle": v }), { label: (v) => this.styleLabel(v) }));
+        bar.appendChild(swatch(this.t(TEXT13.upperFill), BUCKET_ICON, (d) => reg(d).upperFill, "reg.upperFill"));
+        bar.appendChild(swatch(this.t(TEXT13.lowerFill), BUCKET_ICON, (d) => reg(d).lowerFill, "reg.lowerFill"));
+        bar.appendChild(this.toggle(this.t(TEXT13.showRSquared), R2_ICON, common((d) => reg(d).showR2), (v) => actions.patch({ "reg.showR2": v })));
       }
       const vwapOf = (d) => d.vwap;
       if (paths.has("vwap.midColor") && every((d) => vwapOf(d) != null)) {
         const vwap2 = (d) => vwapOf(d);
         const styles = LINE_STYLE_OPTIONS.map((o) => o.value);
         const MULTS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
-        bar.appendChild(swatch(this.t(TEXT12.vwapColor), BRUSH_ICON, (d) => vwap2(d).midColor, "vwap.midColor"));
-        bar.appendChild(this.dropdown(this.t(TEXT12.vwapStyle), styles, common((d) => vwap2(d).midStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "vwap.midStyle": v }), { label: (v) => this.styleLabel(v) }));
+        bar.appendChild(swatch(this.t(TEXT13.vwapColor), BRUSH_ICON, (d) => vwap2(d).midColor, "vwap.midColor"));
+        bar.appendChild(this.dropdown(this.t(TEXT13.vwapStyle), styles, common((d) => vwap2(d).midStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "vwap.midStyle": v }), { label: (v) => this.styleLabel(v) }));
         bar.appendChild(
-          this.dropdown(this.t(TEXT12.bandMultiplier), MULTS, common((d) => vwap2(d).multiplier), () => BANDS_ICON, (v) => actions.patch({ "vwap.multiplier": v }), {
+          this.dropdown(this.t(TEXT13.bandMultiplier), MULTS, common((d) => vwap2(d).multiplier), () => BANDS_ICON, (v) => actions.patch({ "vwap.multiplier": v }), {
             label: (v) => `${v}\u03C3`,
             labelInTrigger: true
           })
         );
-        bar.appendChild(swatch(this.t(TEXT12.upperBandColor), BRUSH_ICON, (d) => vwap2(d).upperColor, "vwap.upperColor"));
-        bar.appendChild(swatch(this.t(TEXT12.lowerBandColor), BRUSH_ICON, (d) => vwap2(d).lowerColor, "vwap.lowerColor"));
-        bar.appendChild(swatch(this.t(TEXT12.bandFill), BUCKET_ICON, (d) => vwap2(d).bandFill, "vwap.bandFill"));
+        bar.appendChild(swatch(this.t(TEXT13.upperBandColor), BRUSH_ICON, (d) => vwap2(d).upperColor, "vwap.upperColor"));
+        bar.appendChild(swatch(this.t(TEXT13.lowerBandColor), BRUSH_ICON, (d) => vwap2(d).lowerColor, "vwap.lowerColor"));
+        bar.appendChild(swatch(this.t(TEXT13.bandFill), BUCKET_ICON, (d) => vwap2(d).bandFill, "vwap.bandFill"));
       }
       if (paths.has("maxCurvature")) {
         const cur = common((d) => d.maxCurvature ?? 24);
         bar.appendChild(
-          this.dropdown(this.t(TEXT12.maxCurvature), DEDEKIND_CURVATURE_OPTIONS, cur, () => DEDEKIND_ICON2, (v) => actions.patch({ maxCurvature: v }), {
+          this.dropdown(this.t(TEXT13.maxCurvature), DEDEKIND_CURVATURE_OPTIONS, cur, () => DEDEKIND_ICON2, (v) => actions.patch({ maxCurvature: v }), {
             label: (v) => `n=${v}`,
             labelInTrigger: true
           })
@@ -48247,7 +48528,7 @@ ${timeZone}`;
       if (paths.has("mach")) {
         const cur = common((d) => d.mach ?? 2);
         bar.appendChild(
-          this.dropdown(this.t(TEXT12.machNumber), MACH_NUMBER_OPTIONS, cur, () => SUPERSONIC_ICON2, (v) => actions.patch({ mach: v }), {
+          this.dropdown(this.t(TEXT13.machNumber), MACH_NUMBER_OPTIONS, cur, () => SUPERSONIC_ICON2, (v) => actions.patch({ mach: v }), {
             label: (v) => `M=${v}`,
             labelInTrigger: true
           })
@@ -48256,26 +48537,26 @@ ${timeZone}`;
       if (paths.has("waveCount")) {
         const cur = common((d) => d.waveCount ?? 6);
         bar.appendChild(
-          this.dropdown(this.t(TEXT12.waves), MACH_WAVE_COUNT_OPTIONS, cur, () => SONIC_ICON2, (v) => actions.patch({ waveCount: v }), {
+          this.dropdown(this.t(TEXT13.waves), MACH_WAVE_COUNT_OPTIONS, cur, () => SONIC_ICON2, (v) => actions.patch({ waveCount: v }), {
             label: (v) => `${v}`,
             labelInTrigger: true
           })
         );
       }
       const flags = (d) => d;
-      if (paths.has("showPrice")) bar.appendChild(this.toggle(this.t(TEXT12.showPrice), PRICE_DELTA_ICON, common((d) => flags(d).showPrice !== false), (v) => actions.patch({ showPrice: v })));
-      if (paths.has("showDate")) bar.appendChild(this.toggle(this.t(TEXT12.showDate), DATE_DELTA_ICON, common((d) => flags(d).showDate !== false), (v) => actions.patch({ showDate: v })));
-      if (paths.has("text.color") && textOnBar) bar.appendChild(swatch(this.t(TEXT12.textColor), TYPE_ICON, (d) => d.text?.color || t2.textColor, "text.color"));
-      if (paths.has("text.size") && textOnBar) bar.appendChild(this.dropdown(this.t(TEXT12.textSize), TEXT_SIZE_OPTIONS.map((o) => o.value), common((d) => d.text?.size ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ "text.size": v }), { label: (v) => this.sizeLabel(v) }));
+      if (paths.has("showPrice")) bar.appendChild(this.toggle(this.t(TEXT13.showPrice), PRICE_DELTA_ICON, common((d) => flags(d).showPrice !== false), (v) => actions.patch({ showPrice: v })));
+      if (paths.has("showDate")) bar.appendChild(this.toggle(this.t(TEXT13.showDate), DATE_DELTA_ICON, common((d) => flags(d).showDate !== false), (v) => actions.patch({ showDate: v })));
+      if (paths.has("text.color") && textOnBar) bar.appendChild(swatch(this.t(TEXT13.textColor), TYPE_ICON, (d) => d.text?.color || t2.textColor, "text.color"));
+      if (paths.has("text.size") && textOnBar) bar.appendChild(this.dropdown(this.t(TEXT13.textSize), TEXT_SIZE_OPTIONS.map((o) => o.value), common((d) => d.text?.size ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ "text.size": v }), { label: (v) => this.sizeLabel(v) }));
       const textField = !multi && paths.has("text.value");
-      if (paths.has("text.bold") && !textField) bar.appendChild(this.toggle(this.t(TEXT12.bold), BOLD_ICON, common((d) => !!d.text?.bold), (v) => actions.patch({ "text.bold": v })));
-      if (paths.has("text.italic") && !textField) bar.appendChild(this.toggle(this.t(TEXT12.italic), ITALIC_ICON, common((d) => !!d.text?.italic), (v) => actions.patch({ "text.italic": v })));
-      if (textField) bar.appendChild(this.iconBtn(this.t(TEXT12.text), TYPE_ICON, () => this.toggleTextPanel(drawing, actions, !textOnBar)));
+      if (paths.has("text.bold") && !textField) bar.appendChild(this.toggle(this.t(TEXT13.bold), BOLD_ICON, common((d) => !!d.text?.bold), (v) => actions.patch({ "text.bold": v })));
+      if (paths.has("text.italic") && !textField) bar.appendChild(this.toggle(this.t(TEXT13.italic), ITALIC_ICON, common((d) => !!d.text?.italic), (v) => actions.patch({ "text.italic": v })));
+      if (textField) bar.appendChild(this.iconBtn(this.t(TEXT13.text), TYPE_ICON, () => this.toggleTextPanel(drawing, actions, !textOnBar)));
       if (every((d) => d instanceof FibRatios)) {
         const fib = (d) => d;
         const sizes = TEXT_SIZE_OPTIONS.map((o) => o.value);
-        bar.appendChild(this.dropdown(this.t(TEXT12.numbersSize), sizes, common((d) => fib(d).numbersSize ?? "small"), (s) => numbersSizeIcon(s), (v) => actions.patch({ numbersSize: v }), { label: (v) => this.sizeLabel(v) }));
-        bar.appendChild(this.dropdown(this.t(TEXT12.labelSize), sizes, common((d) => fib(d).labelsSize ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ labelsSize: v }), { label: (v) => this.sizeLabel(v) }));
+        bar.appendChild(this.dropdown(this.t(TEXT13.numbersSize), sizes, common((d) => fib(d).numbersSize ?? "small"), (s) => numbersSizeIcon(s), (v) => actions.patch({ numbersSize: v }), { label: (v) => this.sizeLabel(v) }));
+        bar.appendChild(this.dropdown(this.t(TEXT13.labelSize), sizes, common((d) => fib(d).labelsSize ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ labelsSize: v }), { label: (v) => this.sizeLabel(v) }));
       }
       for (const f of schema.fields) {
         if (!f.quick || !paths.has(f.path) || BAR_PATHS.has(f.path)) continue;
@@ -48294,9 +48575,9 @@ ${timeZone}`;
           bar.appendChild(b);
         }
       }
-      if (!multi) bar.appendChild(this.iconBtn(this.t(TEXT12.settings), GEAR_ICON, () => this.openPanel()));
-      bar.appendChild(this.toggle(this.t(TEXT12.lock), LOCK_ICON, common((d) => d.locked), (v) => actions.setLocked(v), UNLOCK_ICON));
-      const del = this.iconBtn(this.t(TEXT12.delete), TRASH_ICON, () => actions.remove());
+      if (!multi) bar.appendChild(this.iconBtn(this.t(TEXT13.settings), GEAR_ICON, () => this.openPanel()));
+      bar.appendChild(this.toggle(this.t(TEXT13.lock), LOCK_ICON, common((d) => d.locked), (v) => actions.setLocked(v), UNLOCK_ICON));
+      const del = this.iconBtn(this.t(TEXT13.delete), TRASH_ICON, () => actions.remove());
       del.style.color = "var(--vela-danger)";
       bar.appendChild(del);
       bar.appendChild(this.kebabButton(actions, multi));
@@ -48355,7 +48636,7 @@ ${timeZone}`;
         size: "sm",
         autoGrow: true,
         maxLines: 4,
-        placeholder: this.t(TEXT12.label),
+        placeholder: this.t(TEXT13.label),
         onChange: (v) => {
           actions.patch({ "text.value": v });
           this.reposition();
@@ -48379,13 +48660,13 @@ ${timeZone}`;
       tools.style.cssText = `display:flex;align-items:center;justify-content:flex-start;gap:0;transform:scale(0.8);transform-origin:left center;`;
       if (withColorAndSize) {
         tools.append(
-          this.colorButton(this.t(TEXT12.textColor), TYPE_ICON, text?.color || this.theme.textColor, (v) => actions.patch({ "text.color": v }), 14),
-          this.dropdown(this.t(TEXT12.textSize), TEXT_SIZE_OPTIONS.map((o) => o.value), text?.size ?? "normal", (s) => sizeIcon(s), (v) => actions.patch({ "text.size": v }), { label: (v) => this.sizeLabel(v) })
+          this.colorButton(this.t(TEXT13.textColor), TYPE_ICON, text?.color || this.theme.textColor, (v) => actions.patch({ "text.color": v }), 14),
+          this.dropdown(this.t(TEXT13.textSize), TEXT_SIZE_OPTIONS.map((o) => o.value), text?.size ?? "normal", (s) => sizeIcon(s), (v) => actions.patch({ "text.size": v }), { label: (v) => this.sizeLabel(v) })
         );
       }
       tools.append(
-        this.toggle(this.t(TEXT12.bold), BOLD_ICON, !!text?.bold, (v) => actions.patch({ "text.bold": v })),
-        this.toggle(this.t(TEXT12.italic), ITALIC_ICON, !!text?.italic, (v) => actions.patch({ "text.italic": v }))
+        this.toggle(this.t(TEXT13.bold), BOLD_ICON, !!text?.bold, (v) => actions.patch({ "text.bold": v })),
+        this.toggle(this.t(TEXT13.italic), ITALIC_ICON, !!text?.italic, (v) => actions.patch({ "text.italic": v }))
       );
       panel.append(ta.el, tools);
       this.el?.appendChild(panel);
@@ -48484,11 +48765,72 @@ ${timeZone}`;
       });
       return b;
     }
+    /** The bar's styles button: the looks saved for the drawing's tool, saving its current look
+     *  and going back to the tool's defaults. A pick rebuilds the bar so its controls show the
+     *  new look, where the bar stands. */
+    stylesButton(actions) {
+      const b = this.base(this.t(STYLE_MENU_TEXT.styles));
+      b.innerHTML = sized(BOOKMARK_ICON);
+      b.dataset.styles = "";
+      b.setAttribute("aria-label", this.t(STYLE_MENU_TEXT.styles));
+      b.setAttribute("aria-haspopup", "menu");
+      b.setAttribute("aria-expanded", "false");
+      b.addEventListener("pointerdown", (e) => e.stopPropagation());
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (this.menuOwner === b) {
+          this.closeMenu();
+          return;
+        }
+        this.closeMenu();
+        this.hideTip();
+        const drawing = actions.resolve();
+        const bar = this.el;
+        if (!drawing || !bar) return;
+        const at = { left: bar.style.left, top: bar.style.top };
+        const pop = openStyleMenu(b, {
+          host: this.host,
+          theme: this.theme,
+          t: (m, values) => this.t(m, values),
+          live: () => actions.resolve() ?? drawing,
+          actions,
+          align: "start",
+          focusFirst: e.detail === 0,
+          onApplied: (restoreFocus) => this.rebuildInPlace(bar, at, restoreFocus),
+          onSavedChange: () => this.panel.sync(),
+          onClose: () => {
+            if (this.menuPop === pop) {
+              this.menuPop = null;
+              this.menuOwner = null;
+            }
+          }
+        });
+        this.menuPop = pop;
+        this.menuOwner = b;
+      });
+      return b;
+    }
+    /** After a style change, show the bar for the drawing as it is now at `at`, where `was` stood:
+     *  rebuilt so its controls show the new look, unless the change already rebuilt it (a reset
+     *  reopens the bar). The keyboard stays on the styles button. */
+    rebuildInPlace(was, at, restoreFocus) {
+      const cur = this.current;
+      const drawing = cur?.actions.resolve();
+      if (!cur || !drawing) return;
+      const focused = restoreFocus || was.contains(document.activeElement);
+      if (this.el === was) this.open([drawing], cur.anchor, cur.actions, this.onClose ?? void 0);
+      const el = this.el;
+      if (!el) return;
+      el.style.left = at.left;
+      el.style.top = at.top;
+      this.reposition();
+      if (focused) el.querySelector("[data-styles]")?.focus();
+    }
     /** The trailing kebab overflow — duplicate, z-order actions, reset settings, then the
      *  host-contributed menu actions. Those act on one drawing, so a multi-selection has
      *  none, and they are read each time the menu opens. */
     kebabButton(actions, multi) {
-      const b = this.base(this.t(TEXT12.more));
+      const b = this.base(this.t(TEXT13.more));
       b.innerHTML = sized(KEBAB_ICON);
       b.addEventListener("pointerdown", (e) => e.stopPropagation());
       b.addEventListener("click", (e) => {
@@ -48498,10 +48840,10 @@ ${timeZone}`;
           return;
         }
         this.openActionMenu(b, [
-          { icon: CLONE_ICON, label: this.t(TEXT12.duplicate), onClick: () => actions.duplicate() },
-          { icon: FRONT_ICON, label: this.t(TEXT12.bringToFront), onClick: () => actions.reorder("front") },
-          { icon: BACK_ICON, label: this.t(TEXT12.sendToBack), onClick: () => actions.reorder("back") },
-          { icon: RESET_ICON, label: this.t(TEXT12.resetSettings), onClick: () => actions.resetSettings() },
+          { icon: CLONE_ICON, label: this.t(TEXT13.duplicate), onClick: () => actions.duplicate() },
+          { icon: FRONT_ICON, label: this.t(TEXT13.bringToFront), onClick: () => actions.reorder("front") },
+          { icon: BACK_ICON, label: this.t(TEXT13.sendToBack), onClick: () => actions.reorder("back") },
+          { icon: RESET_ICON, label: this.t(TEXT13.resetSettings), onClick: () => actions.resetSettings() },
           ...(multi ? [] : actions.extras?.() ?? []).filter((extra) => extra.menu).map((extra) => ({ icon: icon(extra.icon), label: extra.label, action: extra.id, onClick: () => extra.run() }))
         ]);
       });
@@ -48558,7 +48900,7 @@ ${timeZone}`;
      * quick toolbar — the chip works without selecting the drawing first.
      */
     openMagnifierTimeframeMenu(rect, current, onPick) {
-      ensureStyles4();
+      ensureStyles5();
       closeOpenPopovers();
       const options = magnifierTimeframesBelow(this.chartBarMs());
       const anchor = document.createElement("div");
@@ -48572,7 +48914,7 @@ ${timeZone}`;
           if (options.length === 0) {
             const note = document.createElement("div");
             note.style.cssText = "padding:6px 10px;opacity:0.65;white-space:nowrap;";
-            note.textContent = this.t(TEXT12.noLowerTimeframeAvailable);
+            note.textContent = this.t(TEXT13.noLowerTimeframeAvailable);
             menu.appendChild(note);
             return;
           }
@@ -48900,7 +49242,7 @@ ${timeZone}`;
             const row2 = document.createElement("div");
             row2.style.cssText = "display:flex;align-items:center;gap:6px;padding-bottom:9px;border-bottom:1px solid var(--vela-border);";
             const lbl = document.createElement("span");
-            lbl.textContent = this.t(TEXT12.inUse);
+            lbl.textContent = this.t(TEXT13.inUse);
             lbl.style.cssText = "font:var(--vela-font-size-sm) inherit;opacity:0.7;margin-right:2px;";
             row2.appendChild(lbl);
             for (const c of used) {
@@ -48948,6 +49290,7 @@ ${timeZone}`;
   var CLONE_ICON = icon("clone");
   var RESET_ICON = icon("reset");
   var GEAR_ICON = icon("gear");
+  var BOOKMARK_ICON = icon("bookmark");
   var CHEVRON_ICON = icon("chevron-down");
   var R2_ICON = icon("r-squared");
   var BANDS_ICON = icon("bands");
@@ -48994,7 +49337,7 @@ ${timeZone}`;
   }
 
   // src/renderers/native/drawings/DrawingToolbar.ts
-  var TEXT13 = {
+  var TEXT14 = {
     cursor: msg("drawing.toolbar.cursor", "Cursor"),
     measure: msg("drawing.toolbar.measure", "Measure"),
     eraser: msg("drawing.toolbar.eraser", "Eraser (click/drag to delete)"),
@@ -49085,7 +49428,7 @@ ${timeZone}`;
       });
       this.onDrawingsSync = options.onDrawingsSync ?? null;
       this.i18n = options.i18n ?? null;
-      ensureStyles5();
+      ensureStyles6();
       this.root = document.createElement("div");
       this.root.className = "vela-dtb";
       this.styleRoot();
@@ -49140,7 +49483,7 @@ ${timeZone}`;
     paintStar(el, type) {
       const on = this.favorites.has(type);
       el.classList.toggle("vela-fav", on);
-      el.setAttribute("aria-label", this.t(on ? TEXT13.removeFavorite : TEXT13.addFavorite));
+      el.setAttribute("aria-label", this.t(on ? TEXT14.removeFavorite : TEXT14.addFavorite));
       el.setAttribute("aria-pressed", on ? "true" : "false");
       el.innerHTML = sizedIcon(on ? STAR_FILLED_ICON : STAR_ICON);
     }
@@ -49177,7 +49520,7 @@ ${timeZone}`;
       this.root.replaceChildren();
       this.groupCells.clear();
       this.groupIcons.clear();
-      this.cursorBtn = this.makeButton(CURSOR_ICON, this.t(TEXT13.cursor), () => this.onCursorClick());
+      this.cursorBtn = this.makeButton(CURSOR_ICON, this.t(TEXT14.cursor), () => this.onCursorClick());
       this.root.appendChild(this.cursorBtn);
       if (this.def.groups.length > 0) this.root.appendChild(this.divider());
       for (const g of this.def.groups) {
@@ -49186,18 +49529,18 @@ ${timeZone}`;
         this.paintGroupIcon(g);
       }
       this.root.appendChild(this.divider());
-      this.measureBtn = this.makeButton(RULER_ICON, this.t(TEXT13.measure), () => this.onMeasure());
+      this.measureBtn = this.makeButton(RULER_ICON, this.t(TEXT14.measure), () => this.onMeasure());
       this.root.appendChild(this.measureBtn);
-      this.eraserBtn = this.makeButton(ERASER_ICON, this.t(TEXT13.eraser), () => this.onEraser());
+      this.eraserBtn = this.makeButton(ERASER_ICON, this.t(TEXT14.eraser), () => this.onEraser());
       this.root.appendChild(this.eraserBtn);
       this.root.appendChild(this.makeMagnetCell());
-      this.stayBtn = this.makeButton(STAY_ICON, this.t(TEXT13.stay), () => this.toggleStay());
+      this.stayBtn = this.makeButton(STAY_ICON, this.t(TEXT14.stay), () => this.toggleStay());
       this.root.appendChild(this.stayBtn);
       if (this.onDrawingsSync) {
-        this.syncBtn = this.makeButton(SYNC_ICON, this.t(TEXT13.sync), () => this.toggleDrawingsSync());
+        this.syncBtn = this.makeButton(SYNC_ICON, this.t(TEXT14.sync), () => this.toggleDrawingsSync());
         this.root.appendChild(this.syncBtn);
       }
-      this.collapseBtn = this.makeButton(COLLAPSE_ICON, this.t(TEXT13.collapse), () => this.toggleCollapsed());
+      this.collapseBtn = this.makeButton(COLLAPSE_ICON, this.t(TEXT14.collapse), () => this.toggleCollapsed());
       this.collapseBtn.classList.add("vela-dtb-collapse");
       this.root.appendChild(this.collapseBtn);
       this.paintMeasure();
@@ -49220,7 +49563,7 @@ ${timeZone}`;
     paintCollapse() {
       const b = this.collapseBtn;
       if (!b) return;
-      const label = this.t(this.collapsed ? TEXT13.expand : TEXT13.collapse);
+      const label = this.t(this.collapsed ? TEXT14.expand : TEXT14.collapse);
       b.innerHTML = hitHtml(this.collapsed ? EXPAND_ICON : COLLAPSE_ICON, 12);
       b.setAttribute("aria-label", label);
       this.tipText.set(b, label);
@@ -49246,7 +49589,7 @@ ${timeZone}`;
         arrow3 = document.createElement("button");
         arrow3.type = "button";
         arrow3.className = "vela-dtb-arrow";
-        arrow3.setAttribute("aria-label", this.t(TEXT13.more, { tool: label }));
+        arrow3.setAttribute("aria-label", this.t(TEXT14.more, { tool: label }));
         arrow3.innerHTML = arrowHitHtml(ARROW_ICON2);
         arrow3.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -49273,7 +49616,7 @@ ${timeZone}`;
       return cell;
     }
     makeMagnetCell() {
-      const { cell, icon: icon2 } = this.makeCell(this.t(TEXT13.magnetSnap), {
+      const { cell, icon: icon2 } = this.makeCell(this.t(TEXT14.magnetSnap), {
         iconSvg: MAGNET_ICON,
         multi: true,
         onIcon: () => this.toggleMagnet(),
@@ -49363,7 +49706,7 @@ ${timeZone}`;
       const cell = this.magnetCell;
       const icon2 = this.magnetIcon;
       if (!cell || !icon2) return;
-      this.tipText.set(cell, this.t(this.magnetMode === "off" ? TEXT13.magnetOff : this.magnetMode === "weak" ? TEXT13.magnetWeak : TEXT13.magnetStrong));
+      this.tipText.set(cell, this.t(this.magnetMode === "off" ? TEXT14.magnetOff : this.magnetMode === "weak" ? TEXT14.magnetWeak : TEXT14.magnetStrong));
       const on = this.magnetMode !== "off";
       cell.dataset.active = on ? "1" : "";
       icon2.style.opacity = on ? "1" : "0.5";
@@ -49485,11 +49828,11 @@ ${timeZone}`;
       const cell = this.magnetCell;
       if (!cell) return;
       const fly = this.beginFlyout(MAGNET_ID, cell);
-      fly.appendChild(this.flyoutHeader(this.t(TEXT13.magnet)));
+      fly.appendChild(this.flyoutHeader(this.t(TEXT14.magnet)));
       const modes = [
-        ["off", TEXT13.off],
-        ["weak", TEXT13.weak],
-        ["strong", TEXT13.strong]
+        ["off", TEXT14.off],
+        ["weak", TEXT14.weak],
+        ["strong", TEXT14.strong]
       ];
       for (const [mode, label] of modes) {
         fly.appendChild(
@@ -49635,13 +49978,13 @@ ${timeZone}`;
     }
   };
   var MAGNET_ID = "__magnet__";
-  var STYLE_ID5 = "vela-drawing-toolbar-styles";
-  function ensureStyles5() {
+  var STYLE_ID6 = "vela-drawing-toolbar-styles";
+  function ensureStyles6() {
     if (typeof document === "undefined") return;
-    let s = document.getElementById(STYLE_ID5);
+    let s = document.getElementById(STYLE_ID6);
     if (!s) {
       s = document.createElement("style");
-      s.id = STYLE_ID5;
+      s.id = STYLE_ID6;
       document.head.appendChild(s);
     }
     s.textContent = css`@layer vela.chrome {
@@ -51655,7 +51998,7 @@ ${timeZone}`;
 .vela-marks-loading, .vela-marks-error { color: ${t.fg.muted}; font-style: italic; }
 
 }`;
-  var TEXT14 = {
+  var TEXT15 = {
     loading: msg("chart.marks.loading", "Loading\u2026"),
     failed: msg("chart.marks.failed", "Couldn\u2019t load this entry.")
   };
@@ -51774,7 +52117,7 @@ ${timeZone}`;
         if (typeof content === "function") {
           const slot = doc.createElement("div");
           slot.className = "vela-marks-loading";
-          slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT14.loading);
+          slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT15.loading);
           section.appendChild(slot);
           pending.push({ el: section, resolve: () => this.resolveLazy(content, slot, gen) });
         } else if (content !== void 0) {
@@ -51804,7 +52147,7 @@ ${timeZone}`;
         () => {
           if (gen !== this.generation) return;
           slot.className = "vela-marks-error";
-          slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT14.failed);
+          slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT15.failed);
         }
       );
     }
@@ -52135,7 +52478,7 @@ ${timeZone}`;
   function stackLayers(entries2, candleZ) {
     const keyed = entries2.map((e) => ({
       id: e.id,
-      key: e.ownerZ ?? (e.placement === "below-data" ? -Infinity : candleZ)
+      key: e.ownerZ ?? (e.placement === "below-data" ? -Infinity : e.placement === "top" ? Infinity : candleZ)
     }));
     keyed.sort((a, b) => a.key - b.key);
     const below = [];
@@ -52202,7 +52545,7 @@ ${timeZone}`;
 
   // src/renderers/native/chrome/AttributionMark.ts
   var ATTRIBUTION_URL = "https://velacharts.dev/?utm_source=vela&utm_medium=attribution";
-  var STYLE_ID6 = "vela-attribution-styles";
+  var STYLE_ID7 = "vela-attribution-styles";
   var CSS2 = css`@layer vela.chrome {
 
 .vela-attribution {
@@ -52260,11 +52603,11 @@ ${timeZone}`;
 [data-layout='mobile'] .vela-attribution:hover .vela-attr-wordmark { transform: translateX(0); }
 
 }`;
-  function ensureStyles6(doc) {
-    let s = doc.getElementById(STYLE_ID6);
+  function ensureStyles7(doc) {
+    let s = doc.getElementById(STYLE_ID7);
     if (!s) {
       s = doc.createElement("style");
-      s.id = STYLE_ID6;
+      s.id = STYLE_ID7;
       doc.head.appendChild(s);
     }
     s.textContent = CSS2;
@@ -52295,7 +52638,7 @@ ${timeZone}`;
   }
   var ATTRIBUTION_LABEL = msg("chart.attribution", "Charting by Vela");
   function createAttributionMark(doc, background, i18n) {
-    ensureStyles6(doc);
+    ensureStyles7(doc);
     const a = doc.createElement("a");
     a.className = "vela-attribution";
     a.href = ATTRIBUTION_URL;
@@ -52677,7 +53020,7 @@ ${timeZone}`;
   var PRICE_SCALE_K = 4e-3;
   var KEY_ZOOM_STEP = 0.2;
   var SEPARATOR_HIT_PX = 4;
-  var TEXT15 = {
+  var TEXT16 = {
     chartSettings: msg("chart.settingsButton", "Chart settings"),
     scrollToLatest: msg("chart.scrollToLatest.label", "Scroll to most recent bar"),
     scrollToLatestTitle: msg("chart.scrollToLatest.title", "Scroll to most recent bar (Alt+Shift+\u2192)"),
@@ -53508,7 +53851,7 @@ ${timeZone}`;
           return { upColor: s.columns.upColor ?? wash.upColor, downColor: s.columns.downColor ?? wash.downColor };
         })(),
         series: { style: this.chosenStyle, baseline: this.scene.baselineValue, spacing: this.coords.spacingScale },
-        sessions: { premarketColor: s.sessions.premarketColor, postmarketColor: s.sessions.postmarketColor, extendedColor: s.sessions.extendedColor }
+        sessions: { premarketColor: s.sessions.premarketColor, postmarketColor: s.sessions.postmarketColor, extendedColor: s.sessions.extendedColor, overnightColor: s.sessions.overnightColor }
       };
     }
     /**
@@ -53608,7 +53951,7 @@ ${timeZone}`;
         baselineLevel: next2.baseline.baselineLevel
       };
       s.columns = { upColor: next2.columns.upColor, downColor: next2.columns.downColor };
-      s.sessions = { premarketColor: next2.sessions.premarketColor, postmarketColor: next2.sessions.postmarketColor, extendedColor: next2.sessions.extendedColor };
+      s.sessions = { premarketColor: next2.sessions.premarketColor, postmarketColor: next2.sessions.postmarketColor, extendedColor: next2.sessions.extendedColor, overnightColor: next2.sessions.overnightColor };
       this.setPriceStyle(next2.series.style);
       this.scene.candleOverride = candleOverrideFor(this.scene.priceStyle, s.chartTypes);
       this.scene.baselineValue = next2.series.baseline;
@@ -53661,7 +54004,7 @@ ${timeZone}`;
     makeSettingsButton() {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.title = this.t(TEXT15.chartSettings);
+      btn.title = this.t(TEXT16.chartSettings);
       btn.innerHTML = iconAt("gear", 14);
       Object.assign(btn.style, {
         position: "absolute",
@@ -53756,8 +54099,8 @@ ${timeZone}`;
     makeScrollToRealtimeButton() {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.title = this.t(TEXT15.scrollToLatestTitle);
-      btn.setAttribute("aria-label", this.t(TEXT15.scrollToLatest));
+      btn.title = this.t(TEXT16.scrollToLatestTitle);
+      btn.setAttribute("aria-label", this.t(TEXT16.scrollToLatest));
       btn.innerHTML = this.scrollButtonIcon();
       Object.assign(btn.style, {
         position: "absolute",
@@ -54199,7 +54542,7 @@ ${timeZone}`;
           kind: p.kind,
           // A study pane is named after its master indicator ("Move to RSI"), not a
           // positional "Pane N" (which shifts as panes reorder and means little).
-          label: p.kind === "price" ? this.t(TEXT15.mainChart) : this.paneMasterTitle(p.id) ?? this.t(TEXT15.pane, { n: i }),
+          label: p.kind === "price" ? this.t(TEXT16.mainChart) : this.paneMasterTitle(p.id) ?? this.t(TEXT16.pane, { n: i }),
           top: p.bounds.top,
           height: p.bounds.height
         })),
@@ -54390,12 +54733,12 @@ ${timeZone}`;
     }
     /** Re-read the chrome text the renderer owns in the current language. */
     relabel() {
-      if (this.settingsButton) this.settingsButton.title = this.t(TEXT15.chartSettings);
+      if (this.settingsButton) this.settingsButton.title = this.t(TEXT16.chartSettings);
       if (this.scrollButton) {
-        this.scrollButton.title = this.t(TEXT15.scrollToLatestTitle);
-        this.scrollButton.setAttribute("aria-label", this.t(TEXT15.scrollToLatest));
+        this.scrollButton.title = this.t(TEXT16.scrollToLatestTitle);
+        this.scrollButton.setAttribute("aria-label", this.t(TEXT16.scrollToLatest));
       }
-      if (this.keyboardEnabled && this.dataCanvas?.hasAttribute("aria-label")) this.dataCanvas.setAttribute("aria-label", this.t(TEXT15.keyboardHelp));
+      if (this.keyboardEnabled && this.dataCanvas?.hasAttribute("aria-label")) this.dataCanvas.setAttribute("aria-label", this.t(TEXT16.keyboardHelp));
       this.paneControls?.refresh();
       this.axisScaleButtons?.relabel();
       if (this.attributionEl && this.attributionHtml === null) this.rebuildAttribution();
@@ -54744,7 +55087,8 @@ ${timeZone}`;
     mountIndicator(model) {
       this.scene.indicators.set(model.id, model);
       this.refreshAnchorOffset(model);
-      if (model.native && this.extLayers.some((l) => l.def.id === model.native.type)) this.scene.assignIndicatorZTop(model.id);
+      const ownedLayer = model.native ? this.extLayers.find((l) => l.def.id === model.native.type) : void 0;
+      if (ownedLayer && ownedLayer.def.placement !== "below-data") this.scene.assignIndicatorZTop(model.id);
       else this.scene.assignIndicatorZ(model.id);
       this.ensureInstanceLayer(model);
       if (model.legend !== false) {
@@ -55550,7 +55894,7 @@ ${timeZone}`;
       if (enabled) {
         this.dataCanvas.tabIndex = 0;
         this.dataCanvas.setAttribute("role", "application");
-        this.dataCanvas.setAttribute("aria-label", this.t(TEXT15.keyboardHelp));
+        this.dataCanvas.setAttribute("aria-label", this.t(TEXT16.keyboardHelp));
         if (!this.liveRegion && this.wrapper) {
           this.liveRegion = document.createElement("div");
           this.liveRegion.setAttribute("aria-live", "polite");
@@ -55621,9 +55965,9 @@ ${timeZone}`;
       const ohlc = this.dataWindowOHLC(bar, pricePane);
       const parts8 = [];
       if (bar) parts8.push(formatStamp(bar.time, displayZone(this.scene.timezone, this.coords.barInterval)));
-      if (ohlc) parts8.push(this.t(TEXT15.barSummary, { open: ohlc.o, high: ohlc.h, low: ohlc.l, close: ohlc.c }));
+      if (ohlc) parts8.push(this.t(TEXT16.barSummary, { open: ohlc.o, high: ohlc.h, low: ohlc.l, close: ohlc.c }));
       for (const group2 of this.dataWindowGroups(idx, pricePane)) {
-        for (const row2 of group2.rows) parts8.push(this.t(TEXT15.valueSummary, { name: row2.label, value: row2.value }));
+        for (const row2 of group2.rows) parts8.push(this.t(TEXT16.valueSummary, { name: row2.label, value: row2.value }));
       }
       this.liveRegion.textContent = parts8.join(". ");
     }
@@ -56261,7 +56605,7 @@ ${timeZone}`;
           const owner = this.layerOwner(l);
           return {
             id: l.channel,
-            placement: l.def.placement === "below-data" ? "below-data" : "above-data",
+            placement: l.def.placement ?? "above-data",
             ownerZ: owner ? this.scene.zOf(owner.id) : null
           };
         }),
@@ -56744,7 +57088,8 @@ ${timeZone}`;
       }
       return out.sort((a, b) => a[0] - b[0]);
     };
-    return { pre: windows(v.pre), post: windows(v.post), extended: windows(v.extended) };
+    const overnight = windows(v.overnight);
+    return { pre: windows(v.pre), post: windows(v.post), extended: windows(v.extended), ...overnight.length > 0 ? { overnight } : {} };
   }
   function clamp013(v) {
     return Math.max(0, Math.min(1, v));
@@ -57815,8 +58160,8 @@ ${timeZone}`;
       for (let k = 0; k < len; ) {
         let end = k;
         while (end + 1 < len && w[from + order[end + 1]] === w[from + order[k]]) end++;
-        const shared = (k + end) / 2 + 1;
-        for (let j = k; j <= end; j++) rank[order[j]] = shared;
+        const shared2 = (k + end) / 2 + 1;
+        for (let j = k; j <= end; j++) rank[order[j]] = shared2;
         k = end + 1;
       }
       let squares = 0;
@@ -62740,10 +63085,15 @@ ${timeZone}`;
   // src/core/replayTicks.ts
   function lowerTimeframeTicks(chart, timeframe) {
     return async (bar, { end, signal }) => {
-      const { symbol, session } = chart.market;
+      const { symbol, session: shown } = chart.market;
       const resolved4 = symbol ? chart.data.resolve(symbol) : null;
       const provider = resolved4 ? chart.data.providerInstance(resolved4.provider) : void 0;
       if (!resolved4 || !provider) return [];
+      let session = shown;
+      if (shown === "all" && symbol) {
+        session = effectiveSession(shown, await chart.data.symbolInfo(symbol).catch(() => void 0));
+        if (signal.aborted) return [];
+      }
       const bars = await provider.getBars(resolved4.ticker, timeframe, { from: bar.time, to: end - 1, ...session ? { session } : {} });
       if (signal.aborted) return [];
       return barsToTicks(bars.filter((b) => b.time >= bar.time && b.time < end));
@@ -62774,6 +63124,2681 @@ ${timeZone}`;
   }
   function shellDefaults() {
     return Object.fromEntries(defaults7);
+  }
+
+  // src/heatmap/grid.ts
+  var HEAT_EMPTY = Math.fround(-3e38);
+  var HEAT_EMPTY_BELOW = -1e38;
+  var MAX_COLUMN_ROWS = 1 << 16;
+  var JOURNAL_SIZE = 64;
+  var SAMPLE_SIZE = 1 << 16;
+  function isEmpty2(v) {
+    return v < HEAT_EMPTY_BELOW;
+  }
+  function poolPair(a, b, how) {
+    if (isEmpty2(a)) return b;
+    if (isEmpty2(b)) return a;
+    if (how === "last") return b;
+    if (how === "mean") return (a + b) / 2;
+    return Math.abs(b) > Math.abs(a) ? b : a;
+  }
+  var HeatmapGrid = class {
+    constructor(options = {}) {
+      this.step = 1;
+      this.origin = 0;
+      this.edges = null;
+      this.bucket = "sum";
+      this.aggregate = "max";
+      this.maxColumns = Infinity;
+      this.cols = [];
+      /** The index of `cols[0]`. Indices are stable: older history arriving lowers it, and
+       *  dropping the oldest columns raises it, without renumbering the columns kept. */
+      this.base = 0;
+      this.pooled = [];
+      this.journal = [];
+      this.listeners = /* @__PURE__ */ new Set();
+      this.ver = 0;
+      this.struct = 0;
+      this.rowLo = Infinity;
+      this.rowHi = -Infinity;
+      this.sampled = null;
+      this.warnedSpan = false;
+      this.configure(options);
+    }
+    /** Apply options. Changing `rows` empties the grid: stored columns are bound to their lattice. */
+    configure(options) {
+      if (options.bucket) this.bucket = options.bucket;
+      if (options.aggregate && options.aggregate !== this.aggregate) {
+        this.aggregate = options.aggregate;
+        this.pooled = [];
+        this.touchAll();
+      }
+      if (options.maxColumns !== void 0) this.maxColumns = options.maxColumns > 0 ? Math.floor(options.maxColumns) : Infinity;
+      if ("columnMs" in options) this.columnMs = options.columnMs && options.columnMs > 0 ? options.columnMs : void 0;
+      if (options.rows) this.setRows(options.rows);
+    }
+    setRows(rows) {
+      if ("edges" in rows) {
+        const e = Float64Array.from(rows.edges);
+        if (e.length < 2) throw new Error("[vela] heatmap rows: `edges` needs at least two prices");
+        for (let i = 1; i < e.length; i += 1) {
+          if (!(e[i] > e[i - 1])) throw new Error("[vela] heatmap rows: `edges` must be ascending");
+        }
+        if (this.edges && this.edges.length === e.length && this.edges.every((v, i) => v === e[i])) return;
+        this.edges = e;
+      } else {
+        if (!(rows.step > 0) || !Number.isFinite(rows.step)) throw new Error("[vela] heatmap rows: `step` must be a positive number");
+        const origin = rows.origin ?? 0;
+        if (!this.edges && this.step === rows.step && this.origin === origin) return;
+        this.edges = null;
+        this.step = rows.step;
+        this.origin = origin;
+      }
+      this.clear();
+    }
+    // ── the row lattice ──
+    /** The number of rows with `edges`; `null` for stepped rows, which are unbounded. */
+    get rowCount() {
+      return this.edges ? this.edges.length - 1 : null;
+    }
+    /** The row a price falls in. With `edges`, -1 outside them. */
+    rowOf(price) {
+      const e = this.edges;
+      if (!e) return Math.floor((price - this.origin) / this.step + 1e-9);
+      const n = e.length - 1;
+      if (!(price >= e[0]) || price > e[n]) return -1;
+      if (price === e[n]) return n - 1;
+      let lo = 0;
+      let hi = n;
+      while (hi - lo > 1) {
+        const mid = lo + hi >> 1;
+        if (e[mid] <= price) lo = mid;
+        else hi = mid;
+      }
+      return lo;
+    }
+    /** A price as a continuous row coordinate: its integer part is the row, its fraction
+     *  how far up the row the price sits. With `edges`, -1 outside them. */
+    rowCoord(price) {
+      const e = this.edges;
+      if (!e) return (price - this.origin) / this.step;
+      const r = this.rowOf(price);
+      if (r < 0) return -1;
+      return r + (price - e[r]) / (e[r + 1] - e[r]);
+    }
+    /** The low price of a row (the high price of row `r` is `rowLow(r + 1)`). */
+    rowLow(row2) {
+      const e = this.edges;
+      if (!e) return this.origin + row2 * this.step;
+      return e[Math.max(0, Math.min(e.length - 1, row2))];
+    }
+    /** The rows that hold a value in at least one column, both ends included, or `null` when empty. */
+    rowExtent() {
+      return this.rowLo <= this.rowHi ? [this.rowLo, this.rowHi] : null;
+    }
+    // ── writing ──
+    /** Replace every column. */
+    set(columns) {
+      const built = columns.map((c) => this.build(c)).filter((c) => c !== null);
+      built.sort((a, b) => a.time - b.time);
+      const out = [];
+      for (const c of built) {
+        if (out.length > 0 && out[out.length - 1].time === c.time) out[out.length - 1] = c;
+        else out.push(c);
+      }
+      this.cols = out;
+      this.base = 0;
+      this.rowLo = Infinity;
+      this.rowHi = -Infinity;
+      for (const c of out) this.grow(c);
+      this.trim();
+      this.touchAll();
+    }
+    /**
+     * Add columns, each at its place by `time`: a later one is appended, an earlier one
+     * joins the history, and one whose `time` is already held replaces that column. A live
+     * feed calls this for every snapshot — a repeated `time` updates the forming column.
+     */
+    add(columns) {
+      const list = Array.isArray(columns) ? columns : [columns];
+      if (list.length === 0) return;
+      const built = list.map((c) => this.build(c)).filter((c) => c !== null);
+      if (built.length === 0) return;
+      built.sort((a, b) => a.time - b.time);
+      let changed2 = false;
+      let all = false;
+      const front = [];
+      for (const c of built) {
+        const n = this.cols.length;
+        this.grow(c);
+        if (n === 0 || c.time > this.cols[n - 1].time) {
+          this.cols.push(c);
+          this.mark(this.base + n, this.base + n);
+          changed2 = true;
+        } else if (c.time < this.cols[0].time) {
+          if (front.length > 0 && front[front.length - 1].time === c.time) front[front.length - 1] = c;
+          else front.push(c);
+        } else {
+          const i = this.at(c.time);
+          if (this.cols[i].time === c.time) {
+            this.cols[i] = c;
+            this.mark(this.base + i, this.base + i);
+            changed2 = true;
+          } else {
+            this.cols.splice(i + 1, 0, c);
+            all = true;
+          }
+        }
+      }
+      if (front.length > 0) {
+        const oldBase = this.base;
+        this.cols = front.concat(this.cols);
+        this.base -= front.length;
+        this.mark(this.base, oldBase);
+        changed2 = true;
+      }
+      const trimmed = this.trim();
+      if (all) this.touchAll();
+      else if (changed2 || trimmed) this.notify();
+    }
+    /** Drop every column that starts before `time`. */
+    trimBefore(time) {
+      let n = 0;
+      while (n < this.cols.length && this.cols[n].time < time) n += 1;
+      if (this.drop(n)) this.notify();
+    }
+    clear() {
+      this.cols = [];
+      this.base = 0;
+      this.rowLo = Infinity;
+      this.rowHi = -Infinity;
+      this.touchAll();
+    }
+    /** Be told after the grid changed. Returns the unsubscribe. */
+    onChange(listener) {
+      this.listeners.add(listener);
+      return () => this.listeners.delete(listener);
+    }
+    // ── reading ──
+    /** The number of columns. */
+    get size() {
+      return this.cols.length;
+    }
+    /** Changes on every write. */
+    get version() {
+      return this.ver;
+    }
+    /** Changes when columns were replaced or renumbered wholesale, so that nothing read
+     *  before can be patched. */
+    get structure() {
+      return this.struct;
+    }
+    /** The index of the oldest column (the newest is `firstIndex + size - 1`). */
+    get firstIndex() {
+      return this.base;
+    }
+    get options() {
+      return { bucket: this.bucket, aggregate: this.aggregate };
+    }
+    /** When the column at an index starts. */
+    timeAt(index) {
+      return this.cols[index - this.base]?.time ?? NaN;
+    }
+    /**
+     * When the column at an index ends: its own `end`, else the next column's start, else
+     * (the newest column) its start plus one column's length. `fallbackMs` is that length
+     * when the grid has neither `columnMs` nor two columns to measure.
+     */
+    endAt(index, fallbackMs = 0) {
+      const i = index - this.base;
+      const c = this.cols[i];
+      if (!c) return NaN;
+      if (c.end === c.end) return c.end;
+      const next2 = this.cols[i + 1];
+      if (next2) return next2.time;
+      const prev3 = this.cols[i - 1];
+      return c.time + (this.columnMs ?? (prev3 ? c.time - prev3.time : fallbackMs));
+    }
+    /** The index of the last column that starts at or before `time` (`firstIndex - 1` when none does). */
+    indexAt(time) {
+      return this.base + this.at(time);
+    }
+    /**
+     * The cell holding a time and a price, or `null` outside the columns or the rows.
+     * `fallbackMs` is how long the only column of a grid lasts when nothing says (see
+     * `endAt`); by default it has no end.
+     */
+    cellAt(time, price, fallbackMs = Infinity) {
+      const index = this.indexAt(time);
+      const c = this.cols[index - this.base];
+      if (!c) return null;
+      const end = this.endAt(index, fallbackMs);
+      if (!(time < end)) return null;
+      const row2 = this.rowOf(price);
+      if (this.edges && row2 < 0) return null;
+      const v = c.values[row2 - c.row0];
+      return { time: c.time, end, low: this.rowLow(row2), high: this.rowLow(row2 + 1), value: v === void 0 || isEmpty2(v) ? null : v };
+    }
+    /** The value at a time and a price, or `null` where there is none. */
+    valueAt(time, price) {
+      return this.cellAt(time, price)?.value ?? null;
+    }
+    /**
+     * A column pooled over time: at `level` k, bucket `b` combines the columns of indices
+     * `[b * 2^k, (b + 1) * 2^k)` as the grid's `aggregate` says. Level 0 is the stored
+     * columns. `null` where no column exists.
+     */
+    column(level, bucket) {
+      var _a;
+      if (level <= 0) return this.cols[bucket - this.base] ?? null;
+      const map2 = (_a = this.pooled)[level] ?? (_a[level] = /* @__PURE__ */ new Map());
+      const hit = map2.get(bucket);
+      if (hit !== void 0) return hit;
+      const a = this.column(level - 1, bucket * 2);
+      const b = this.column(level - 1, bucket * 2 + 1);
+      const out = a && b ? this.pool(a, b) : a ?? b;
+      map2.set(bucket, out);
+      return out;
+    }
+    /**
+     * What changed after `version`: `null` for nothing, the spans of column indices that
+     * changed, or `'all'` when the change cannot be told apart (replaced data, or a version
+     * too old for the journal).
+     */
+    changedSince(version2) {
+      if (version2 === this.ver) return null;
+      const j = this.journal;
+      if (j.length === 0 || j[0].version > version2 + 1) return "all";
+      const out = [];
+      for (const e of j) {
+        if (e.version <= version2) continue;
+        if (e.lo === -Infinity) return "all";
+        out.push([e.lo, e.hi]);
+      }
+      return out;
+    }
+    /** Up to 65,536 of the grid's values, spread evenly over the columns. Empty cells are left out. */
+    sample() {
+      if (this.sampled?.version === this.ver) return this.sampled.data;
+      let total = 0;
+      for (const c of this.cols) total += c.values.length;
+      const stride = Math.max(1, Math.ceil(total / SAMPLE_SIZE));
+      const out = new Float32Array(Math.min(total, Math.ceil(total / stride) + this.cols.length));
+      let n = 0;
+      let skip = 0;
+      for (const c of this.cols) {
+        const v = c.values;
+        let i = skip;
+        for (; i < v.length; i += stride) {
+          const x = v[i];
+          if (!isEmpty2(x) && n < out.length) out[n++] = x;
+        }
+        skip = i - v.length;
+      }
+      const data = out.subarray(0, n);
+      this.sampled = { version: this.ver, data };
+      return data;
+    }
+    /** The distribution of the values, for a control that picks the scale's bounds. */
+    histogram(bins = 64) {
+      const s = this.sample();
+      const counts = new Array(Math.max(1, Math.floor(bins))).fill(0);
+      if (s.length === 0) return { min: 0, max: 0, counts };
+      let min3 = Infinity;
+      let max3 = -Infinity;
+      for (let i = 0; i < s.length; i += 1) {
+        const x = s[i];
+        if (x < min3) min3 = x;
+        if (x > max3) max3 = x;
+      }
+      const span = max3 - min3;
+      for (let i = 0; i < s.length; i += 1) {
+        const b = span > 0 ? Math.min(counts.length - 1, Math.floor((s[i] - min3) / span * counts.length)) : 0;
+        counts[b] += 1;
+      }
+      return { min: min3, max: max3, counts };
+    }
+    // ── internals ──
+    /** Position in `cols` of the last column starting at or before `time` (-1 when none). */
+    at(time) {
+      const cols = this.cols;
+      let lo = -1;
+      let hi = cols.length;
+      while (hi - lo > 1) {
+        const mid = lo + hi >> 1;
+        if (cols[mid].time <= time) lo = mid;
+        else hi = mid;
+      }
+      return lo;
+    }
+    build(c) {
+      if (!Number.isFinite(c.time)) return null;
+      const end = c.end !== void 0 && c.end > c.time ? c.end : NaN;
+      if (c.values) return this.buildDense(c.time, end, c.values, c.from);
+      const pairs = c.levels;
+      const prices = c.prices;
+      const sizes = c.sizes;
+      const n = pairs ? pairs.length >> 1 : prices && sizes ? Math.min(prices.length, sizes.length) : 0;
+      const price = (i) => pairs ? pairs[i * 2] : prices[i];
+      const size3 = (i) => pairs ? pairs[i * 2 + 1] : sizes[i];
+      return this.buildSparse(c.time, end, n, price, size3);
+    }
+    buildDense(time, end, src, from) {
+      const count = this.rowCount;
+      const len = Math.min(src.length, count ?? MAX_COLUMN_ROWS);
+      if (count === null && src.length > MAX_COLUMN_ROWS && !this.warnedSpan) {
+        this.warnedSpan = true;
+        console.warn(`[vela] heatmap: a column holds more than ${MAX_COLUMN_ROWS} rows; the rows past that are dropped. Use a larger row step.`);
+      }
+      const values = new Float32Array(len);
+      for (let i = 0; i < len; i += 1) {
+        const v = src[i];
+        values[i] = typeof v === "number" && v === v && Number.isFinite(v) ? v : HEAT_EMPTY;
+      }
+      const row0 = count !== null ? 0 : this.rowOf(from ?? this.origin);
+      return { time, end, row0, values };
+    }
+    buildSparse(time, end, n, price, size3) {
+      const rows = new Int32Array(n);
+      let lo = Infinity;
+      let hi = -Infinity;
+      let kept = 0;
+      const bounded = this.edges !== null;
+      for (let i = 0; i < n; i += 1) {
+        const p = price(i);
+        const v = size3(i);
+        if (!Number.isFinite(p) || !Number.isFinite(v)) {
+          rows[i] = -2147483648;
+          continue;
+        }
+        const r = this.rowOf(p);
+        if (bounded && r < 0) {
+          rows[i] = -2147483648;
+          continue;
+        }
+        rows[i] = r;
+        if (r < lo) lo = r;
+        if (r > hi) hi = r;
+        kept += 1;
+      }
+      if (kept === 0) return { time, end, row0: 0, values: new Float32Array(0) };
+      if (hi - lo + 1 > MAX_COLUMN_ROWS) {
+        const sorted = Array.from(rows).filter((r) => r !== -2147483648).sort((a, b) => a - b);
+        const mid = sorted[sorted.length >> 1];
+        lo = Math.max(lo, mid - MAX_COLUMN_ROWS / 2);
+        hi = Math.min(hi, lo + MAX_COLUMN_ROWS - 1);
+        if (!this.warnedSpan) {
+          this.warnedSpan = true;
+          console.warn(`[vela] heatmap: a column spans more than ${MAX_COLUMN_ROWS} rows; the rows farthest from its median price are dropped. Use a larger row step.`);
+        }
+      }
+      const values = new Float32Array(hi - lo + 1).fill(HEAT_EMPTY);
+      const how = this.bucket;
+      for (let i = 0; i < n; i += 1) {
+        const r = rows[i];
+        if (r < lo || r > hi) continue;
+        const v = size3(i);
+        const at = r - lo;
+        const cur = values[at];
+        if (isEmpty2(cur) || how === "last") values[at] = v;
+        else if (how === "sum") values[at] = cur + v;
+        else if (Math.abs(v) > Math.abs(cur)) values[at] = v;
+      }
+      return { time, end, row0: lo, values };
+    }
+    pool(a, b) {
+      if (a.values.length === 0) return b;
+      if (b.values.length === 0) return a;
+      const row0 = Math.min(a.row0, b.row0);
+      const rowEnd = Math.max(a.row0 + a.values.length, b.row0 + b.values.length);
+      const values = new Float32Array(rowEnd - row0).fill(HEAT_EMPTY);
+      values.set(a.values, a.row0 - row0);
+      const off = b.row0 - row0;
+      const how = this.aggregate;
+      const bv = b.values;
+      for (let i = 0; i < bv.length; i += 1) values[off + i] = poolPair(values[off + i], bv[i], how);
+      return { row0, values };
+    }
+    grow(c) {
+      if (c.values.length === 0) return;
+      if (c.row0 < this.rowLo) this.rowLo = c.row0;
+      const hi = c.row0 + c.values.length - 1;
+      if (hi > this.rowHi) this.rowHi = hi;
+    }
+    trim() {
+      return this.cols.length > this.maxColumns ? this.drop(this.cols.length - this.maxColumns) : false;
+    }
+    /** Drop the `n` oldest columns. The columns kept keep their indices. */
+    drop(n) {
+      if (n <= 0) return false;
+      const oldBase = this.base;
+      this.cols.splice(0, n);
+      this.base += n;
+      for (let k = 1; k < this.pooled.length; k += 1) {
+        const map2 = this.pooled[k];
+        if (!map2) continue;
+        const edge = this.base >> k;
+        for (const b of map2.keys()) if (b <= edge) map2.delete(b);
+      }
+      this.log(oldBase, this.base - 1);
+      return true;
+    }
+    /** Record a change to the columns `[lo, hi]` and drop the pooled columns built from them. */
+    mark(lo, hi) {
+      for (let k = 1; k < this.pooled.length; k += 1) {
+        const map2 = this.pooled[k];
+        if (!map2) continue;
+        for (let b = lo >> k; b <= hi >> k; b += 1) map2.delete(b);
+      }
+      this.log(lo, hi);
+    }
+    log(lo, hi) {
+      this.ver += 1;
+      this.journal.push({ version: this.ver, lo, hi });
+      if (this.journal.length > JOURNAL_SIZE) this.journal.shift();
+    }
+    touchAll() {
+      this.pooled = [];
+      this.struct += 1;
+      this.log(-Infinity, Infinity);
+      this.notify();
+    }
+    notify() {
+      for (const l of this.listeners) l();
+    }
+  };
+
+  // src/heatmap/frame.ts
+  var WINDOW_CELL_BUDGET = 6e6;
+  var nextWindowId = 1;
+  var HeatFramer = class {
+    constructor() {
+      this.win = null;
+      this.xmap = new Float32Array(0);
+      this.ymap = new Float32Array(0);
+      this.xRuns = new Int32Array(0);
+    }
+    /** Let go of the window and the buffers (the heatmap they were for is gone). */
+    reset() {
+      this.win = null;
+      this.xmap = new Float32Array(0);
+      this.ymap = new Float32Array(0);
+      this.xRuns = new Int32Array(0);
+    }
+    /** The frame for the current view, or `null` when no cell is on screen. */
+    compute(input) {
+      const { grid, coords, scale, bounds } = input;
+      const dpr = coords.dpr;
+      const wPx = Math.round(coords.width * dpr);
+      const topPx = Math.round(bounds.top * dpr);
+      const hPx = Math.round((bounds.top + bounds.height) * dpr) - topPx;
+      const extent = grid.rowExtent();
+      if (wPx <= 0 || hPx <= 0 || coords.barCount === 0 || grid.size === 0 || !extent) return null;
+      const first2 = grid.firstIndex;
+      const last2 = first2 + grid.size - 1;
+      const tLeft = coords.logicalToTime(coords.xToLogical(0) + 0.5);
+      const tRight = coords.logicalToTime(coords.xToLogical(coords.width) + 0.5);
+      const i0 = Math.max(first2, grid.indexAt(tLeft));
+      const i1 = Math.min(last2, grid.indexAt(tRight));
+      if (i1 < i0) return null;
+      const maxSide = Math.max(256, input.maxSide);
+      const slotX = (t2) => coords.logicalToX(coords.timeToLogical(t2) - 0.5) * dpr;
+      const spanX = Math.min(wPx, slotX(grid.endAt(i1, coords.barInterval))) - Math.max(0, slotX(grid.timeAt(i0)));
+      const acrossPx = Number.isFinite(spanX) ? Math.max(1, Math.min(wPx, Math.ceil(spanX))) : wPx;
+      let level = 0;
+      while (Math.ceil((i1 - i0 + 1) / 2 ** level) + 1 > Math.max(2, Math.min(acrossPx, maxSide))) level += 1;
+      const bv0 = i0 >> level;
+      const bv1 = i1 >> level;
+      const pA = coords.yToPrice(bounds.top, scale, bounds);
+      const pB = coords.yToPrice(bounds.top + bounds.height, scale, bounds);
+      const span = visibleRows(grid, Math.min(pA, pB), Math.max(pA, pB), extent);
+      if (!span) return null;
+      let rowFactor = 1;
+      if (grid.rowCount === null) {
+        const ya = coords.priceToY(grid.rowLow(span[0]), scale, bounds);
+        const yb = coords.priceToY(grid.rowLow(span[1] + 1), scale, bounds);
+        const bottom = bounds.top + bounds.height;
+        const spanY = (Math.min(bottom, Math.max(ya, yb)) - Math.max(bounds.top, Math.min(ya, yb))) * dpr;
+        const downPx = Number.isFinite(spanY) ? Math.max(1, Math.min(hPx, Math.ceil(spanY))) : hPx;
+        const n = span[1] - span[0] + 1;
+        while (n / rowFactor + 1 > Math.max(2, Math.min(downPx, maxSide))) rowFactor *= 2;
+      }
+      const pv0 = Math.floor(span[0] / rowFactor);
+      const pv1 = Math.floor(span[1] / rowFactor);
+      const win = this.window(grid, level, rowFactor, bv0, bv1, pv0, pv1, first2, last2, extent, maxSide);
+      if (this.xmap.length < wPx * 2) {
+        this.xmap = new Float32Array(wPx * 2);
+        this.xRuns = new Int32Array(wPx * 3);
+      }
+      if (this.ymap.length < hPx * 2) this.ymap = new Float32Array(hPx * 2);
+      const xmap = this.xmap;
+      const ymap = this.ymap;
+      xmap.fill(-1, 0, wPx * 2);
+      const gx = input.gap[0] * dpr;
+      for (let b = bv0; b <= bv1; b += 1) {
+        const g0 = Math.max(b * 2 ** level, first2);
+        const g1 = Math.min((b + 1) * 2 ** level - 1, last2);
+        if (g1 < g0) continue;
+        let x0 = slotX(grid.timeAt(g0));
+        let x1 = slotX(grid.endAt(g1, coords.barInterval));
+        if (gx > 0 && x1 - x0 > gx * 3) {
+          x0 += gx / 2;
+          x1 -= gx / 2;
+        }
+        if (input.extendLast && g1 === last2 && x1 < wPx) x1 = wPx;
+        const pa = Math.max(0, Math.round(x0));
+        let pb = Math.min(wPx, Math.round(x1));
+        if (pb <= pa && x1 > x0 && pa < wPx && x1 > 0) pb = pa + 1;
+        const width = Math.max(1, x1 - x0);
+        const c = b - win.b0;
+        for (let px = pa; px < pb; px += 1) {
+          xmap[px * 2] = c + Math.min(0.999, Math.max(0, (px + 0.5 - x0) / width));
+          xmap[px * 2 + 1] = width;
+        }
+      }
+      const xRuns = this.xRuns;
+      let xRunCount = 0;
+      for (let x = 0; x < wPx; ) {
+        const c = Math.floor(xmap[x * 2]);
+        let e = x + 1;
+        while (e < wPx && Math.floor(xmap[e * 2]) === c) e += 1;
+        if (c >= 0) {
+          xRuns[xRunCount * 3] = c;
+          xRuns[xRunCount * 3 + 1] = x;
+          xRuns[xRunCount * 3 + 2] = e;
+          xRunCount += 1;
+        }
+        x = e;
+      }
+      const bounded = grid.rowCount !== null;
+      const splitPrice = input.splitPrice;
+      for (let py = 0; py < hPx; py += 1) {
+        const price = coords.yToPrice(bounds.top + (py + 0.5) / dpr, scale, bounds);
+        const rc = grid.rowCoord(price);
+        const wc = bounded && rc < 0 ? -1 : rc / rowFactor - win.r0;
+        ymap[py * 2] = wc >= 0 && wc < win.rows ? wc : -1;
+        ymap[py * 2 + 1] = splitPrice !== null && price < splitPrice ? -1 : 1;
+      }
+      const gy = input.gap[1] * dpr;
+      let heldRow = -1;
+      let rowPx = 1;
+      for (let py = 0; py < hPx; py += 1) {
+        const wc = ymap[py * 2];
+        const side = ymap[py * 2 + 1];
+        if (wc < 0) continue;
+        const r = Math.floor(wc);
+        if (r !== heldRow) {
+          heldRow = r;
+          const g = (win.r0 + r) * rowFactor;
+          const h2 = Math.abs(coords.priceToY(grid.rowLow(g), scale, bounds) - coords.priceToY(grid.rowLow(g + rowFactor), scale, bounds)) * dpr;
+          if (h2 > 0 && Number.isFinite(h2)) rowPx = h2;
+          else {
+            const next2 = py + 1 < hPx ? ymap[py * 2 + 2] : -1;
+            const d = next2 >= 0 ? Math.abs(next2 - wc) : 0;
+            if (d > 1e-9) rowPx = 1 / d;
+          }
+        }
+        ymap[py * 2 + 1] = side * rowPx;
+        if (gy > 0 && rowPx > gy * 3) {
+          const f = wc - Math.floor(wc);
+          if (Math.min(f, 1 - f) * rowPx < gy / 2) ymap[py * 2] = -1;
+        }
+      }
+      return { win, wPx, hPx, topPx, dpr, xmap, ymap, xRuns, xRunCount };
+    }
+    window(grid, level, rowFactor, bv0, bv1, pv0, pv1, first2, last2, extent, maxSide) {
+      const w = this.win;
+      const reuse = w !== null && w.grid === grid && w.structure === grid.structure && w.level === level && w.rowFactor === rowFactor && w.b0 <= bv0 && bv1 < w.b0 + w.cols && w.r0 <= pv0 && pv1 < w.r0 + w.rows;
+      if (reuse) {
+        if (w.version !== grid.version) this.patch(w);
+        return w;
+      }
+      const spanC = bv1 - bv0 + 1;
+      const spanR = pv1 - pv0 + 1;
+      const e0 = Math.floor(extent[0] / rowFactor);
+      const e1 = Math.floor(extent[1] / rowFactor);
+      let mC = Math.ceil(spanC / 2);
+      let mR = Math.ceil(spanR / 2);
+      while ((spanC + 2 * mC) * (spanR + 2 * mR) > WINDOW_CELL_BUDGET && mC + mR > 0) {
+        mC >>= 1;
+        mR >>= 1;
+      }
+      mC = Math.max(0, Math.min(mC, Math.floor((maxSide - spanC) / 2)));
+      mR = Math.max(0, Math.min(mR, Math.floor((maxSide - spanR) / 2)));
+      const b0 = Math.max(bv0 - mC, Math.min(bv0, Math.floor(first2 / 2 ** level)));
+      const bEnd = Math.max(bv1, Math.min(bv1 + mC, Math.floor(last2 / 2 ** level) + Math.max(8, mC >> 2)));
+      const r0 = Math.max(pv0 - mR, Math.min(pv0, e0));
+      const rEnd = Math.max(pv1, Math.min(pv1 + mR, e1));
+      const cols = Math.min(maxSide, bEnd - b0 + 1);
+      const rows = Math.min(maxSide, rEnd - r0 + 1);
+      const size3 = cols * rows;
+      const data = w !== null && w.data.length === size3 ? w.data : new Float32Array(size3);
+      const out = { id: nextWindowId++, grid, level, b0, cols, rowFactor, r0, rows, data, version: grid.version, structure: grid.structure, rev: 1, patch: null };
+      for (let c = 0; c < cols; c += 1) fillColumn(out, c);
+      this.win = out;
+      return out;
+    }
+    /** Bring a reused window up to the grid's version, rewriting only the columns that changed. */
+    patch(w) {
+      const changes = w.grid.changedSince(w.version);
+      w.version = w.grid.version;
+      if (changes === null) return;
+      let lo = Infinity;
+      let hi = -Infinity;
+      if (changes === "all") {
+        lo = 0;
+        hi = w.cols - 1;
+      } else {
+        for (const [a, b] of changes) {
+          const ca = Math.floor(a / 2 ** w.level) - w.b0;
+          const cb = Math.floor(b / 2 ** w.level) - w.b0;
+          if (cb < 0 || ca > w.cols - 1) continue;
+          lo = Math.min(lo, Math.max(0, ca));
+          hi = Math.max(hi, Math.min(w.cols - 1, cb));
+        }
+      }
+      if (hi < lo) return;
+      for (let c = lo; c <= hi; c += 1) fillColumn(w, c);
+      w.rev += 1;
+      w.patch = lo === 0 && hi === w.cols - 1 ? null : [lo, hi];
+    }
+  };
+  function visibleRows(grid, low, high, extent) {
+    const count = grid.rowCount;
+    let a = grid.rowOf(low);
+    let b = grid.rowOf(high);
+    if (count !== null) {
+      if (low < grid.rowLow(0)) a = 0;
+      else if (a < 0) return null;
+      if (high > grid.rowLow(count)) b = count - 1;
+      else if (b < 0) return null;
+    }
+    a = Math.max(a, extent[0]);
+    b = Math.min(b, extent[1]);
+    return b >= a ? [a, b] : null;
+  }
+  function fillColumn(w, c) {
+    const { data, rows, rowFactor } = w;
+    const start = c * rows;
+    data.fill(HEAT_EMPTY, start, start + rows);
+    const col = w.grid.column(w.level, w.b0 + c);
+    if (!col || col.values.length === 0) return;
+    const src = col.values;
+    if (rowFactor === 1) {
+      const from = Math.max(0, w.r0 - col.row0);
+      const to = Math.min(src.length, w.r0 + rows - col.row0);
+      if (to > from) data.set(src.subarray(from, to), start + col.row0 + from - w.r0);
+      return;
+    }
+    for (let i = 0; i < src.length; i += 1) {
+      const v = src[i];
+      if (v < HEAT_EMPTY_BELOW) continue;
+      const r = Math.floor((col.row0 + i) / rowFactor) - w.r0;
+      if (r < 0 || r >= rows) continue;
+      const cur = data[start + r];
+      if (cur < HEAT_EMPTY_BELOW || Math.abs(v) > Math.abs(cur)) data[start + r] = v;
+    }
+  }
+  function windowValue(w, c, r) {
+    if (c < 0 || c >= w.cols || r < 0 || r >= w.rows) return null;
+    const v = w.data[c * w.rows + r];
+    return v < HEAT_EMPTY_BELOW ? null : v;
+  }
+  function frameCellAt(f, x, y) {
+    const px = Math.floor(x * f.dpr);
+    const py = Math.floor(y * f.dpr) - f.topPx;
+    if (px < 0 || px >= f.wPx || py < 0 || py >= f.hPx) return null;
+    const xc = f.xmap[px * 2];
+    const wc = f.ymap[py * 2];
+    if (xc < 0 || wc < 0) return null;
+    const c = Math.floor(xc);
+    const r = Math.floor(wc);
+    let xa = px;
+    while (xa > 0 && Math.floor(f.xmap[(xa - 1) * 2]) === c) xa -= 1;
+    let xb = px + 1;
+    while (xb < f.wPx && Math.floor(f.xmap[xb * 2]) === c) xb += 1;
+    let ya = py;
+    while (ya > 0 && Math.floor(f.ymap[(ya - 1) * 2]) === r) ya -= 1;
+    let yb = py + 1;
+    while (yb < f.hPx && Math.floor(f.ymap[yb * 2]) === r) yb += 1;
+    return {
+      c,
+      r,
+      x0: xa / f.dpr,
+      x1: xb / f.dpr,
+      y0: (ya + f.topPx) / f.dpr,
+      y1: (yb + f.topPx) / f.dpr,
+      value: windowValue(f.win, c, r),
+      below: f.ymap[py * 2 + 1] < 0
+    };
+  }
+
+  // src/heatmap/ramps.ts
+  var HEATMAP_RAMPS = {
+    viridis: ["#440154", "#482878", "#3e4989", "#31688e", "#26828e", "#1f9e89", "#35b779", "#6ece58", "#b5de2b", "#fde725"],
+    magma: ["#000004", "#180f3d", "#440f76", "#721f81", "#9e2f7f", "#cd4071", "#f1605d", "#fd9668", "#feca8d", "#fcfdbf"],
+    inferno: ["#000004", "#1b0c41", "#4a0c6b", "#781c6d", "#a52c60", "#cf4446", "#ed6925", "#fb9b06", "#f7d13d", "#fcffa4"],
+    plasma: ["#0d0887", "#46039f", "#7201a8", "#9c179e", "#bd3786", "#d8576b", "#ed7953", "#fb9f3a", "#fdca26", "#f0f921"],
+    cividis: ["#00224e", "#123570", "#3b496c", "#575d6d", "#707173", "#8a8678", "#a59c74", "#c3b369", "#e1cc55", "#fee838"],
+    turbo: ["#30123b", "#4662d7", "#36aaf9", "#1ae4b6", "#72fe5e", "#c7ef34", "#faba39", "#f66b19", "#ca2a04", "#7a0403"],
+    ice: ["#03051a", "#0b1f4d", "#134a8e", "#1e7fc2", "#4fb3e0", "#a5dcf0", "#e8f8ff"],
+    fire: ["#1a0500", "#5c0f00", "#a62100", "#e04e00", "#ff8a1f", "#ffc857", "#fff3c4"],
+    mono: ["rgba(125,135,155,0.10)", "rgba(150,160,180,0.55)", "#f2f4f8"],
+    redblue: ["#b2182b", "#d6604d", "#f4a582", "#fddbc7", "#f7f7f7", "#d1e5f0", "#92c5de", "#4393c3", "#2166ac"],
+    coolwarm: ["#3b4cc0", "#6f92f3", "#aac7fd", "#dddddd", "#f7b89c", "#e7755b", "#b40426"],
+    spectral: ["#9e0142", "#d53e4f", "#f46d43", "#fdae61", "#fee08b", "#ffffbf", "#e6f598", "#abdda4", "#66c2a5", "#3288bd", "#5e4fa2"]
+  };
+
+  // src/heatmap/palettes.ts
+  var LUT_SIZE = 256;
+  var HEATMAP_PALETTES = [...Object.keys(HEATMAP_RAMPS), "redgreen"];
+  function rgba(color) {
+    const c = parseColor2(color);
+    if (c) return [c.r, c.g, c.b, c.a];
+    if (typeof document === "undefined") return [0, 0, 0, 1];
+    const [r, g, b, a] = parseColor(color);
+    return [r * 255, g * 255, b * 255, a];
+  }
+  function faded(color) {
+    const [r, g, b] = rgba(color);
+    return `rgba(${r},${g},${b},0)`;
+  }
+  function paletteStops(palette) {
+    if (palette === "redgreen") {
+      return [
+        { at: 0, color: BEARISH },
+        { at: 0.5, color: faded(BEARISH) },
+        { at: 0.5, color: faded(BULLISH) },
+        { at: 1, color: BULLISH }
+      ];
+    }
+    const list = typeof palette === "string" ? HEATMAP_RAMPS[palette] ?? HEATMAP_RAMPS.viridis : palette;
+    if (list.length === 0) return paletteStops("viridis");
+    const stops = list.map((s, i) => typeof s === "string" ? { at: list.length > 1 ? i / (list.length - 1) : 0, color: s } : { at: Math.min(1, Math.max(0, s.at)), color: s.color });
+    return stops.slice().sort((a, b) => a.at - b.at);
+  }
+  function buildLut(palette, reverse = false) {
+    const stops = paletteStops(palette).map((s) => ({ at: s.at, c: rgba(s.color) }));
+    const out = new Uint8Array(LUT_SIZE * 4);
+    for (let i = 0; i < LUT_SIZE; i += 1) {
+      const u = (reverse ? LUT_SIZE - 1 - i : i) / (LUT_SIZE - 1);
+      let j = 0;
+      while (j < stops.length - 2 && u > stops[j + 1].at) j += 1;
+      const a = stops[j];
+      const b = stops[Math.min(stops.length - 1, j + 1)];
+      const span = b.at - a.at;
+      const f = span > 0 ? Math.min(1, Math.max(0, (u - a.at) / span)) : u >= b.at ? 1 : 0;
+      const alpha = a.c[3] + (b.c[3] - a.c[3]) * f;
+      const o = i * 4;
+      for (let k = 0; k < 3; k += 1) {
+        const pre = a.c[k] * a.c[3] + (b.c[k] * b.c[3] - a.c[k] * a.c[3]) * f;
+        out[o + k] = alpha > 0 ? Math.round(pre / alpha) : Math.round(a.c[k] + (b.c[k] - a.c[k]) * f);
+      }
+      out[o + 3] = Math.round(alpha * 255);
+    }
+    return out;
+  }
+
+  // src/heatmap/scale.ts
+  var nextId = 1;
+  function transformValue(v, transform, pow2) {
+    if (transform === 0) return v;
+    const a = Math.abs(v);
+    const t2 = transform === 1 ? Math.sqrt(a) : transform === 2 ? Math.log(Math.fround(1 + a)) : Math.pow(a, pow2);
+    return v < 0 ? -t2 : t2;
+  }
+  function quantile(sorted, q) {
+    const n = sorted.length;
+    if (n === 0) return NaN;
+    const p = Math.min(1, Math.max(0, q)) * (n - 1);
+    const i = Math.floor(p);
+    const a = sorted[i];
+    const b = sorted[Math.min(n - 1, i + 1)];
+    return a + (b - a) * (p - i);
+  }
+  function defaultPalette(scale) {
+    return scale.palette ?? (scale.mid !== void 0 ? "redblue" : "viridis");
+  }
+  function resolveScale(scale = {}, sample = []) {
+    const f = Math.fround;
+    const diverging = scale.mid !== void 0;
+    const mid = f(scale.mid ?? 0);
+    const t2 = scale.transform ?? "linear";
+    const transform = t2 === "linear" ? 0 : t2 === "sqrt" ? 1 : t2 === "log" ? 2 : 3;
+    const pow2 = f(typeof t2 === "object" && t2.pow > 0 ? t2.pow : 1);
+    let min3 = scale.min;
+    let max3 = scale.max;
+    if (min3 === void 0 || max3 === void 0) {
+      const robust = scale.robust === void 0 ? [0.02, 0.98] : scale.robust === false ? [0, 1] : scale.robust;
+      const sorted = new Float64Array(sample.length);
+      for (let i = 0; i < sorted.length; i += 1) sorted[i] = diverging ? Math.abs(sample[i] - mid) : sample[i];
+      sorted.sort();
+      if (sorted.length === 0) {
+        min3 ?? (min3 = 0);
+        max3 ?? (max3 = 1);
+      } else {
+        min3 ?? (min3 = diverging ? 0 : quantile(sorted, robust[0]));
+        max3 ?? (max3 = quantile(sorted, robust[1]));
+      }
+    }
+    if (diverging) {
+      min3 = Math.max(0, min3);
+      max3 = Math.max(0, max3);
+    }
+    const lo = f(transformValue(f(min3), transform, pow2));
+    const hi = f(transformValue(f(max3), transform, pow2));
+    const palette = defaultPalette(scale);
+    const top = buildLut(palette, scale.reverse);
+    const split = scale.split;
+    let lut = top;
+    if (split) {
+      lut = new Uint8Array(LUT_SIZE * 8);
+      lut.set(top, 0);
+      lut.set(buildLut(split.below, scale.reverse), LUT_SIZE * 4);
+    }
+    return {
+      diverging,
+      mid,
+      transform,
+      pow: pow2,
+      lo,
+      invSpan: hi > lo ? f(1 / (hi - lo)) : 0,
+      min: min3,
+      max: max3,
+      hideBelow: scale.below === "hide",
+      hideAbove: scale.above === "hide",
+      steps: scale.steps !== void 0 && scale.steps >= 2 ? Math.floor(scale.steps) : 0,
+      lut,
+      lutRows: split ? 2 : 1,
+      splitAt: split ? split.at : null,
+      id: nextId++
+    };
+  }
+  function rampPosition(s, v) {
+    const f = Math.fround;
+    let c;
+    let negative = false;
+    if (s.diverging) {
+      const d = f(f(v) - s.mid);
+      negative = d < 0;
+      c = f(transformValue(Math.abs(d), s.transform, s.pow));
+    } else {
+      c = f(transformValue(f(v), s.transform, s.pow));
+    }
+    let n = f(f(c - s.lo) * s.invSpan);
+    if (n < 0) {
+      if (s.hideBelow) return -1;
+      n = 0;
+    }
+    if (n > 1) {
+      if (s.hideAbove) return -1;
+      n = 1;
+    }
+    if (s.steps > 1) n = Math.min(Math.floor(f(n * s.steps)), s.steps - 1) / (s.steps - 1);
+    return s.diverging ? 0.5 + (negative ? -0.5 : 0.5) * n : n;
+  }
+  function colorIndex(s, v) {
+    const t2 = rampPosition(s, v);
+    return t2 < 0 ? -1 : t2 * (LUT_SIZE - 1) + 0.5 | 0;
+  }
+  function rampStrength(s, t2) {
+    return s.diverging ? Math.abs(t2 - 0.5) * 2 : t2;
+  }
+  var MAX_CONTOUR_LEVELS = 8;
+  var MAX_CONTOUR_PX = 8;
+  function resolveContours(contours, dpr, fallbackColor) {
+    if (!contours) return null;
+    const step = contours.step !== void 0 && contours.step > 0 && Number.isFinite(contours.step) ? Math.fround(contours.step) : 0;
+    const list = (contours.levels ?? []).filter((v) => Number.isFinite(v)).sort((a2, b2) => a2 - b2).slice(0, MAX_CONTOUR_LEVELS);
+    if (step === 0 && list.length === 0) return null;
+    const levels = new Float32Array(MAX_CONTOUR_LEVELS);
+    levels.set(list);
+    const [r, g, b, a] = rgba(contours.color ?? fallbackColor);
+    return {
+      step,
+      levels,
+      count: step > 0 ? 0 : list.length,
+      // 1 to 3 CSS pixels, whatever the screen's density.
+      px: Math.max(1, Math.min(MAX_CONTOUR_PX, Math.round(Math.min(3, Math.max(1, contours.width ?? 1)) * dpr))),
+      rgba: [Math.round(r), Math.round(g), Math.round(b), Math.round(a * 255)]
+    };
+  }
+  function contourBand(c, v) {
+    if (c.step > 0) return Math.floor(Math.fround(v / c.step));
+    let n = 0;
+    for (let i = 0; i < c.count; i += 1) if (v > c.levels[i]) n += 1;
+    return n;
+  }
+  function dotSize(strength) {
+    return 0.22 + 0.78 * strength;
+  }
+  var ELLIPSE_FEATHER = 0.35;
+  var ELLIPSE_MIN_RADIUS = 1.25;
+  var ELLIPSE_EDGE = 1 - ELLIPSE_FEATHER / 2;
+  function ellipseWidth(strength) {
+    return 1 + 0.27 * strength;
+  }
+  function ellipseHeight(strength) {
+    return Math.min(1, 0.12 + strength);
+  }
+  function beadSize(strength, rowPx) {
+    return Math.max(1 / Math.max(rowPx, 1), 0.18 + 0.82 * strength);
+  }
+  function lutCss(s, index, row2 = 0) {
+    const o = ((row2 < s.lutRows ? row2 : 0) * LUT_SIZE + index) * 4;
+    return `rgba(${s.lut[o]},${s.lut[o + 1]},${s.lut[o + 2]},${(s.lut[o + 3] / 255).toFixed(3)})`;
+  }
+  function lutLuminance(s, index, row2 = 0) {
+    const o = ((row2 < s.lutRows ? row2 : 0) * LUT_SIZE + index) * 4;
+    return (0.299 * s.lut[o] + 0.587 * s.lut[o + 1] + 0.114 * s.lut[o + 2]) / 255;
+  }
+
+  // src/heatmap/paint2d.ts
+  var LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+  var NO_BAND = 2147483647;
+  var SURFACE_PIXEL_BUDGET = 25e4;
+  var SMALL_SHAPE = 4;
+  var PLACE_PRECISION = 24e-8;
+  var FILL_FROM = 12;
+  var fround = Math.fround;
+  function pack(r, g, b, a) {
+    return LITTLE_ENDIAN ? (a << 24 | b << 16 | g << 8 | r) >>> 0 : (r << 24 | g << 16 | b << 8 | a) >>> 0;
+  }
+  var INV_FEATHER = 1 / ELLIPSE_FEATHER;
+  function softInk(k, g) {
+    const u = (k - ELLIPSE_EDGE) * Math.min(INV_FEATHER, g > 0 ? k / g : Infinity) + 0.5;
+    return u <= 0 ? 1 : u >= 1 ? 0 : 1 - u * u * (3 - 2 * u);
+  }
+  function withAlpha3(color, alpha) {
+    return LITTLE_ENDIAN ? (color & 16777215 | alpha << 24) >>> 0 : (color & 4294967040 | alpha) >>> 0;
+  }
+  function surfaceStride(pixels) {
+    return Math.max(1, Math.min(4, Math.ceil(Math.sqrt(pixels / SURFACE_PIXEL_BUDGET))));
+  }
+  var CanvasHeatPainter = class {
+    constructor() {
+      this.kind = "canvas2d";
+      this.canvas = null;
+      this.ctx = null;
+      this.image = null;
+      this.buf = null;
+      this.bands = null;
+      this.rowValues = new Float32Array(0);
+      /** Per window column, for the cell row being painted: its color entry (-1: nothing to
+       *  draw), its strength, and its contour band. */
+      this.cellIndex = new Int16Array(0);
+      this.cellStrength = new Float32Array(0);
+      this.cellBand = new Int32Array(0);
+      this.rowInk = new Float64Array(0);
+      this.cellRx = new Float64Array(0);
+      this.cellRy = new Float64Array(0);
+      this.cellReach = new Float64Array(0);
+      this.cellIrx = new Float64Array(0);
+      this.cellIry = new Float64Array(0);
+      this.colDx = new Float64Array(0);
+      this.lut32 = new Uint32Array(LUT_SIZE * 2);
+      this.lutId = -1;
+    }
+    paint(frame, scale, look) {
+      const { wPx, hPx } = frame;
+      if (!this.canvas) {
+        this.canvas = document.createElement("canvas");
+        this.ctx = this.canvas.getContext("2d");
+      }
+      const ctx = this.ctx;
+      if (!ctx) return null;
+      const { mark, contours } = look;
+      const stride = mark === "surface" ? Math.min(contours ? 2 : 4, surfaceStride(wPx * hPx)) : 1;
+      const width = Math.ceil(wPx / stride);
+      const height = Math.ceil(hPx / stride);
+      if (!this.image || this.image.width !== width || this.image.height !== height) {
+        this.canvas.width = width;
+        this.canvas.height = height;
+        this.image = ctx.createImageData(width, height);
+        this.buf = new Uint32Array(this.image.data.buffer);
+        this.bands = null;
+      }
+      if (this.lutId !== scale.id) {
+        this.lutId = scale.id;
+        const src = scale.lut;
+        for (let i = 0; i < LUT_SIZE * scale.lutRows; i += 1) this.lut32[i] = pack(src[i * 4], src[i * 4 + 1], src[i * 4 + 2], src[i * 4 + 3]);
+      }
+      if (mark === "surface" || mark === "smooth" && contours) this.paintField(frame, scale, look, stride, width, height);
+      else if (mark === "smooth" || mark === "tiles" && !contours) this.paintCells(frame, scale, mark);
+      else if (mark === "ellipses") this.paintEllipses(frame, scale, look);
+      else this.paintShapes(frame, scale, look);
+      ctx.putImageData(this.image, 0, 0);
+      return { source: this.canvas, width, height, smooth: stride > 1 };
+    }
+    dispose() {
+      this.canvas = null;
+      this.ctx = null;
+      this.image = null;
+      this.buf = null;
+      this.bands = null;
+    }
+    /** Tiles and bands: one color per cell and pixel row. */
+    paintCells(frame, scale, mark) {
+      const { win, wPx, hPx, ymap, xRuns, xRunCount } = frame;
+      const buf = this.buf;
+      const lut = this.lut32;
+      const { data, rows } = win;
+      const split = scale.lutRows === 2;
+      const tiles = mark === "tiles";
+      let prevRow = -2;
+      let prevLut = -1;
+      let prevOff = -1;
+      for (let py = 0; py < hPx; py += 1) {
+        const off = py * wPx;
+        const wc = ymap[py * 2];
+        if (wc < 0) {
+          buf.fill(0, off, off + wPx);
+          prevRow = -2;
+          continue;
+        }
+        const lutOff = split && ymap[py * 2 + 1] < 0 ? LUT_SIZE : 0;
+        const r = wc | 0;
+        if (tiles) {
+          if (r === prevRow && lutOff === prevLut) {
+            buf.copyWithin(off, prevOff, prevOff + wPx);
+            continue;
+          }
+          prevRow = r;
+          prevLut = lutOff;
+          prevOff = off;
+        }
+        buf.fill(0, off, off + wPx);
+        for (let i = 0; i < xRunCount; i += 1) {
+          const base = xRuns[i * 3] * rows;
+          const v = tiles ? data[base + r] : blendRows(data, base, rows, wc);
+          if (v < HEAT_EMPTY_BELOW) continue;
+          const idx = colorIndex(scale, v);
+          if (idx < 0) continue;
+          const color = lut[lutOff + idx];
+          const xa = off + xRuns[i * 3 + 1];
+          const xb = off + xRuns[i * 3 + 2];
+          if (xb - xa < FILL_FROM) for (let x = xa; x < xb; x += 1) buf[x] = color;
+          else buf.fill(color, xa, xb);
+        }
+      }
+    }
+    /**
+     * Beads and dots, and tiles under contour lines. A cell's color and size are worked out
+     * once per cell row; each pixel row then draws what of the shape crosses it.
+     */
+    paintShapes(frame, scale, look) {
+      const { win, wPx, hPx, xmap, ymap, xRuns, xRunCount } = frame;
+      const buf = this.buf;
+      const lut = this.lut32;
+      const src = scale.lut;
+      const { data, rows, cols } = win;
+      const { mark, contours } = look;
+      const split = scale.lutRows === 2;
+      const bands = contours ? this.bands ?? (this.bands = new Int32Array(wPx * hPx)) : null;
+      const beads = mark === "beads";
+      const dots = mark === "dots";
+      if (this.cellIndex.length < cols) {
+        this.cellIndex = new Int16Array(cols);
+        this.cellStrength = new Float32Array(cols);
+        this.cellBand = new Int32Array(cols);
+      }
+      const cellIndex = this.cellIndex;
+      const cellStrength = this.cellStrength;
+      const cellBand = this.cellBand;
+      let widest = 0;
+      for (let i = 0; i < xRunCount; i += 1) widest = Math.max(widest, xmap[xRuns[i * 3 + 1] * 2 + 1]);
+      let cached = -1;
+      let flatRow = -1;
+      let flatOff = -1;
+      let flatLut = -1;
+      for (let py = 0; py < hPx; py += 1) {
+        const off = py * wPx;
+        const wc = ymap[py * 2];
+        if (wc < 0) {
+          buf.fill(0, off, off + wPx);
+          bands?.fill(NO_BAND, off, off + wPx);
+          flatOff = -1;
+          continue;
+        }
+        const signedHeight = ymap[py * 2 + 1];
+        const lutOff = split && signedHeight < 0 ? LUT_SIZE : 0;
+        const r = wc | 0;
+        const rowPx = Math.abs(signedHeight);
+        if (!beads && (!dots || rowPx < 3 || widest < 3)) {
+          if (r === flatRow && lutOff === flatLut && flatOff >= 0) {
+            buf.copyWithin(off, flatOff, flatOff + wPx);
+            bands?.copyWithin(off, flatOff, flatOff + wPx);
+            continue;
+          }
+          flatRow = r;
+          flatOff = off;
+          flatLut = lutOff;
+        } else flatOff = -1;
+        buf.fill(0, off, off + wPx);
+        const fy = wc - r;
+        const dy = (fy - 0.5) * rowPx;
+        if (r !== cached) {
+          cached = r;
+          for (let i = 0; i < xRunCount; i += 1) {
+            const c = xRuns[i * 3];
+            const v = data[c * rows + r];
+            cellIndex[c] = -1;
+            cellBand[c] = NO_BAND;
+            if (v < HEAT_EMPTY_BELOW) continue;
+            if (contours) cellBand[c] = contourBand(contours, v);
+            const t2 = rampPosition(scale, v);
+            if (t2 < 0) continue;
+            cellIndex[c] = t2 * (LUT_SIZE - 1) + 0.5 | 0;
+            cellStrength[c] = rampStrength(scale, t2);
+          }
+        }
+        if (bands) bands.fill(NO_BAND, off, off + wPx);
+        for (let i = 0; i < xRunCount; i += 1) {
+          const c = xRuns[i * 3];
+          const xa = xRuns[i * 3 + 1];
+          const xb = xRuns[i * 3 + 2];
+          if (bands) bands.fill(cellBand[c], off + xa, off + xb);
+          const idx = cellIndex[c];
+          if (idx < 0) continue;
+          const color = lut[lutOff + idx];
+          if (beads) {
+            if (Math.abs(fy - 0.5) > beadSize(cellStrength[c], rowPx) * 0.5) continue;
+          } else if (dots) {
+            const cellPx = xmap[xa * 2 + 1];
+            const side = cellPx < rowPx ? cellPx : rowPx;
+            if (side >= 3) {
+              const radius = Math.max(0.75, 0.5 * side * dotSize(cellStrength[c]));
+              const reach = radius + 0.5;
+              if (Math.abs(dy) >= reach) continue;
+              const slack = cellPx * (c + 1) * PLACE_PRECISION;
+              const center = xa - (xmap[xa * 2] - c - 0.5) * cellPx;
+              const outer = Math.sqrt(reach * reach - dy * dy) + slack;
+              const from = Math.max(xa, Math.floor(center - outer) - 1);
+              const to = Math.min(xb, Math.ceil(center + outer) + 2);
+              let solidFrom = to;
+              let solidTo = to;
+              const core = radius - 0.5;
+              if (core > 1 && core * core > dy * dy) {
+                const inner = Math.sqrt(core * core - dy * dy) - 1 - slack;
+                const sa = Math.max(from, Math.ceil(center - inner));
+                const sb = Math.min(to, Math.floor(center + inner) + 1);
+                if (inner > 0 && sb > sa) {
+                  solidFrom = sa;
+                  solidTo = sb;
+                }
+              }
+              const o = (lutOff + idx) * 4;
+              for (let px = from; px < to; px += 1) {
+                if (px === solidFrom) {
+                  buf.fill(color, off + solidFrom, off + solidTo);
+                  px = solidTo - 1;
+                  continue;
+                }
+                const dx = (xmap[px * 2] - c - 0.5) * cellPx;
+                const d2 = dx * dx + dy * dy;
+                if (d2 >= reach * reach) continue;
+                const cover = reach - Math.sqrt(d2);
+                buf[off + px] = cover < 1 ? pack(src[o], src[o + 1], src[o + 2], Math.round(src[o + 3] * cover)) : color;
+              }
+              continue;
+            }
+          }
+          if (xb - xa < FILL_FROM) for (let x = off + xa; x < off + xb; x += 1) buf[x] = color;
+          else buf.fill(color, off + xa, off + xb);
+        }
+      }
+      if (bands && contours) this.inkContours(bands, contours, wPx, hPx, contours.px);
+    }
+    /**
+     * Ellipses. As for beads and dots, a cell's color and size are worked out once per cell
+     * row, and each pixel row then draws what of the ellipse crosses it. They have a method
+     * of their own: they keep more per cell and per pixel than the other marks need, and an
+     * ellipse may ink the cells beside its own.
+     */
+    paintEllipses(frame, scale, look) {
+      const { win, wPx, hPx, xmap, ymap, xRuns, xRunCount } = frame;
+      const buf = this.buf;
+      const lut = this.lut32;
+      const src = scale.lut;
+      const { data, rows, cols } = win;
+      const { contours } = look;
+      const split = scale.lutRows === 2;
+      const bands = contours ? this.bands ?? (this.bands = new Int32Array(wPx * hPx)) : null;
+      if (this.cellIndex.length < cols) {
+        this.cellIndex = new Int16Array(cols);
+        this.cellStrength = new Float32Array(cols);
+        this.cellBand = new Int32Array(cols);
+      }
+      const cellIndex = this.cellIndex;
+      const cellBand = this.cellBand;
+      if (this.cellRx.length < cols) {
+        this.cellRx = new Float64Array(cols);
+        this.cellRy = new Float64Array(cols);
+        this.cellReach = new Float64Array(cols);
+        this.cellIrx = new Float64Array(cols);
+        this.cellIry = new Float64Array(cols);
+      }
+      const cellRx = this.cellRx;
+      const cellRy = this.cellRy;
+      const cellReach = this.cellReach;
+      const cellIrx = this.cellIrx;
+      const cellIry = this.cellIry;
+      let widest = 0;
+      if (this.colDx.length < wPx) this.colDx = new Float64Array(wPx);
+      const colDx = this.colDx;
+      for (let i = 0; i < xRunCount; i += 1) {
+        const c = xRuns[i * 3];
+        const xa = xRuns[i * 3 + 1];
+        const cellPx = xmap[xa * 2 + 1];
+        if (cellPx > widest) widest = cellPx;
+        for (let px = xa, xb = xRuns[i * 3 + 2]; px < xb; px += 1) colDx[px] = (xmap[px * 2] - c - 0.5) * cellPx;
+      }
+      const reaching = widest >= 3;
+      if (reaching && this.rowInk.length < wPx) this.rowInk = new Float64Array(wPx);
+      const rowInk = reaching ? this.rowInk : null;
+      const inkEllipse = (off, xa, xb, lo, hi, c, dy, color, alpha) => {
+        const rx = cellRx[c];
+        const irx = cellIrx[c];
+        const iry = cellIry[c];
+        const least = rx < cellRy[c] ? rx : cellRy[c];
+        const band = ELLIPSE_FEATHER > 1 / least ? ELLIPSE_FEATHER : 1 / least;
+        const reach = ELLIPSE_EDGE + 0.5 * band;
+        const core = ELLIPSE_EDGE - 0.5 * band;
+        const qy = dy * iry;
+        if (Math.abs(qy) >= reach) return;
+        const first2 = colDx[xa];
+        const last2 = colDx[xb - 1];
+        const center = xa - first2;
+        const slack = xmap[xa * 2 + 1] * (c + 1) * PLACE_PRECISION;
+        let from;
+        let to;
+        let solidFrom;
+        let solidTo;
+        if (rx * reach < SMALL_SHAPE) {
+          const span = rx * reach + slack;
+          from = Math.max(lo, Math.floor(center - span));
+          to = Math.min(hi, Math.ceil(center + span) + 1);
+          solidFrom = solidTo = to;
+        } else {
+          const outer = rx * Math.sqrt(reach * reach - qy * qy) + slack;
+          from = Math.max(lo, Math.floor(center - outer) - 1);
+          to = Math.min(hi, Math.ceil(center + outer) + 2);
+          solidFrom = solidTo = to;
+          if (core > 0 && core * core > qy * qy) {
+            const inner = rx * Math.sqrt(core * core - qy * qy) - 1 - slack;
+            const sa = Math.max(from, xa, Math.ceil(center - inner));
+            const sb = Math.min(to, xb, Math.floor(center + inner) + 1);
+            if (inner > 0 && sb > sa) {
+              solidFrom = sa;
+              solidTo = sb;
+            }
+          }
+        }
+        const reach2 = reach * reach;
+        const core2 = core > 0 ? core * core : -1;
+        const qy2 = qy * qy;
+        const gy = qy * iry;
+        const gy2 = gy * gy;
+        for (let px = from; px < to; px += 1) {
+          if (px === solidFrom) {
+            buf.fill(color, off + solidFrom, off + solidTo);
+            rowInk?.fill(1, solidFrom, solidTo);
+            px = solidTo - 1;
+            continue;
+          }
+          const own = px >= xa && px < xb;
+          const qx = (own ? colDx[px] : px < xa ? px - xa + first2 : px - (xb - 1) + last2) * irx;
+          const k2 = qx * qx + qy2;
+          if (k2 >= reach2) continue;
+          let ink = 1;
+          if (k2 > core2) {
+            const gx = qx * irx;
+            ink = softInk(Math.sqrt(k2), Math.sqrt(gx * gx + gy2));
+          }
+          if (ink <= 0) continue;
+          if (rowInk) {
+            const had = rowInk[px];
+            if (own ? ink < had : ink <= had) continue;
+            rowInk[px] = ink < 1 ? ink : 1;
+          }
+          buf[off + px] = ink < 1 ? withAlpha3(color, Math.round(alpha * ink)) : color;
+        }
+      };
+      let cached = -1;
+      let cachedRowPx = -1;
+      let flatRow = -1;
+      let flatOff = -1;
+      let flatLut = -1;
+      for (let py = 0; py < hPx; py += 1) {
+        const off = py * wPx;
+        const wc = ymap[py * 2];
+        if (wc < 0) {
+          buf.fill(0, off, off + wPx);
+          bands?.fill(NO_BAND, off, off + wPx);
+          flatOff = -1;
+          continue;
+        }
+        const signedHeight = ymap[py * 2 + 1];
+        const lutOff = split && signedHeight < 0 ? LUT_SIZE : 0;
+        const r = wc | 0;
+        const rowPx = Math.abs(signedHeight);
+        if (rowPx < 3) {
+          if (r === flatRow && lutOff === flatLut && flatOff >= 0) {
+            buf.copyWithin(off, flatOff, flatOff + wPx);
+            bands?.copyWithin(off, flatOff, flatOff + wPx);
+            continue;
+          }
+          flatRow = r;
+          flatOff = off;
+          flatLut = lutOff;
+        } else flatOff = -1;
+        buf.fill(0, off, off + wPx);
+        rowInk?.fill(0, 0, wPx);
+        const dy = (wc - r - 0.5) * rowPx;
+        if (r !== cached || rowPx !== cachedRowPx) {
+          cached = r;
+          cachedRowPx = rowPx;
+          for (let i = 0; i < xRunCount; i += 1) {
+            const c = xRuns[i * 3];
+            const v = data[c * rows + r];
+            cellIndex[c] = -1;
+            cellBand[c] = NO_BAND;
+            if (v < HEAT_EMPTY_BELOW) continue;
+            if (contours) cellBand[c] = contourBand(contours, v);
+            const t2 = rampPosition(scale, v);
+            if (t2 < 0) continue;
+            cellIndex[c] = t2 * (LUT_SIZE - 1) + 0.5 | 0;
+            const strength = rampStrength(scale, t2);
+            if (rowPx < 3) {
+              cellReach[c] = Infinity;
+              continue;
+            }
+            const rx = Math.max(0.75, 0.5 * xmap[xRuns[i * 3 + 1] * 2 + 1] * ellipseWidth(strength));
+            const ry = Math.max(ELLIPSE_MIN_RADIUS, 0.5 * rowPx * ellipseHeight(strength));
+            cellRx[c] = rx;
+            cellRy[c] = ry;
+            cellIrx[c] = 1 / rx;
+            cellIry[c] = 1 / ry;
+            const least = rx < ry ? rx : ry;
+            cellReach[c] = ry * (ELLIPSE_EDGE + 0.5 * (ELLIPSE_FEATHER > 1 / least ? ELLIPSE_FEATHER : 1 / least));
+          }
+        }
+        if (bands) bands.fill(NO_BAND, off, off + wPx);
+        for (let i = 0; i < xRunCount; i += 1) {
+          const c = xRuns[i * 3];
+          const xa = xRuns[i * 3 + 1];
+          const xb = xRuns[i * 3 + 2];
+          if (bands) bands.fill(cellBand[c], off + xa, off + xb);
+          const idx = cellIndex[c];
+          if (idx < 0) continue;
+          if (Math.abs(dy) >= cellReach[c]) continue;
+          const color = lut[lutOff + idx];
+          if (cellReach[c] !== Infinity) {
+            if (xmap[xa * 2 + 1] < 3) {
+              const irx = cellIrx[c];
+              const iry = cellIry[c];
+              const qy = dy * iry;
+              const qy2 = qy * qy;
+              const gy = qy * iry;
+              const gy2 = gy * gy;
+              const alpha = src[(lutOff + idx) * 4 + 3];
+              for (let px = xa; px < xb; px += 1) {
+                const qx = colDx[px] * irx;
+                const gx = qx * irx;
+                const ink = softInk(Math.sqrt(qx * qx + qy2), Math.sqrt(gx * gx + gy2));
+                if (ink <= 0) continue;
+                if (rowInk) {
+                  if (ink < rowInk[px]) continue;
+                  rowInk[px] = ink;
+                }
+                buf[off + px] = ink < 1 ? withAlpha3(color, Math.round(alpha * ink)) : color;
+              }
+              continue;
+            }
+            const lo = i > 0 && xRuns[i * 3 - 1] === xa ? xRuns[i * 3 - 2] : xa;
+            const hi = i + 1 < xRunCount && xRuns[i * 3 + 4] === xb ? xRuns[i * 3 + 5] : xb;
+            inkEllipse(off, xa, xb, lo, hi, c, dy, color, src[(lutOff + idx) * 4 + 3]);
+            continue;
+          }
+          if (xb - xa < FILL_FROM) for (let x = off + xa; x < off + xb; x += 1) buf[x] = color;
+          else buf.fill(color, off + xa, off + xb);
+          rowInk?.fill(1, xa, xb);
+        }
+      }
+      if (bands && contours) this.inkContours(bands, contours, wPx, hPx, contours.px);
+    }
+    /**
+     * The surface, and bands under contour lines: a value per pixel.
+     * `width` × `height` pixels of the image, each standing for `stride` pane pixels a side.
+     */
+    paintField(frame, scale, look, stride, width, height) {
+      const { win, wPx, hPx, xmap, ymap, xRuns, xRunCount } = frame;
+      const buf = this.buf;
+      const lut = this.lut32;
+      const { data, rows, cols } = win;
+      const { contours } = look;
+      const split = scale.lutRows === 2;
+      const { diverging, transform, pow: pow2, lo, invSpan, mid, hideBelow, hideAbove, steps } = scale;
+      const bands = contours ? this.bands ?? (this.bands = new Int32Array(width * height)) : null;
+      const surface = look.mark === "surface";
+      const step = contours ? contours.step : 0;
+      const half = stride >> 1;
+      let first2 = cols;
+      let last2 = -1;
+      for (let i = 0; i < xRunCount; i += 1) {
+        const c = xRuns[i * 3];
+        if (c < first2) first2 = c;
+        if (c > last2) last2 = c;
+      }
+      first2 = Math.max(0, first2 - 1);
+      last2 = Math.min(cols - 1, last2 + 1);
+      if (surface && this.rowValues.length < cols) this.rowValues = new Float32Array(cols);
+      const rowValues = this.rowValues;
+      const top = cols - 1;
+      for (let j = 0; j < height; j += 1) {
+        const off = j * width;
+        const py = Math.min(hPx - 1, j * stride + half);
+        const wc = ymap[py * 2];
+        if (wc < 0) {
+          buf.fill(0, off, off + width);
+          bands?.fill(NO_BAND, off, off + width);
+          continue;
+        }
+        const lutOff = split && ymap[py * 2 + 1] < 0 ? LUT_SIZE : 0;
+        const r = wc | 0;
+        if (surface) for (let c = first2; c <= last2; c += 1) rowValues[c] = blendRows(data, c * rows, rows, wc);
+        for (let i = 0; i < width; i += 1) {
+          const at = off + i;
+          buf[at] = 0;
+          if (bands) bands[at] = NO_BAND;
+          const px = Math.min(wPx - 1, i * stride + half);
+          const xc = xmap[px * 2];
+          if (xc < 0) continue;
+          const c = xc | 0;
+          let v;
+          if (!surface) v = blendRows(data, c * rows, rows, wc);
+          else {
+            v = data[c * rows + r];
+            if (v >= HEAT_EMPTY_BELOW) {
+              const cx = xc - 0.5;
+              const cf = Math.floor(cx);
+              const a = rowValues[cf < 0 ? 0 : cf];
+              const b = rowValues[cf >= top ? top : cf + 1];
+              v = a < HEAT_EMPTY_BELOW ? b : b < HEAT_EMPTY_BELOW ? a : a + (b - a) * (cx - cf);
+            }
+          }
+          if (v < HEAT_EMPTY_BELOW) continue;
+          if (bands) bands[at] = step > 0 ? Math.floor(fround(v / step)) : contourBand(contours, v);
+          let d = v;
+          let negative = false;
+          if (diverging) {
+            d = fround(d - mid);
+            if (d < 0) {
+              negative = true;
+              d = -d;
+            }
+          }
+          if (transform !== 0) {
+            const a = d < 0 ? -d : d;
+            const m = fround(transform === 1 ? Math.sqrt(a) : transform === 2 ? Math.log(fround(1 + a)) : Math.pow(a, pow2));
+            d = d < 0 ? -m : m;
+          }
+          let n = fround(fround(d - lo) * invSpan);
+          if (n < 0) {
+            if (hideBelow) continue;
+            n = 0;
+          } else if (n > 1) {
+            if (hideAbove) continue;
+            n = 1;
+          }
+          if (steps > 1) n = Math.min(Math.floor(fround(n * steps)), steps - 1) / (steps - 1);
+          const t2 = diverging ? 0.5 + (negative ? -0.5 : 0.5) * n : n;
+          buf[at] = lut[lutOff + (t2 * (LUT_SIZE - 1) + 0.5 | 0)];
+        }
+      }
+      if (bands && contours) this.inkContours(bands, contours, width, height, Math.max(1, Math.round(contours.px / stride)));
+    }
+    /** Ink every pixel whose value is in another band than a neighbour within `reach`
+     *  pixels to its right or below: it sits on a contour line. */
+    inkContours(bands, contours, width, height, reach) {
+      const buf = this.buf;
+      const ink = pack(contours.rgba[0], contours.rgba[1], contours.rgba[2], contours.rgba[3]);
+      for (let py = 0; py < height; py += 1) {
+        const off = py * width;
+        for (let px = 0; px < width; px += 1) {
+          const band = bands[off + px];
+          if (band === NO_BAND) continue;
+          for (let i = 1; i <= reach; i += 1) {
+            const right = px + i < width ? bands[off + px + i] : NO_BAND;
+            const below = py + i < height ? bands[off + i * width + px] : NO_BAND;
+            if (right !== NO_BAND && right !== band || below !== NO_BAND && below !== band) {
+              buf[off + px] = ink;
+              break;
+            }
+          }
+        }
+      }
+    }
+  };
+  function blendRows(data, base, rows, wc) {
+    const rc = wc - 0.5;
+    const fl = Math.floor(rc);
+    const va = data[base + (fl < 0 ? 0 : fl)];
+    const vb = data[base + (fl + 1 >= rows ? rows - 1 : fl + 1)];
+    if (va < HEAT_EMPTY_BELOW) return vb;
+    if (vb < HEAT_EMPTY_BELOW) return va;
+    return va + (vb - va) * (rc - fl);
+  }
+
+  // src/heatmap/paintGl.ts
+  var MARK = { tiles: 0, smooth: 1, beads: 2, dots: 3, surface: 4, ellipses: 5 };
+  var VERTEX = `#version 300 es
+void main() {
+    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+  var FRAGMENT = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+uniform sampler2D uData;
+uniform sampler2D uX;
+uniform sampler2D uY;
+uniform sampler2D uLut;
+uniform int uCanvasH;
+uniform ivec2 uPane;
+uniform int uRows;
+uniform int uCols;
+uniform int uMark;
+uniform int uLutRows;
+uniform int uTransform;
+uniform float uPow;
+uniform float uLo;
+uniform float uInvSpan;
+uniform float uMid;
+uniform int uDiverging;
+uniform int uHideBelow;
+uniform int uHideAbove;
+uniform int uSteps;
+uniform int uContourPx;
+uniform int uLevelCount;
+uniform float uLevels[${MAX_CONTOUR_LEVELS}];
+uniform float uContourStep;
+uniform vec4 uContourColor;
+out vec4 o;
+const float EMPTY = -3.0e38;
+const float EMPTY_BELOW = -1.0e38;
+const float FEATHER = ${ELLIPSE_FEATHER};
+const float EDGE = ${ELLIPSE_EDGE};
+const float MIN_RADIUS = ${ELLIPSE_MIN_RADIUS};
+
+float cell(int c, int r) {
+    return texelFetch(uData, ivec2(r, c), 0).r;
+}
+
+float blendRows(int c, float wc) {
+    float rc = wc - 0.5;
+    float fl = floor(rc);
+    float va = cell(c, clamp(int(fl), 0, uRows - 1));
+    float vb = cell(c, clamp(int(fl) + 1, 0, uRows - 1));
+    if (va < EMPTY_BELOW) return vb;
+    if (vb < EMPTY_BELOW) return va;
+    return va + (vb - va) * (rc - fl);
+}
+
+// The value shown at a pixel of the pane, and its map entries. EMPTY where there is none.
+float valueAt(ivec2 p, out vec2 xs, out vec2 ys) {
+    xs = vec2(-1.0);
+    ys = vec2(-1.0);
+    if (p.x < 0 || p.y < 0 || p.x >= uPane.x || p.y >= uPane.y) return EMPTY;
+    xs = texelFetch(uX, ivec2(p.x, 0), 0).rg;
+    ys = texelFetch(uY, ivec2(p.y, 0), 0).rg;
+    if (xs.x < 0.0 || ys.x < 0.0) return EMPTY;
+    int c = int(xs.x);
+    if (uMark == 1) return blendRows(c, ys.x);
+    float v = cell(c, int(ys.x));
+    if (uMark != 4 || v < EMPTY_BELOW) return v;
+    float cx = xs.x - 0.5;
+    float cf = floor(cx);
+    float a = blendRows(clamp(int(cf), 0, uCols - 1), ys.x);
+    float b = blendRows(clamp(int(cf) + 1, 0, uCols - 1), ys.x);
+    if (a < EMPTY_BELOW) return b;
+    if (b < EMPTY_BELOW) return a;
+    return a + (b - a) * (cx - cf);
+}
+
+int band(float v) {
+    if (uContourStep > 0.0) return int(floor(v / uContourStep));
+    int n = 0;
+    for (int i = 0; i < ${MAX_CONTOUR_LEVELS}; i++) {
+        if (i < uLevelCount && v > uLevels[i]) n++;
+    }
+    return n;
+}
+
+float curve(float v) {
+    if (uTransform == 0) return v;
+    float a = abs(v);
+    float t = uTransform == 1 ? sqrt(a) : uTransform == 2 ? log(1.0 + a) : pow(a, uPow);
+    return v < 0.0 ? -t : t;
+}
+
+float rampPosition(float v) {
+    float n;
+    bool negative = false;
+    if (uDiverging == 1) {
+        float d = v - uMid;
+        negative = d < 0.0;
+        n = (curve(abs(d)) - uLo) * uInvSpan;
+    } else {
+        n = (curve(v) - uLo) * uInvSpan;
+    }
+    if (n < 0.0) {
+        if (uHideBelow == 1) return -1.0;
+        n = 0.0;
+    }
+    if (n > 1.0) {
+        if (uHideAbove == 1) return -1.0;
+        n = 1.0;
+    }
+    if (uSteps > 1) n = min(floor(n * float(uSteps)), float(uSteps - 1)) / float(uSteps - 1);
+    return uDiverging == 1 ? 0.5 + (negative ? -0.5 : 0.5) * n : n;
+}
+
+float strengthOf(float t) {
+    return uDiverging == 1 ? abs(t - 0.5) * 2.0 : t;
+}
+
+// How much of a pixel a disc or an ellipse inks, from the pixel's offset from its center.
+// A hard shape has an edge a pixel wide. A soft one fades over the outer FEATHER of its
+// radius, or over a pixel where that is wider, around the same middle (EDGE).
+float roundInk(vec2 d, vec2 radii, bool soft) {
+    vec2 q = d / radii;
+    float k = length(q);
+    float g = length(q / radii);
+    // The distance to the edge, to the first order: exact for a disc.
+    if (!soft) return clamp(0.5 - (g > 0.0 ? k * (k - 1.0) / g : -min(radii.x, radii.y)), 0.0, 1.0);
+    // g / k is the length of one pixel, measured in radii.
+    float band = k > 0.0 ? max(FEATHER, g / k) : FEATHER;
+    float u = clamp((k - (EDGE - 0.5 * band)) / band, 0.0, 1.0);
+    return 1.0 - u * u * (3.0 - 2.0 * u);
+}
+
+vec2 ellipseRadii(float cellW, float rowPx, float strength) {
+    return max(vec2(0.75, MIN_RADIUS), 0.5 * vec2(cellW * (1.0 + 0.27 * strength), rowPx * min(1.0, 0.12 + strength)));
+}
+
+// The window column at a pixel column of the pane: -1 between cells, -2 off the pane.
+int columnAt(int x) {
+    if (x < 0 || x >= uPane.x) return -2;
+    float c = texelFetch(uX, ivec2(x, 0), 0).r;
+    return c < 0.0 ? -1 : int(c);
+}
+
+void main() {
+    o = vec4(0.0);
+    ivec2 fc = ivec2(gl_FragCoord.xy);
+    ivec2 p = ivec2(fc.x, uCanvasH - 1 - fc.y);
+    vec2 xs;
+    vec2 ys;
+    float v = valueAt(p, xs, ys);
+    bool empty = v < EMPTY_BELOW;
+    // An empty cell shows nothing of its own, but an ellipse beside it may reach into it.
+    if (empty && (uMark != 5 || xs.x < 0.0 || ys.x < 0.0)) return;
+    if (!empty && uContourPx > 0) {
+        int own = band(v);
+        vec2 tx;
+        vec2 ty;
+        for (int i = 1; i <= ${MAX_CONTOUR_PX}; i++) {
+            if (i > uContourPx) break;
+            float right = valueAt(p + ivec2(i, 0), tx, ty);
+            float below = valueAt(p + ivec2(0, i), tx, ty);
+            if ((right >= EMPTY_BELOW && band(right) != own) || (below >= EMPTY_BELOW && band(below) != own)) {
+                o = uContourColor;
+                return;
+            }
+        }
+    }
+    float t = empty ? -1.0 : rampPosition(v);
+    if (t < 0.0 && uMark != 5) return;
+    float rowPx = abs(ys.y);
+    float fy = ys.x - floor(ys.x);
+    float cover = 1.0;
+    if (uMark == 2) {
+        float size = max(1.0 / max(rowPx, 1.0), 0.18 + 0.82 * strengthOf(t));
+        if (abs(fy - 0.5) > size * 0.5) return;
+    } else if (uMark == 3) {
+        float cellW = xs.y;
+        float side = min(cellW, rowPx);
+        if (side >= 3.0) {
+            vec2 d = vec2((xs.x - floor(xs.x) - 0.5) * cellW, (fy - 0.5) * rowPx);
+            cover = roundInk(d, vec2(max(0.75, 0.5 * side * (0.22 + 0.78 * strengthOf(t)))), false);
+            if (cover <= 0.0) return;
+        }
+    } else if (uMark == 5) {
+        float cellW = xs.y;
+        float fx = xs.x - floor(xs.x);
+        float dy = (fy - 0.5) * rowPx;
+        // Every column has its ellipse, however narrow: seen from far, a level is still one
+        // mark per column, each as tall as its value. Only a row too thin for one is filled.
+        if (t < 0.0) cover = 0.0;
+        else if (rowPx >= 3.0) cover = roundInk(vec2((fx - 0.5) * cellW, dy), ellipseRadii(cellW, rowPx, strengthOf(t)), true);
+        // The ellipses of the cells on each side reach into this one when they are wider
+        // than their cell. Where two meet, the pixel shows the one that inks it more. A
+        // pixel its own cell inks whole has nothing to gain from them, and in a row too
+        // thin for ellipses no cell reaches out: neither looks.
+        int own = int(xs.x);
+        for (int s = 0; s < 2; s++) {
+            if (cover >= 1.0 || rowPx < 3.0) break;
+            int side = s == 0 ? -1 : 1;
+            // The pixel column just past this cell's edge: placed from where the pixel sits
+            // in the cell, then stepped onto the exact one.
+            int n = int(floor(float(p.x) + 1.0 + (side < 0 ? -fx : 1.0 - fx) * cellW)) + (side < 0 ? -1 : 0);
+            for (int i = 0; i < 4; i++) {
+                if (columnAt(n) == own) n += side;
+                else if (columnAt(n - side) != own) n -= side;
+                else break;
+            }
+            if (n < 0 || n >= uPane.x) continue;
+            vec2 nxs = texelFetch(uX, ivec2(n, 0), 0).rg;
+            // An ellipse under 3 pixels wide keeps to its cell: it has no edge to speak of
+            // past it. So does every cell of a row too thin for ellipses.
+            if (nxs.x < 0.0 || min(nxs.y, rowPx) < 3.0) continue;
+            float nv = cell(int(nxs.x), int(ys.x));
+            if (nv < EMPTY_BELOW) continue;
+            float nt = rampPosition(nv);
+            if (nt < 0.0) continue;
+            float ink = roundInk(vec2(float(p.x - n) + (nxs.x - floor(nxs.x) - 0.5) * nxs.y, dy), ellipseRadii(nxs.y, rowPx, strengthOf(nt)), true);
+            if (ink > cover) {
+                cover = ink;
+                t = nt;
+            }
+        }
+        if (cover <= 0.0) return;
+    }
+    int lutRow = uLutRows == 2 && ys.y < 0.0 ? 1 : 0;
+    vec4 k = texelFetch(uLut, ivec2(int(t * ${LUT_SIZE - 1}.0 + 0.5), lutRow), 0);
+    o = vec4(k.rgb * k.a, k.a) * cover;
+}`;
+  var UNIFORMS = [
+    "uData",
+    "uX",
+    "uY",
+    "uLut",
+    "uCanvasH",
+    "uPane",
+    "uRows",
+    "uCols",
+    "uMark",
+    "uLutRows",
+    "uTransform",
+    "uPow",
+    "uLo",
+    "uInvSpan",
+    "uMid",
+    "uDiverging",
+    "uHideBelow",
+    "uHideAbove",
+    "uSteps",
+    "uContourPx",
+    "uLevelCount",
+    "uLevels",
+    "uContourStep",
+    "uContourColor"
+  ];
+  var SharedContext = class {
+    constructor(canvas, gl) {
+      this.program = null;
+      this.uniforms = {};
+      this.lost = false;
+      this.failed = false;
+      /** Counts the context's lives: every texture made in an earlier one is gone. */
+      this.generation = 1;
+      this.maxTexture = 2048;
+      this.restored = /* @__PURE__ */ new Set();
+      this.canvas = canvas;
+      this.gl = gl;
+      canvas.addEventListener("webglcontextlost", (e) => {
+        e.preventDefault();
+        this.lost = true;
+      });
+      canvas.addEventListener("webglcontextrestored", () => {
+        this.lost = false;
+        this.generation += 1;
+        this.build();
+        for (const cb of [...this.restored]) cb();
+      });
+      this.build();
+    }
+    build() {
+      const gl = this.gl;
+      const compile2 = (type, src) => {
+        const s = gl.createShader(type);
+        if (!s) return null;
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (gl.getShaderParameter(s, gl.COMPILE_STATUS)) return s;
+        console.warn("[vela] heatmap shader failed to compile; using the canvas painter.", gl.getShaderInfoLog(s));
+        gl.deleteShader(s);
+        return null;
+      };
+      this.program = null;
+      const vs = compile2(gl.VERTEX_SHADER, VERTEX);
+      const fs = compile2(gl.FRAGMENT_SHADER, FRAGMENT);
+      const program = vs && fs ? gl.createProgram() : null;
+      if (!program || !vs || !fs) {
+        this.failed = true;
+        return;
+      }
+      gl.attachShader(program, vs);
+      gl.attachShader(program, fs);
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        console.warn("[vela] heatmap shader failed to link; using the canvas painter.", gl.getProgramInfoLog(program));
+        this.failed = true;
+        return;
+      }
+      this.failed = false;
+      this.program = program;
+      for (const name of UNIFORMS) this.uniforms[name] = gl.getUniformLocation(program, name);
+      gl.useProgram(program);
+      gl.uniform1i(this.uniforms.uData, 0);
+      gl.uniform1i(this.uniforms.uX, 1);
+      gl.uniform1i(this.uniforms.uY, 2);
+      gl.uniform1i(this.uniforms.uLut, 3);
+      this.maxTexture = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+      gl.disable(gl.BLEND);
+      gl.disable(gl.DEPTH_TEST);
+      gl.clearColor(0, 0, 0, 0);
+    }
+  };
+  var shared;
+  var software = false;
+  var SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+  function rendererName(gl) {
+    const plain = String(gl.getParameter(gl.RENDERER) ?? "");
+    if (!/^webkit webgl$/i.test(plain.trim()) && plain !== "") return plain;
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    return String((info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : null) ?? plain);
+  }
+  function sharedContext() {
+    if (shared !== void 0) return shared;
+    shared = null;
+    if (typeof document === "undefined") return null;
+    const attributes = { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false };
+    try {
+      const canvas = document.createElement("canvas");
+      let gl = canvas.getContext("webgl2", { ...attributes, failIfMajorPerformanceCaveat: true });
+      if (!gl) {
+        gl = canvas.getContext("webgl2", attributes);
+        software = gl !== null;
+      }
+      if (gl && !software) software = SOFTWARE_RENDERER.test(rendererName(gl));
+      if (gl) {
+        const ctx = new SharedContext(canvas, gl);
+        if (!ctx.failed) shared = ctx;
+      }
+    } catch {
+      shared = null;
+    }
+    return shared;
+  }
+  function gpuHeatmapAvailable(force = false) {
+    const s = sharedContext();
+    return s !== null && !s.failed && (force || !software);
+  }
+  function gpuHeatmapMaxSide() {
+    return sharedContext()?.maxTexture ?? 0;
+  }
+  var GlHeatPainter = class {
+    /** `onRestored` runs when a lost context came back: ask for a repaint. */
+    constructor(onRestored = () => {
+    }) {
+      this.kind = "webgl2";
+      this.generation = 0;
+      this.texData = null;
+      this.texX = null;
+      this.texY = null;
+      this.texLut = null;
+      this.dataKey = "";
+      this.winRev = 0;
+      this.xSize = 0;
+      this.ySize = 0;
+      this.lutId = -1;
+      this.onRestored = onRestored;
+      sharedContext()?.restored.add(this.onRestored);
+    }
+    paint(frame, scale, look) {
+      const s = sharedContext();
+      if (!s || s.lost || s.failed || !s.program || s.gl.isContextLost()) return null;
+      const gl = s.gl;
+      const { win, wPx, hPx } = frame;
+      if (win.rows > s.maxTexture || win.cols > s.maxTexture || wPx > s.maxTexture || hPx > s.maxTexture) return null;
+      if (this.generation !== s.generation) {
+        this.generation = s.generation;
+        this.texData = this.texX = this.texY = this.texLut = null;
+        this.dataKey = "";
+        this.xSize = this.ySize = 0;
+        this.lutId = -1;
+      }
+      if (s.canvas.width < wPx || s.canvas.height < hPx) {
+        s.canvas.width = Math.max(s.canvas.width, wPx);
+        s.canvas.height = Math.max(s.canvas.height, hPx);
+      }
+      const canvasH = s.canvas.height;
+      gl.viewport(0, canvasH - hPx, wPx, hPx);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, canvasH - hPx, wPx, hPx);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.useProgram(s.program);
+      gl.activeTexture(gl.TEXTURE0);
+      this.texData ?? (this.texData = this.texture(gl));
+      gl.bindTexture(gl.TEXTURE_2D, this.texData);
+      const key = `${win.id}:${win.rows}:${win.cols}`;
+      if (key !== this.dataKey || win.rev !== this.winRev) {
+        const patch = key === this.dataKey && win.rev === this.winRev + 1 ? win.patch : null;
+        if (patch) {
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, patch[0], win.rows, patch[1] - patch[0] + 1, gl.RED, gl.FLOAT, win.data.subarray(patch[0] * win.rows, (patch[1] + 1) * win.rows));
+        } else {
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, win.rows, win.cols, 0, gl.RED, gl.FLOAT, win.data.subarray(0, win.rows * win.cols));
+        }
+        this.dataKey = key;
+        this.winRev = win.rev;
+      }
+      gl.activeTexture(gl.TEXTURE1);
+      this.texX ?? (this.texX = this.texture(gl));
+      gl.bindTexture(gl.TEXTURE_2D, this.texX);
+      if (this.xSize !== wPx) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, wPx, 1, 0, gl.RG, gl.FLOAT, frame.xmap.subarray(0, wPx * 2));
+        this.xSize = wPx;
+      } else {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, wPx, 1, gl.RG, gl.FLOAT, frame.xmap.subarray(0, wPx * 2));
+      }
+      gl.activeTexture(gl.TEXTURE2);
+      this.texY ?? (this.texY = this.texture(gl));
+      gl.bindTexture(gl.TEXTURE_2D, this.texY);
+      if (this.ySize !== hPx) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, hPx, 1, 0, gl.RG, gl.FLOAT, frame.ymap.subarray(0, hPx * 2));
+        this.ySize = hPx;
+      } else {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, hPx, 1, gl.RG, gl.FLOAT, frame.ymap.subarray(0, hPx * 2));
+      }
+      gl.activeTexture(gl.TEXTURE3);
+      this.texLut ?? (this.texLut = this.texture(gl));
+      gl.bindTexture(gl.TEXTURE_2D, this.texLut);
+      if (this.lutId !== scale.id) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, LUT_SIZE, scale.lutRows, 0, gl.RGBA, gl.UNSIGNED_BYTE, scale.lut.subarray(0, LUT_SIZE * 4 * scale.lutRows));
+        this.lutId = scale.id;
+      }
+      const u = s.uniforms;
+      gl.uniform1i(u.uCanvasH, canvasH);
+      gl.uniform2i(u.uPane, wPx, hPx);
+      gl.uniform1i(u.uRows, win.rows);
+      gl.uniform1i(u.uCols, win.cols);
+      gl.uniform1i(u.uMark, MARK[look.mark]);
+      gl.uniform1i(u.uLutRows, scale.lutRows);
+      gl.uniform1i(u.uTransform, scale.transform);
+      gl.uniform1f(u.uPow, scale.pow);
+      gl.uniform1f(u.uLo, scale.lo);
+      gl.uniform1f(u.uInvSpan, scale.invSpan);
+      gl.uniform1f(u.uMid, scale.mid);
+      gl.uniform1i(u.uDiverging, scale.diverging ? 1 : 0);
+      gl.uniform1i(u.uHideBelow, scale.hideBelow ? 1 : 0);
+      gl.uniform1i(u.uHideAbove, scale.hideAbove ? 1 : 0);
+      gl.uniform1i(u.uSteps, scale.steps);
+      const contours = look.contours;
+      gl.uniform1i(u.uContourPx, contours ? contours.px : 0);
+      if (contours) {
+        const [r, g, b, a] = contours.rgba;
+        gl.uniform1i(u.uLevelCount, contours.count);
+        gl.uniform1fv(u.uLevels, contours.levels);
+        gl.uniform1f(u.uContourStep, contours.step);
+        gl.uniform4f(u.uContourColor, r * a / 65025, g * a / 65025, b * a / 65025, a / 255);
+      }
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return { source: s.canvas, width: wPx, height: hPx, smooth: false };
+    }
+    dispose() {
+      const s = sharedContext();
+      if (!s) return;
+      s.restored.delete(this.onRestored);
+      if (this.generation === s.generation && !s.lost) {
+        for (const t2 of [this.texData, this.texX, this.texY, this.texLut]) if (t2) s.gl.deleteTexture(t2);
+      }
+      this.texData = this.texX = this.texY = this.texLut = null;
+    }
+    texture(gl) {
+      const t2 = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t2);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return t2;
+    }
+  };
+
+  // src/heatmap/layer.ts
+  var AUTO_BOUNDS_MS = 1e3;
+  var CANVAS_MAX_SIDE = 8192;
+  var LABEL_MIN_W = 30;
+  var LABEL_MIN_H = 10;
+  var LABEL_BUDGET = 2500;
+  var layersByRenderer = /* @__PURE__ */ new WeakMap();
+  function heatmapLayersOn(coords) {
+    return layersByRenderer.get(coords);
+  }
+  function isPayload(data) {
+    const p = data;
+    return !!p && typeof p === "object" && typeof p.grid?.column === "function" && typeof p.view === "object";
+  }
+  function gapOf(view) {
+    const g = view.gap;
+    const pair = typeof g === "number" ? [g, g] : g ?? [0, 0];
+    if (view.mark === "surface") return [0, 0];
+    return view.mark === "smooth" ? [pair[0], 0] : pair;
+  }
+  var HeatmapLayer = class {
+    constructor() {
+      /** Set by each paint, cleared when the heatmap has nothing to show. */
+      this.shown = null;
+      this.canvas = null;
+      this.ctx = null;
+      this.framer = new HeatFramer();
+      this.gl = null;
+      this.cpu = null;
+      this.home = null;
+      this.payload = null;
+      this.scale = null;
+      this.scaleKey = "";
+      this.scaleGrid = null;
+      this.scaleVersion = -1;
+      this.scaleStructure = -1;
+      this.scaleAt = 0;
+      this.boundsTimer = null;
+      /** Whether the canvas holds anything to clear. */
+      this.inked = false;
+    }
+    mount(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext("2d");
+    }
+    render(args) {
+      const ctx = this.ctx;
+      const canvas = this.canvas;
+      if (!ctx || !canvas) return;
+      if (!this.home) {
+        this.home = args.coords;
+        let set = layersByRenderer.get(args.coords);
+        if (!set) layersByRenderer.set(args.coords, set = /* @__PURE__ */ new Set());
+        set.add(this);
+      }
+      const payload = isPayload(args.data) ? args.data : null;
+      this.payload = payload;
+      if (this.inked) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        this.inked = false;
+      }
+      this.shown = null;
+      if (!payload) {
+        this.release();
+        return;
+      }
+      const { grid, view } = payload;
+      const scale = this.resolve(payload, args.nowMs);
+      const lastClose = args.bars[args.bars.length - 1]?.close;
+      const splitPrice = scale.splitAt === "last" ? lastClose ?? null : scale.splitAt;
+      const wantGl = view.backend !== "canvas2d" && gpuHeatmapAvailable(view.backend === "webgl2");
+      const frame = this.framer.compute({
+        grid,
+        coords: args.coords,
+        scale: args.scale,
+        bounds: args.bounds,
+        gap: gapOf(view),
+        extendLast: view.extendLast === true,
+        maxSide: wantGl ? gpuHeatmapMaxSide() : CANVAS_MAX_SIDE,
+        splitPrice
+      });
+      if (!frame) return;
+      const mark = view.mark ?? "tiles";
+      const look = { mark, contours: resolveContours(view.contours, frame.dpr, args.theme.textColor) };
+      let image = null;
+      let painter = "webgl2";
+      if (wantGl) image = (this.gl ?? (this.gl = new GlHeatPainter(() => this.repaint()))).paint(frame, scale, look);
+      if (!image && view.backend !== "webgl2") {
+        image = (this.cpu ?? (this.cpu = new CanvasHeatPainter())).paint(frame, scale, look);
+        painter = "canvas2d";
+      }
+      if (!image) return;
+      this.inked = true;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = Math.min(1, Math.max(0, view.opacity ?? 1));
+      ctx.imageSmoothingEnabled = image.smooth;
+      ctx.drawImage(image.source, 0, 0, image.width, image.height, 0, frame.topPx, frame.wPx, frame.hPx);
+      ctx.globalAlpha = 1;
+      const format = view.format ?? ((v) => args.i18n.format.compact(v, { decimals: 2 }));
+      this.shown = { frame, scale, grid, view, bounds: args.bounds, format, stamp: args.nowMs, painter, splitPrice };
+      if (!view.labels && !view.profile) return;
+      beginPlotFrame(ctx, frame.dpr);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, args.bounds.top, args.coords.width, args.bounds.height);
+      ctx.clip();
+      if (view.profile) this.paintProfile(ctx, args, this.shown, splitPrice);
+      if (view.labels && mark !== "smooth" && mark !== "surface") this.paintLabels(ctx, this.shown, args.theme);
+      ctx.restore();
+    }
+    /** Ask the chart for a frame (a restored GPU context, color bounds that are due). */
+    repaint() {
+      this.payload?.poke();
+    }
+    /**
+     * Let go of everything held for the heatmap that was shown: the window of its cells,
+     * the painters' buffers and textures, its scale. The layer outlives the heatmap (a
+     * type's base layer lives as long as the chart), and would keep its grid reachable.
+     */
+    release() {
+      if (this.boundsTimer !== null) clearTimeout(this.boundsTimer);
+      this.boundsTimer = null;
+      this.framer.reset();
+      this.gl?.dispose();
+      this.cpu?.dispose();
+      this.gl = null;
+      this.cpu = null;
+      this.scale = null;
+      this.scaleGrid = null;
+      this.scaleKey = "";
+    }
+    destroy() {
+      if (this.home) layersByRenderer.get(this.home)?.delete(this);
+      this.release();
+      this.shown = null;
+      this.payload = null;
+      this.canvas = null;
+      this.ctx = null;
+    }
+    resolve(payload, nowMs) {
+      const options = payload.view.scale ?? {};
+      const grid = payload.grid;
+      const key = JSON.stringify(options);
+      const auto = options.min === void 0 || options.max === void 0;
+      const changed2 = grid.version !== this.scaleVersion;
+      const due = auto && changed2 && (grid.structure !== this.scaleStructure || nowMs - this.scaleAt >= AUTO_BOUNDS_MS);
+      if (!this.scale || key !== this.scaleKey || grid !== this.scaleGrid || due) {
+        this.scale = resolveScale(options, auto ? grid.sample() : []);
+        this.scaleKey = key;
+        this.scaleGrid = grid;
+        this.scaleVersion = grid.version;
+        this.scaleStructure = grid.structure;
+        this.scaleAt = nowMs;
+      } else if (auto && changed2 && this.boundsTimer === null) {
+        this.boundsTimer = setTimeout(() => {
+          this.boundsTimer = null;
+          this.repaint();
+        }, AUTO_BOUNDS_MS);
+      }
+      return this.scale;
+    }
+    /** Each cell's value inside it, where the cell is large enough to hold the text. */
+    paintLabels(ctx, shown, theme) {
+      const { frame, scale, view, format } = shown;
+      const { win, ymap, xRuns, xRunCount, hPx, dpr, topPx } = frame;
+      const onBackground = view.mark === "beads" || view.mark === "dots" || view.mark === "ellipses";
+      const fixed = (typeof view.labels === "object" ? view.labels.color : void 0) ?? (onBackground ? theme.textColor : void 0);
+      ctx.font = `10px ${theme.fontFamily}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      let budget = LABEL_BUDGET;
+      for (let ya = 0; ya < hPx && budget > 0; ) {
+        const wc = ymap[ya * 2];
+        const r = Math.floor(wc);
+        let yb = ya + 1;
+        while (yb < hPx && Math.floor(ymap[yb * 2]) === r) yb += 1;
+        if (wc >= 0 && (yb - ya) / dpr >= LABEL_MIN_H) {
+          const lutRow = ymap[ya * 2 + 1] < 0 ? 1 : 0;
+          const cy = (topPx + (ya + yb) / 2) / dpr;
+          for (let i = 0; i < xRunCount && budget > 0; i += 1) {
+            const w = (xRuns[i * 3 + 2] - xRuns[i * 3 + 1]) / dpr;
+            if (w < LABEL_MIN_W) continue;
+            const v = win.data[xRuns[i * 3] * win.rows + r];
+            if (v < HEAT_EMPTY_BELOW) continue;
+            const idx = colorIndex(scale, v);
+            if (idx < 0) continue;
+            const text = format(v);
+            if (text.length * 6 > w - 4) continue;
+            ctx.fillStyle = fixed ?? (lutLuminance(scale, idx, lutRow) > 0.55 ? "#000000" : "#ffffff");
+            ctx.fillText(text, (xRuns[i * 3 + 1] + xRuns[i * 3 + 2]) / 2 / dpr, cy);
+            budget -= 1;
+          }
+        }
+        ya = yb;
+      }
+    }
+    /** The newest column as bars against the right edge, colored like its cells. */
+    paintProfile(ctx, args, shown, splitPrice) {
+      const { grid, scale, view, frame } = shown;
+      const col = grid.column(0, grid.firstIndex + grid.size - 1);
+      if (!col || col.values.length === 0) return;
+      const share = typeof view.profile === "object" && view.profile.width ? view.profile.width : 0.12;
+      const maxW = args.coords.width * Math.min(0.6, Math.max(0.02, share));
+      const right = args.coords.width;
+      const group2 = frame.win.rowFactor;
+      const from = Math.max(col.row0, frame.win.r0 * group2);
+      const to = Math.min(col.row0 + col.values.length, (frame.win.r0 + frame.win.rows) * group2);
+      ctx.globalAlpha = 0.85 * Math.min(1, Math.max(0, view.opacity ?? 1));
+      for (let row2 = Math.floor(from / group2) * group2; row2 < to; row2 += group2) {
+        let v = -Infinity;
+        let any = false;
+        for (let k = Math.max(row2, col.row0); k < Math.min(row2 + group2, col.row0 + col.values.length); k += 1) {
+          const x = col.values[k - col.row0];
+          if (x < HEAT_EMPTY_BELOW) continue;
+          if (!any || Math.abs(x) > Math.abs(v)) v = x;
+          any = true;
+        }
+        if (!any) continue;
+        const t2 = rampPosition(scale, v);
+        if (t2 < 0) continue;
+        const low = grid.rowLow(row2);
+        const high = grid.rowLow(row2 + group2);
+        const y0 = args.coords.priceToY(high, args.scale, args.bounds);
+        const y1 = args.coords.priceToY(low, args.scale, args.bounds);
+        const top = Math.min(y0, y1);
+        const h2 = Math.max(1 / frame.dpr, Math.abs(y1 - y0) - (Math.abs(y1 - y0) > 3 ? 1 : 0));
+        const w = Math.max(1, maxW * rampStrength(scale, t2));
+        ctx.fillStyle = lutCss(scale, t2 * 255 + 0.5 | 0, splitPrice !== null && (low + high) / 2 < splitPrice ? 1 : 0);
+        ctx.fillRect(right - w, top, w, h2);
+      }
+      ctx.globalAlpha = 1;
+    }
+  };
+
+  // src/heatmap/overlay.ts
+  var HEATMAP_OVERLAY_ID = "vela.heatmap.overlay";
+  var BAR_W = 10;
+  var BAR_H = 112;
+  var LEGEND_CLEARANCE = 34;
+  var PAD = 8;
+  var MAG_COLS = 5;
+  var MAG_ROWS = 7;
+  var MAG_CELL_W = 46;
+  var MAG_CELL_H = 18;
+  var MAG_GUTTER = 62;
+  function priceText(i18n, price, rowSpan) {
+    const span = Math.abs(rowSpan);
+    const decimals = span >= 1 || span === 0 ? Number.isInteger(span) && Number.isInteger(price) ? 0 : 2 : Math.min(8, Math.ceil(-Math.log10(span)) + 1);
+    return i18n.format.price(price, { decimals });
+  }
+  function plate(ctx, theme, x, y, w, h2) {
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = theme.background;
+    ctx.beginPath();
+    ctx.roundRect?.(x, y, w, h2, 4);
+    if (!ctx.roundRect) ctx.rect(x, y, w, h2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = theme.borderColor;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  var HeatmapOverlay = class {
+    constructor() {
+      this.canvas = null;
+      this.ctx = null;
+      this.pending = null;
+      this.inked = false;
+      /** The frame clock of the latest DATA frame (a pointer move repaints this layer alone). */
+      this.dataStamp = NaN;
+    }
+    mount(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext("2d");
+    }
+    render(args) {
+      const first2 = this.pending === null;
+      this.pending = args;
+      if (first2) queueMicrotask(() => this.paint());
+    }
+    /**
+     * No opinion on the base painting. The renderer asks this of every layer on a data
+     * frame and never on a pointer-only frame, which is how this layer tells the two
+     * apart: a heatmap that painted in the latest data frame is on screen, and one that
+     * did not (hidden, or its pane folded) is not, however long ago it last painted.
+     */
+    modulateBase(args) {
+      this.dataStamp = args.nowMs;
+      return null;
+    }
+    destroy() {
+      this.pending = null;
+      this.canvas = null;
+      this.ctx = null;
+    }
+    paint() {
+      const args = this.pending;
+      this.pending = null;
+      const ctx = this.ctx;
+      const canvas = this.canvas;
+      if (!args || !ctx || !canvas) return;
+      if (this.inked) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        this.inked = false;
+      }
+      const layers = heatmapLayersOn(args.coords);
+      if (!layers || layers.size === 0) return;
+      beginPlotFrame(ctx, args.coords.dpr);
+      let hover = null;
+      for (const layer of layers) {
+        const shown = layer.shown;
+        if (!shown || shown.stamp !== this.dataStamp) continue;
+        if (shown.view.colorbar) {
+          this.paintColorbar(ctx, args, shown);
+          this.inked = true;
+        }
+        const cursor = args.cursor;
+        if (cursor && (shown.view.hover ?? "readout") !== "none") {
+          const cell = frameCellAt(shown.frame, cursor.x, cursor.y);
+          if (cell) hover = { shown, cell };
+        }
+      }
+      if (hover && args.cursor) {
+        this.inked = true;
+        const { shown, cell } = hover;
+        ctx.strokeStyle = args.theme.textColor;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cell.x0 + 0.5, cell.y0 + 0.5, Math.max(1, cell.x1 - cell.x0 - 1), Math.max(1, cell.y1 - cell.y0 - 1));
+        if (shown.view.hover === "magnifier") this.paintMagnifier(ctx, args, shown, cell);
+        else this.paintReadout(ctx, args, shown, cell);
+      }
+    }
+    /** The price span of a window row. */
+    rowPrices(shown, r) {
+      const { win } = shown.frame;
+      const row2 = (win.r0 + r) * win.rowFactor;
+      return [shown.grid.rowLow(row2), shown.grid.rowLow(row2 + win.rowFactor)];
+    }
+    paintReadout(ctx, args, shown, cell) {
+      const [low, high] = this.rowPrices(shown, cell.r);
+      const value = cell.value === null ? "\u2014" : shown.format(cell.value);
+      const range = `${priceText(args.i18n, low, high - low)} \u2013 ${priceText(args.i18n, high, high - low)}`;
+      const font = args.theme.fontFamily;
+      ctx.font = `600 11px ${font}`;
+      const wValue = ctx.measureText(value).width;
+      ctx.font = `10px ${font}`;
+      const wRange = ctx.measureText(range).width;
+      const w = Math.max(wValue, wRange) + PAD * 2;
+      const h2 = 36;
+      const cursor = args.cursor;
+      let x = cursor.x + 14;
+      let y = cursor.y + 14;
+      if (x + w > args.coords.width - 2) x = cursor.x - 14 - w;
+      if (y + h2 > shown.bounds.top + shown.bounds.height - 2) y = cursor.y - 14 - h2;
+      plate(ctx, args.theme, x, y, w, h2);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      if (cell.value !== null) {
+        const idx = colorIndex(shown.scale, cell.value);
+        if (idx >= 0) {
+          ctx.fillStyle = lutCss(shown.scale, idx, cell.below ? 1 : 0);
+          ctx.fillRect(x + 1, y + 4, 3, h2 - 8);
+        }
+      }
+      ctx.fillStyle = args.theme.textColor;
+      ctx.font = `600 11px ${font}`;
+      ctx.fillText(value, x + PAD, y + 12);
+      ctx.globalAlpha = 0.7;
+      ctx.font = `10px ${font}`;
+      ctx.fillText(range, x + PAD, y + 26);
+      ctx.globalAlpha = 1;
+    }
+    /** A card of the cells around the pointer, enlarged, each with its value and its row's price. */
+    paintMagnifier(ctx, args, shown, cell) {
+      const { win } = shown.frame;
+      const w = MAG_GUTTER + MAG_COLS * MAG_CELL_W + PAD;
+      const h2 = MAG_ROWS * MAG_CELL_H + PAD * 2;
+      const cursor = args.cursor;
+      let x = cursor.x + 18;
+      let y = cursor.y + 18;
+      if (x + w > args.coords.width - 2) x = cursor.x - 18 - w;
+      if (y + h2 > args.coords.height - 2) y = cursor.y - 18 - h2;
+      x = Math.max(2, x);
+      y = Math.max(2, y);
+      plate(ctx, args.theme, x, y, w, h2);
+      const font = args.theme.fontFamily;
+      const halfC = MAG_COLS >> 1;
+      const halfR = MAG_ROWS >> 1;
+      const up = args.scale.invert ? -1 : 1;
+      ctx.textBaseline = "middle";
+      for (let j = 0; j < MAG_ROWS; j += 1) {
+        const r = cell.r + (halfR - j) * up;
+        const cy = y + PAD + j * MAG_CELL_H;
+        let lutRow = 0;
+        if (r >= 0 && r < win.rows) {
+          const [low, high] = this.rowPrices(shown, r);
+          if (shown.scale.lutRows === 2 && shown.splitPrice !== null && (low + high) / 2 < shown.splitPrice) lutRow = 1;
+          ctx.font = `10px ${font}`;
+          ctx.textAlign = "right";
+          ctx.fillStyle = args.theme.textColor;
+          ctx.globalAlpha = j === halfR ? 1 : 0.6;
+          ctx.fillText(priceText(args.i18n, low, high - low), x + MAG_GUTTER - 6, cy + MAG_CELL_H / 2);
+          ctx.globalAlpha = 1;
+        }
+        for (let i = 0; i < MAG_COLS; i += 1) {
+          const c = cell.c + i - halfC;
+          const cx = x + MAG_GUTTER + i * MAG_CELL_W;
+          const v = windowValue(win, c, r);
+          const idx = v === null ? -1 : colorIndex(shown.scale, v);
+          if (idx >= 0) {
+            ctx.fillStyle = lutCss(shown.scale, idx, lutRow);
+            ctx.fillRect(cx, cy, MAG_CELL_W - 1, MAG_CELL_H - 1);
+          }
+          if (v !== null) {
+            ctx.font = `10px ${font}`;
+            ctx.textAlign = "center";
+            ctx.fillStyle = idx >= 0 ? lutLuminance(shown.scale, idx, lutRow) > 0.55 ? "#000000" : "#ffffff" : args.theme.textColor;
+            ctx.globalAlpha = idx >= 0 ? 1 : 0.5;
+            ctx.fillText(shown.format(v), cx + (MAG_CELL_W - 1) / 2, cy + MAG_CELL_H / 2, MAG_CELL_W - 5);
+            ctx.globalAlpha = 1;
+          }
+        }
+      }
+      ctx.strokeStyle = args.theme.textColor;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + MAG_GUTTER + halfC * MAG_CELL_W - 0.5, y + PAD + halfR * MAG_CELL_H - 0.5, MAG_CELL_W, MAG_CELL_H);
+    }
+    paintColorbar(ctx, args, shown) {
+      const { scale, bounds, view, format } = shown;
+      const option = typeof view.colorbar === "object" ? view.colorbar : {};
+      const position = option.position ?? "top-right";
+      const title = option.title ? args.i18n.t(option.title) : "";
+      const font = args.theme.fontFamily;
+      const labels = scale.diverging ? [format(scale.mid + scale.max), format(scale.mid), format(scale.mid - scale.max)] : [format(scale.max), format(scale.min)];
+      ctx.font = `10px ${font}`;
+      const wLabels = Math.max(...labels.map((l) => ctx.measureText(l).width), title ? ctx.measureText(title).width - BAR_W * scale.lutRows - 6 : 0);
+      const barH = Math.max(40, Math.min(BAR_H, bounds.height - 44 - (title ? 14 : 0)));
+      const w = PAD * 2 + BAR_W * scale.lutRows + (scale.lutRows - 1) * 2 + 6 + wLabels;
+      const h2 = PAD * 2 + barH + (title ? 14 : 0);
+      if (h2 > bounds.height - 8) return;
+      const left = position.endsWith("left");
+      const x = left ? 10 : args.coords.width - w - 10;
+      const y = position.startsWith("top") ? bounds.top + (left ? LEGEND_CLEARANCE : 10) : bounds.top + bounds.height - h2 - 10;
+      plate(ctx, args.theme, x, y, w, h2);
+      ctx.fillStyle = args.theme.textColor;
+      ctx.textAlign = "left";
+      let top = y + PAD;
+      if (title) {
+        ctx.textBaseline = "top";
+        ctx.fillText(title, x + PAD, top);
+        top += 14;
+      }
+      for (let row2 = 0; row2 < scale.lutRows; row2 += 1) this.paintRamp(ctx, scale, row2, x + PAD + row2 * (BAR_W + 2), top, barH);
+      const lx = x + PAD + BAR_W * scale.lutRows + (scale.lutRows - 1) * 2 + 6;
+      ctx.fillStyle = args.theme.textColor;
+      ctx.textBaseline = "top";
+      ctx.fillText(labels[0], lx, top - 1);
+      ctx.textBaseline = "bottom";
+      ctx.fillText(labels[labels.length - 1], lx, top + barH + 1);
+      if (labels.length === 3) {
+        ctx.textBaseline = "middle";
+        ctx.fillText(labels[1], lx, top + barH / 2);
+      }
+    }
+    /** One ramp, strongest color on top, drawn as two-pixel bands. */
+    paintRamp(ctx, scale, row2, x, y, h2) {
+      const bands = Math.max(1, Math.floor(h2 / 2));
+      for (let i = 0; i < bands; i += 1) {
+        let t2 = 1 - i / Math.max(1, bands - 1);
+        if (scale.steps > 1) t2 = Math.min(Math.floor(t2 * scale.steps), scale.steps - 1) / (scale.steps - 1);
+        ctx.fillStyle = lutCss(scale, Math.round(t2 * (LUT_SIZE - 1)), row2);
+        ctx.fillRect(x, y + i * h2 / bands, BAR_W, h2 / bands + 0.5);
+      }
+    }
+  };
+
+  // src/heatmap/define.ts
+  function resolveOption(option, inputs, fallback2) {
+    if (option === void 0) return fallback2;
+    return typeof option === "function" ? option(inputs) : option;
+  }
+  var HeatmapIndicator = class {
+    constructor(def) {
+      this.def = def;
+      this.ctx = null;
+      this.inputs = {};
+      this.grid = new HeatmapGrid();
+      this.source = {};
+      this.patch = {};
+      this.output = {};
+      this.hidden = false;
+      this.queued = false;
+      this.off = null;
+    }
+    start(ctx, inputs) {
+      this.off?.();
+      this.ctx = ctx;
+      this.inputs = inputs;
+      this.patch = {};
+      this.output = {};
+      this.hidden = false;
+      this.grid.clear();
+      this.grid.configure(resolveOption(this.def.grid, inputs, {}));
+      this.off = this.grid.onChange(() => this.schedule());
+      let starting = true;
+      const pending = { status: null };
+      const current = () => this.inputs;
+      const sourceCtx = {
+        id: ctx.id,
+        symbol: ctx.symbol,
+        timeframe: ctx.timeframe,
+        live: ctx.live,
+        ...ctx.session !== void 0 ? { session: ctx.session } : {},
+        grid: this.grid,
+        get inputs() {
+          return current();
+        },
+        bars: () => ctx.bars(),
+        data: ctx.data,
+        ...ctx.fetchSeries ? { fetchSeries: ctx.fetchSeries.bind(ctx) } : {},
+        ...ctx.subscribeSeries ? { subscribeSeries: ctx.subscribeSeries.bind(ctx) } : {},
+        setView: (patch) => {
+          const scale = patch.scale ? { ...this.patch.scale, ...patch.scale } : this.patch.scale;
+          this.patch = { ...this.patch, ...patch, ...scale ? { scale } : {} };
+          this.schedule();
+        },
+        emit: (output) => {
+          this.output = output;
+          if (!starting && !this.hidden) ctx.emit(output);
+        },
+        setStatus: (next2) => {
+          if (starting) pending.status = next2;
+          else ctx.setStatus(next2);
+        }
+      };
+      this.source = this.def.source(sourceCtx) ?? {};
+      starting = false;
+      ctx.emit(this.output);
+      if (pending.status !== null) ctx.setStatus(pending.status);
+      this.push();
+    }
+    onBars() {
+      this.source.onBars?.();
+    }
+    onViewport(range) {
+      this.source.onViewport?.(range);
+    }
+    setInputs(inputs) {
+      this.inputs = inputs;
+      if (!this.ctx) return;
+      this.grid.configure(resolveOption(this.def.grid, inputs, {}));
+      this.source.onInputs?.(inputs);
+      this.push();
+    }
+    suspend() {
+      this.hidden = true;
+      this.source.suspend?.();
+      this.ctx?.pushData(void 0);
+    }
+    resume() {
+      this.hidden = false;
+      this.ctx?.emit(this.output);
+      this.source.resume?.();
+      this.push();
+    }
+    stop() {
+      this.off?.();
+      this.off = null;
+      this.source.stop?.();
+      this.source = {};
+      this.ctx?.pushData(void 0);
+      this.ctx = null;
+    }
+    /** Coalesce a burst of grid writes into one push. */
+    schedule() {
+      if (this.queued) return;
+      this.queued = true;
+      queueMicrotask(() => {
+        this.queued = false;
+        this.push();
+      });
+    }
+    push() {
+      if (!this.ctx || this.hidden) return;
+      const base = resolveOption(this.def.view, this.inputs, {});
+      const view = { ...base, ...this.patch };
+      if (this.patch.scale) view.scale = { ...base.scale, ...this.patch.scale };
+      const payload = { grid: this.grid, view, poke: () => this.schedule() };
+      this.ctx.pushData(payload);
+    }
+  };
+  function defineHeatmap(def) {
+    const inputs = def.inputs ?? [];
+    registerRendererLayer({
+      id: def.type,
+      placement: def.placement === "front" ? "above-data" : "below-data",
+      create: () => new HeatmapLayer()
+    });
+    registerRendererLayer({ id: HEATMAP_OVERLAY_ID, placement: "top", repaintOnCursor: true, create: () => new HeatmapOverlay() });
+    const pane = def.pane ?? "price";
+    const descriptor = {
+      type: def.type,
+      title: def.title,
+      ...def.shortTitle !== void 0 ? { shortTitle: def.shortTitle } : {},
+      paneHint: pane,
+      overlay: pane === "price",
+      reactsToViewport: true,
+      ...def.multiInstance ? { multiInstance: true } : {},
+      ...def.catalog === false ? { catalog: false } : {},
+      inputsSchema: () => inputs.map((i) => ({ ...i })),
+      defaultInputs: () => Object.fromEntries(inputs.map((i) => [i.key, i.defval])),
+      create: () => new HeatmapIndicator(def),
+      ...def.isSupported ? { isSupported: (symbol, data) => def.isSupported(symbol, data) } : {}
+    };
+    registerNativeIndicator(descriptor);
+    return () => {
+      unregisterNativeIndicator(def.type);
+      unregisterRendererLayer(def.type);
+    };
   }
 
   // src/widget/topbar-composition.ts
@@ -64515,8 +67540,10 @@ ${timeZone}`;
   exports.FibLevels = FibLevels;
   exports.FibRatios = FibRatios;
   exports.GlyphStamp = GlyphStamp;
+  exports.HEATMAP_PALETTES = HEATMAP_PALETTES;
   exports.HIGHLIGHT = HIGHLIGHT;
   exports.HarmonicPattern = HarmonicPattern;
+  exports.HeatmapGrid = HeatmapGrid;
   exports.HyperliquidProvider = HyperliquidProvider;
   exports.INFO = INFO;
   exports.INVALID = INVALID;
@@ -64535,6 +67562,7 @@ ${timeZone}`;
   exports.ReplayControl = ReplayControl;
   exports.SERIES_LINE = SERIES_LINE;
   exports.SESSION_OFF = SESSION_OFF;
+  exports.SESSION_OVERNIGHT = SESSION_OVERNIGHT;
   exports.SESSION_POST = SESSION_POST;
   exports.SESSION_PRE = SESSION_PRE;
   exports.SIDEBAR_DEFAULT_BOTTOM = SIDEBAR_DEFAULT_BOTTOM;
@@ -64570,6 +67598,7 @@ ${timeZone}`;
   exports.createTranslator = createTranslator;
   exports.defaultToolbar = defaultToolbar;
   exports.defineDrawing = defineDrawing;
+  exports.defineHeatmap = defineHeatmap;
   exports.deserializeDrawing = deserializeDrawing;
   exports.distToPolyline = distToPolyline;
   exports.distToSegment = distToSegment;
@@ -64579,6 +67608,8 @@ ${timeZone}`;
   exports.getDrawingType = getDrawingType;
   exports.getNativeIndicator = getNativeIndicator;
   exports.handleAt = handleAt;
+  exports.heatmapLut = buildLut;
+  exports.heatmapPaletteStops = paletteStops;
   exports.hitShapes = hitShapes;
   exports.iconMarkup = iconMarkup;
   exports.inputDeltas = inputDeltas;

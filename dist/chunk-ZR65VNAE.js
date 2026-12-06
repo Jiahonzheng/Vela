@@ -1,6 +1,6 @@
 import { msg, sourceText, formatSettingsOf, formatGrouped, englishTranslator, textOf, localizeNumberText, withValues, tickDecimals } from './chunk-QFAGOXE7.js';
 import { NEUTRAL, BEARISH, WARNING, BULLISH, INFO, ACCENT_BRIGHT, INVALID, VALID, MARKER, ACCENT } from '@luxalgo/vela-ui/palette';
-export { ACCENT, ACCENT_BRIGHT, BEARISH, BULLISH, CATEGORICAL, CHIP_PLATE, CROSSHAIR, HIGHLIGHT, INFO, INVALID, MARKER, NEUTRAL, SERIES_LINE, SESSION_OFF, SESSION_POST, SESSION_PRE, SLATE, SLATE_DEEP, TRADE_EXIT, TRADE_LONG, TRADE_SHORT, VALID, WARNING, categoricalColor } from '@luxalgo/vela-ui/palette';
+export { ACCENT, ACCENT_BRIGHT, BEARISH, BULLISH, CATEGORICAL, CHIP_PLATE, CROSSHAIR, HIGHLIGHT, INFO, INVALID, MARKER, NEUTRAL, SERIES_LINE, SESSION_OFF, SESSION_OVERNIGHT, SESSION_POST, SESSION_PRE, SLATE, SLATE_DEEP, TRADE_EXIT, TRADE_LONG, TRADE_SHORT, VALID, WARNING, categoricalColor } from '@luxalgo/vela-ui/palette';
 import { svg24, iconEl } from '@luxalgo/vela-ui/icons';
 export { icon, iconAt, iconMarkup, svg16, svg24, svg24Solid } from '@luxalgo/vela-ui/icons';
 import { injectLayerOrder, injectStyles } from '@luxalgo/vela-ui/styles';
@@ -1355,8 +1355,8 @@ var PatternDrawing = class extends Drawing {
     const b = this.anchors[i - 1];
     const c = this.anchors[i];
     if (!a || !b || !c) return null;
-    const prev = Math.abs(b.price - a.price);
-    return prev < 1e-9 ? null : Math.abs(c.price - b.price) / prev;
+    const prev2 = Math.abs(b.price - a.price);
+    return prev2 < 1e-9 ? null : Math.abs(c.price - b.price) / prev2;
   }
   schema() {
     return { fields: [...LINE_FIELDS, ...this.fillTriangles().length ? FILL_FIELDS : []] };
@@ -5500,8 +5500,41 @@ var POSITION_TEXT = {
   target: msg("drawing.position.targetLabel", "Target +{percent}%"),
   targetAt: msg("drawing.position.targetLabelAt", "Target +{percent}%  @ {price}"),
   stop: msg("drawing.position.stopLabel", "Stop −{percent}%"),
-  stopAt: msg("drawing.position.stopLabelAt", "Stop −{percent}%  @ {price}")
+  stopAt: msg("drawing.position.stopLabelAt", "Stop −{percent}%  @ {price}"),
+  /** Appended to the header once price has filled the entry; `sign` is `+` or `−`. */
+  open: msg("drawing.position.state.open", "{header}  ·  Open {sign}{percent}%"),
+  targetHit: msg("drawing.position.state.targetHit", "{header}  ·  Target hit +{percent}%"),
+  stopped: msg("drawing.position.state.stopped", "{header}  ·  Stopped −{percent}%")
 };
+function computePositionTrade(bars, entry, stop, target) {
+  if (!((target - entry) * (entry - stop) > 0)) return { status: "pending" };
+  const long = target > entry;
+  const hitsTarget = (b) => long ? b.high >= target : b.low <= target;
+  const hitsStop = (b) => long ? b.low <= stop : b.high >= stop;
+  const closesPastTarget = (b) => long ? b.close >= target : b.close <= target;
+  let fill = -1;
+  for (let i = 0; i < bars.length; i += 1) {
+    const b = bars[i];
+    const prev2 = i > 0 ? bars[i - 1].close : null;
+    const touched = b.low <= entry && b.high >= entry;
+    const gapped = prev2 !== null && (prev2 - entry) * (b.open - entry) < 0;
+    if (touched || gapped) {
+      fill = i;
+      break;
+    }
+  }
+  if (fill < 0) return { status: "pending" };
+  const fillTime = bars[fill].time;
+  for (let i = fill; i < bars.length; i += 1) {
+    const b = bars[i];
+    const stopHit = hitsStop(b);
+    const targetHit = i === fill ? closesPastTarget(b) : hitsTarget(b);
+    if (stopHit) return { status: "closed", fillTime, exitTime: b.time, exitPrice: stop, outcome: "stop" };
+    if (targetHit) return { status: "closed", fillTime, exitTime: b.time, exitPrice: target, outcome: "target" };
+  }
+  const last = bars[bars.length - 1];
+  return { status: "open", fillTime, lastTime: last.time, lastPrice: last.close };
+}
 var DIRECTION_OPTIONS = [
   { value: "long", label: msg("drawing.position.option.long", "Long") },
   { value: "short", label: msg("drawing.position.option.short", "Short") }
@@ -5510,6 +5543,8 @@ var _PositionTool = class _PositionTool extends Drawing {
   constructor(init) {
     super(init);
     this.type = "position";
+    /** Last replay, keyed by the bars fingerprint + the levels + the time span. */
+    this.tradeCache = null;
     if (this.riskPercent === void 0) this.riskPercent = _PositionTool.DEFAULT_RISK_PERCENT;
     if (this.accountBalance === void 0) this.accountBalance = _PositionTool.DEFAULT_ACCOUNT_BALANCE;
     if (this.showText === void 0) this.showText = true;
@@ -5520,6 +5555,31 @@ var _PositionTool = class _PositionTool extends Drawing {
     if (this.showStopLabel === void 0) this.showStopLabel = true;
     if (this.profitColor === void 0) this.profitColor = _PositionTool.DEFAULT_PROFIT_COLOR;
     if (this.lossColor === void 0) this.lossColor = _PositionTool.DEFAULT_LOSS_COLOR;
+    if (this.showProgress === void 0) this.showProgress = true;
+  }
+  /**
+   * The trade's state against the chart's bars inside the box (from the bar that holds
+   * the entry anchor through the box's right edge). `pending` while placing, when the
+   * renderer exposes no bars, or when progress is switched off. Cached on the bars
+   * fingerprint so a paint with unchanged bars doesn't rescan the series.
+   */
+  trade(proj) {
+    const pending = { status: "pending" };
+    const entry = this.anchors[0];
+    const stop = this.anchors[1];
+    const target = this.anchors[2];
+    if (!this.showProgress || !entry || !stop || !target || !proj.barsInRange) return pending;
+    const end = Math.max(entry.time, stop.time, target.time);
+    const from = proj.barMs ? entry.time - proj.barMs + 1 : entry.time;
+    const key = proj.barsKey === void 0 ? null : `${proj.barsKey}#${from}|${end}|${entry.price}|${stop.price}|${target.price}`;
+    if (key !== null && this.tradeCache?.key === key) return this.tradeCache.trade;
+    const raw = proj.barsInRange(from, end);
+    let start = 0;
+    while (start + 1 < raw.length && raw[start + 1].time <= entry.time) start += 1;
+    const bars = start > 0 ? raw.slice(start) : raw;
+    const trade = computePositionTrade(bars, entry.price, stop.price, target.price);
+    if (key !== null) this.tradeCache = { key, trade };
+    return trade;
   }
   /** `'LONG'` or `'SHORT'`, computed from geometry so it flips live as the drag crosses the
    *  entry (target above entry → long; below → short). */
@@ -5696,10 +5756,24 @@ var _PositionTool = class _PositionTool extends Drawing {
   // ── painted label lines (each respects its own toggle; the painter checks showText) ──
   /** `DIR · R:R x.xx` — the always-on header when text is shown, in `i18n`'s language
    *  (English without one). */
-  headerLabel(i18n) {
-    return textOf(i18n, POSITION_TEXT.header, {
+  headerLabel(i18n, trade) {
+    const header = textOf(i18n, POSITION_TEXT.header, {
       direction: this.directionLabel() === "LONG" ? "long" : "short",
       ratio: localizeNumberText(this.rr().toFixed(2), i18n)
+    });
+    const p = this.prices();
+    if (!trade || trade.status === "pending" || !p || p.entry === 0) return header;
+    if (trade.status === "closed") {
+      const percent = localizeNumberText((trade.outcome === "target" ? this.rewardPct() : this.riskPct()).toFixed(2), i18n);
+      return textOf(i18n, trade.outcome === "target" ? POSITION_TEXT.targetHit : POSITION_TEXT.stopped, { header, percent });
+    }
+    const side = p.target >= p.entry ? 1 : -1;
+    const change = (trade.lastPrice - p.entry) / p.entry * 100 * side;
+    const rounded = Math.round(change * 100) / 100;
+    return textOf(i18n, POSITION_TEXT.open, {
+      header,
+      sign: rounded < 0 ? "−" : "+",
+      percent: localizeNumberText(Math.abs(rounded).toFixed(2), i18n)
     });
   }
   /** `Loss … · Size …` — the painter hides it when showLossSize is off. */
@@ -5803,6 +5877,7 @@ var _PositionTool = class _PositionTool extends Drawing {
         { path: "showTargetLabel", label: msg("drawing.position.showTargetLabel", "Show target label"), kind: "boolean", group: "behavior" },
         { path: "showStopLabel", label: msg("drawing.position.showStopLabel", "Show stop label"), kind: "boolean", group: "behavior" },
         { path: "showPrices", label: msg("drawing.position.showPrices", "Show level prices"), kind: "boolean", group: "behavior" },
+        { path: "showProgress", label: msg("drawing.position.showProgress", "Show trade progress"), kind: "boolean", group: "behavior" },
         { path: "profitColor", label: msg("drawing.position.profitColor", "Profit zone"), kind: "color", group: "fill" },
         { path: "lossColor", label: msg("drawing.position.lossColor", "Loss zone"), kind: "color", group: "fill" },
         ...LINE_FIELDS.filter((f) => f.path !== "style.lineColor"),
@@ -5822,7 +5897,8 @@ var _PositionTool = class _PositionTool extends Drawing {
       showTargetLabel: this.showTargetLabel,
       showStopLabel: this.showStopLabel,
       profitColor: this.profitColor,
-      lossColor: this.lossColor
+      lossColor: this.lossColor,
+      showProgress: this.showProgress
     };
   }
   readProps(props) {
@@ -5840,6 +5916,7 @@ var _PositionTool = class _PositionTool extends Drawing {
     if (typeof props.showStopLabel === "boolean") this.showStopLabel = props.showStopLabel;
     if (typeof props.profitColor === "string") this.profitColor = props.profitColor;
     if (typeof props.lossColor === "string") this.lossColor = props.lossColor;
+    if (typeof props.showProgress === "boolean") this.showProgress = props.showProgress;
   }
 };
 /** Default reward:risk used to derive the stop from the placed (or default) target. */
@@ -5996,11 +6073,11 @@ function nearestBarIndex(bars, time) {
   return lo;
 }
 function gapAt(bars, i) {
-  const prev = bars[i - 1];
+  const prev2 = bars[i - 1];
   const next = bars[i + 1];
-  if (!prev || !next || !bars[i]) return null;
-  if (next.low > prev.high) return { bull: true, top: next.low, bottom: prev.high };
-  if (next.high < prev.low) return { bull: false, top: prev.low, bottom: next.high };
+  if (!prev2 || !next || !bars[i]) return null;
+  if (next.low > prev2.high) return { bull: true, top: next.low, bottom: prev2.high };
+  if (next.high < prev2.low) return { bull: false, top: prev2.low, bottom: next.high };
   return null;
 }
 function nearestGap(bars, i) {
@@ -8115,10 +8192,10 @@ function tzButtonLabel(zone) {
 
 // src/core/drawings/types/ShapeDrawing.ts
 var embedDepth = 0;
-function barsChange(prev, next) {
-  if (prev === next) return "none";
-  if (prev === void 0 || next === void 0) return "reset";
-  const [pc, pf, pl, ps] = prev.split("|");
+function barsChange(prev2, next) {
+  if (prev2 === next) return "none";
+  if (prev2 === void 0 || next === void 0) return "reset";
+  const [pc, pf, pl, ps] = prev2.split("|");
   const [nc, nf, nl, ns] = next.split("|");
   if (pf !== nf || ps !== ns) return "reset";
   if (pc === nc && pl === nl) return "tick";
@@ -8176,39 +8253,39 @@ var ShapeDrawing = class _ShapeDrawing extends Drawing {
     const key = `${anchorsKey}
 ${propsKey}
 ${timeZone}`;
-    const prev = this.cache;
-    if (prev && prev.key === key && prev.barsKey === proj.barsKey) return;
-    const from = prev?.stateKey;
+    const prev2 = this.cache;
+    if (prev2 && prev2.key === key && prev2.barsKey === proj.barsKey) return;
+    const from = prev2?.stateKey;
     const [fromAnchors, fromProps, fromZone] = from !== void 0 ? from.split("\n") : [];
     const change = {
       anchors: fromAnchors !== anchorsKey,
       props: fromProps !== propsKey,
-      bars: from !== void 0 && fromZone === timeZone ? barsChange(prev?.stateBarsKey, proj.barsKey) : "reset"
+      bars: from !== void 0 && fromZone === timeZone ? barsChange(prev2?.stateBarsKey, proj.barsKey) : "reset"
     };
-    const cache = { key, barsKey: proj.barsKey, state: prev?.state, stateKey: from, stateBarsKey: prev?.stateBarsKey, pending: false };
-    this.cache = cache;
+    const cache2 = { key, barsKey: proj.barsKey, state: prev2?.state, stateKey: from, stateBarsKey: prev2?.stateBarsKey, pending: false };
+    this.cache = cache2;
     const settle = (state) => {
-      cache.state = state;
-      cache.stateKey = key;
-      cache.stateBarsKey = proj.barsKey;
+      cache2.state = state;
+      cache2.stateKey = key;
+      cache2.stateBarsKey = proj.barsKey;
     };
     let out;
     try {
-      out = this.compute({ anchors: this.anchors, props: this.props, bars, timeZone, change }, prev?.state);
+      out = this.compute({ anchors: this.anchors, props: this.props, bars, timeZone, change }, prev2?.state);
     } catch (err) {
       reportDrawingError(this.type, "compute", err);
       return;
     }
     if (out && typeof out.then === "function") {
-      cache.pending = true;
+      cache2.pending = true;
       out.then(
         (state) => {
-          cache.pending = false;
+          cache2.pending = false;
           settle(state);
           this.host?.invalidate();
         },
         (err) => {
-          cache.pending = false;
+          cache2.pending = false;
           reportDrawingError(this.type, "compute", err);
           this.host?.invalidate();
         }
@@ -8456,7 +8533,7 @@ function defineDrawing(def) {
       return def.shapes(ctx);
     }
   }
-  if (def.compute) Defined.prototype.compute = (ctx, prev) => def.compute(ctx, prev);
+  if (def.compute) Defined.prototype.compute = (ctx, prev2) => def.compute(ctx, prev2);
   const meta = {
     type: def.type,
     group: def.group ?? "custom",
@@ -8524,24 +8601,6 @@ function sanitizeToolTemplates(raw) {
   }
   return [...byName.values()];
 }
-var LINE_TOOLS = /* @__PURE__ */ new Set(["trendline", "ray", "extendedline", "hline", "hray", "vline", "crossline", "infoline", "trendangle"]);
-var AREA_TOOLS = /* @__PURE__ */ new Set(["box", "rotatedrect", "ellipse", "circle", "triangle", "parallelchannel", "disjointchannel", "flattopbottom"]);
-function builtinToolTemplates(type) {
-  if (LINE_TOOLS.has(type)) {
-    return [
-      { name: "Support", label: msg("drawing.template.support", "Support"), settings: { style: { lineColor: BULLISH, lineWidth: 2, lineStyle: "solid" } } },
-      { name: "Resistance", label: msg("drawing.template.resistance", "Resistance"), settings: { style: { lineColor: BEARISH, lineWidth: 2, lineStyle: "solid" } } },
-      { name: "Projection", label: msg("drawing.template.projection", "Projection"), settings: { style: { lineColor: NEUTRAL, lineWidth: 1, lineStyle: "dashed" } } }
-    ];
-  }
-  if (AREA_TOOLS.has(type)) {
-    return [
-      { name: "Demand", label: msg("drawing.template.demand", "Demand"), settings: { style: { lineColor: BULLISH, fillColor: `${BULLISH}26` } } },
-      { name: "Supply", label: msg("drawing.template.supply", "Supply"), settings: { style: { lineColor: BEARISH, fillColor: `${BEARISH}26` } } }
-    ];
-  }
-  return [];
-}
 
 // src/core/drawings/effectiveColor.ts
 var VALID_FILL = VALID;
@@ -8606,10 +8665,10 @@ var DrawingHistory = class {
   }
   /** Undo: returns the document to restore (push `current` onto redo), or null if empty. */
   undo(current) {
-    const prev = this.undoStack.pop();
-    if (!prev) return null;
+    const prev2 = this.undoStack.pop();
+    if (!prev2) return null;
     this.redoStack.push(clonePlain(current));
-    return prev;
+    return prev2;
   }
   /** Redo: returns the document to restore (push `current` onto undo), or null if empty. */
   redo(current) {
@@ -10225,4 +10284,164 @@ var SidePanel = class {
   }
 };
 
-export { AnchoredVwap, ArrowMark, BORDER_FIELDS, Box, CONTEXT_MENU_BUILTIN_ORDER, Callout, CalloutBase, ClockCorrection, Comment, DEDEKIND_CURVATURE_OPTIONS, DEFAULT_DRAWING_COLOR, DEFAULT_PANEL_MAX_WIDTH, DEFAULT_PANEL_MIN_WIDTH, DEFAULT_PANEL_ORDER, DEFAULT_PANEL_WIDTH, DIRECTION_OPTIONS, DRAWING_ACTION_PREFIX, DataUnavailableError, DedekindTessellation, Drawing, DrawingController, DrawingStore, FIB_PRESETS, FILL_FIELDS, FibLevels, FibRatios, FibRetracement, FibSpiral, FixedRangeVolumeProfile, GANN_SQUARE_ARCS, GLYPH_OPTIONS, GannSquare, GlyphStamp, HarmonicPattern, INVALID_FILL, LINE_FIELDS, LINE_STYLE_OPTIONS, Liquidity, MACH_NUMBER_OPTIONS, MACH_WAVE_COUNT_OPTIONS, MAX_EMBED_DEPTH, MachFigure, Magnifier, MeasureBox, Note, OVERRIDABLE_TOPBAR_IDS, PatternDrawing, PinnedLabel, PositionTool, PriceActionZone, PriceLabel, PriceNote, RadialFib, RegressionChannel, SIDEBAR_ACTIONS_SLOT, SIDEBAR_DEFAULT_BOTTOM, SIDEBAR_DEFAULT_TOP, SIDEBAR_PANELS_SLOT, SIDEBAR_SEPARATOR, STAMP_SIZE_OPTIONS, SecondClock, SegmentDrawing, ShapeDrawing, SidePanel, Signpost, TEXT_FIELDS, TEXT_SIZE_OPTIONS, TIMEFRAME_BANDS, TIMEZONES, TOPBAR_BUILTIN_IDS, TOPBAR_DEFAULT_LEFT, TOPBAR_DEFAULT_RIGHT, TextLabel, TrendLine, TwoPointLine, UnknownDrawing, VALID_FILL, applyToolDefaults, bodyItems, buildToolbar, builtinToolTemplates, captureToolDefaults, chartType, chartTypes, clampPanelWidth, clockCorrection, clonePlain, closedBarIndex, composeMenu, composeSidebar, createDrawing, dataUnavailableMessage, defaultToolbar, defineDrawing, deserializeDrawing, distToPolyline, distToSegment, drawingActions, drawingActionsProviderFor, drawingMenuActions, drawingMenuItems, drawingTypes, effectiveFillColor, extendRay, foldBaseModulation, getDrawingType, getNativeIndicator, handleAt, hitShapes, injectChromeStyles, inputDeltas, inputVisible, invertWrite, isBuiltinDrawingType, isDataUnavailableError, isExchangeTimezone, isLineLikeSeries, isNewerBar, isSameBar, isTickTimeframe, isTransparentStrokeColor, isVariableDurationTimeframe, joinMultiValue, legendActions, legendActionsProviderFor, legendCallouts, legendCalloutsProviderFor, lineSegmentIntersection, lineValueAt, magnifierTimeframeLabel, magnifierTimeframesBelow, matchFibPreset, matchSeriesAdapter, measureLines, mobilePlacement, nativeIndicatorDescriptors, nativeIndicatorEntries, nativeIndicatorEntry, nativeIndicatorTypes, nativeInstanceChannel, normalizeSettingsRow, normalizeTimezone, onDrawingTypesChange, paneScaleAt, parseMultiValue, parseTickTimeframe, pinnedTopbarActionIds, pointInBox, pointInCircle, pointInPolygon, priceAxisItems, priceFromUnit, priceInUnit, priceOnlyState, priceStyleApplies, priceUnits, registerChartType, registerDefaultEngine, registerDrawingAction, registerDrawingGroup, registerDrawingType, registerLegendAction, registerLegendCallout, registerNativeIndicator, registerRendererDefaults, registerRendererLayer, registerSeriesAdapter, registerShellDefaults, registerSidePanel, registerStatePersistence, registerSymbolRanking, registerWidgetAction, registerWidgetAttachment, rendererDefaults, rendererLayers, reportDrawingError, resetDrawingSettings, resolveEngines, resolveTimezone, resolveTopbarComposition, reviveDrawing, sameBarValues, scaleChoiceOf, scaleWrites, seriesAdapters, seriesInScale, seriesShownOn, settingsRowValueKeys, settingsRowVisible, settingsSectionOf, shapeContext, shapeFontSize, shapesBounds, shellDefaults, shownOnTimeframe, shownPriceStyle, sidePanels, stableSeriesId, statePersistenceHandlers, symbolRanking, textAngle, tickerModifierIds, timeAxisItems, timeframeBandOf, timeframeToMs, timezoneMenuRows, toolbarWithActions, topbarActionOverride, topbarHas, tzButtonLabel, tzMenuLabel, tzOffset, unregisterChartType, unregisterDefaultEngine, unregisterDrawingAction, unregisterDrawingGroup, unregisterDrawingType, unregisterLegendAction, unregisterLegendCallout, unregisterNativeIndicator, unregisterRendererDefaults, unregisterRendererLayer, unregisterSeriesAdapter, unregisterShellDefaults, unregisterSidePanel, unregisterStatePersistence, unregisterWidgetAction, unregisterWidgetAttachment, usableShapes, widgetActions, widgetAttachments };
+// src/renderers/native/backend/gl/color.ts
+var FALLBACK = [0, 0, 0, 1];
+var probe = null;
+var CAP = 8192;
+var cache = /* @__PURE__ */ new Map();
+var prev = /* @__PURE__ */ new Map();
+function parseColor(css2) {
+  if (!css2) return FALLBACK;
+  let v = cache.get(css2);
+  if (v) return v;
+  v = prev.get(css2);
+  if (v) {
+    cache.set(css2, v);
+    return v;
+  }
+  v = readBack(css2);
+  cache.set(css2, v);
+  if (cache.size >= CAP) {
+    prev = cache;
+    cache = /* @__PURE__ */ new Map();
+  }
+  return v;
+}
+function readableText(bg, over = "#000000") {
+  const [r, g, b, a] = parseColor(bg);
+  let R = r;
+  let G = g;
+  let B = b;
+  if (a < 1) {
+    const [or, og, ob] = parseColor(over);
+    R = r * a + or * (1 - a);
+    G = g * a + og * (1 - a);
+    B = b * a + ob * (1 - a);
+  }
+  const L = 0.2126 * linearize(R) + 0.7152 * linearize(G) + 0.0722 * linearize(B);
+  const contrastBlack = (L + 0.05) / 0.05;
+  const contrastWhite = 1.05 / (L + 0.05);
+  return contrastBlack >= contrastWhite ? "#000000" : "#ffffff";
+}
+function linearize(c) {
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+function readBack(css2) {
+  if (!probe) {
+    const c = document.createElement("canvas");
+    c.width = 1;
+    c.height = 1;
+    probe = c.getContext("2d", { willReadFrequently: true });
+  }
+  if (!probe) return FALLBACK;
+  probe.clearRect(0, 0, 1, 1);
+  probe.fillStyle = "#000";
+  probe.fillStyle = css2;
+  probe.fillRect(0, 0, 1, 1);
+  const d = probe.getImageData(0, 0, 1, 1).data;
+  return [d[0] / 255, d[1] / 255, d[2] / 255, d[3] / 255];
+}
+
+// src/renderers/native/core/plotDirection.ts
+function pinPlotCanvas(canvas) {
+  canvas.dir = "ltr";
+  return canvas;
+}
+function beginPlotFrame(ctx, dpr) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.direction = "ltr";
+}
+
+// src/renderers/shared/drawing-geometry.ts
+function dashPattern(style, width) {
+  const w = Math.max(1, width);
+  if (style === "dotted") return [w, w * 2];
+  if (style === "dashed") return [w * 4, w * 3];
+  return [];
+}
+function extendEndpoints(x1, y1, x2, y2, extend, width, height) {
+  if (extend === "none") return [x1, y1, x2, y2];
+  const dx = x2 - x1;
+  const left = extend === "left" || extend === "both";
+  const right = extend === "right" || extend === "both";
+  if (Math.abs(dx) < 1e-6) {
+    if (left && right) return [x1, 0, x2, height];
+    const downward = y2 >= y1;
+    if (right) return downward ? [x1, y1, x2, height] : [x1, y1, x2, 0];
+    return downward ? [x1, 0, x2, y2] : [x1, height, x2, y2];
+  }
+  const slope = (y2 - y1) / dx;
+  const yAt = (x) => y1 + slope * (x - x1);
+  const lx = left ? -2 : Math.min(x1, x2);
+  const rx = right ? width + 2 : Math.max(x1, x2);
+  return [lx, yAt(lx), rx, yAt(rx)];
+}
+function uprightLineAngle(x1, y1, x2, y2) {
+  let a = Math.atan2(y2 - y1, x2 - x1);
+  if (a > Math.PI / 2) a -= Math.PI;
+  if (a < -Math.PI / 2) a += Math.PI;
+  return a;
+}
+function parseColor2(c) {
+  const s = c.trim();
+  let m = /^#([0-9a-f]{3})$/i.exec(s);
+  if (m) {
+    const h = m[1];
+    return { r: parseInt(h[0] + h[0], 16), g: parseInt(h[1] + h[1], 16), b: parseInt(h[2] + h[2], 16), a: 1 };
+  }
+  m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(s);
+  if (m) {
+    const h = m[1];
+    return {
+      r: parseInt(h.slice(0, 2), 16),
+      g: parseInt(h.slice(2, 4), 16),
+      b: parseInt(h.slice(4, 6), 16),
+      a: m[2] ? parseInt(m[2], 16) / 255 : 1
+    };
+  }
+  m = /^rgba?\(([^)]+)\)$/i.exec(s);
+  if (m) {
+    const p = m[1].split(",").map((x) => parseFloat(x.trim()));
+    return { r: p[0] ?? 0, g: p[1] ?? 0, b: p[2] ?? 0, a: p[3] ?? 1 };
+  }
+  return null;
+}
+function relativeLuminance(r, g, b) {
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+function contrastColor(bg) {
+  if (!bg) return "#000000";
+  const c = parseColor2(bg);
+  if (!c) return "#000000";
+  return relativeLuminance(c.r, c.g, c.b) > 0.55 ? "#000000" : "#ffffff";
+}
+function labelLineHeight(fontSize) {
+  return Math.round(fontSize * 1.4);
+}
+var TEXT_FRAME_INSET = 5;
+var TEXT_FRAME_RISE = 3;
+function namedFontSize(size) {
+  switch (size) {
+    case "tiny":
+      return 10;
+    case "small":
+      return 12;
+    case "large":
+      return 18;
+    case "huge":
+      return 28;
+    case "normal":
+      return 14;
+    default:
+      return 0;
+  }
+}
+var MIN_AUTO_FONT_PX = 6;
+function autoFontSize(widestAt14, lineCount, boxW, boxH) {
+  const byWidth = widestAt14 > 0 ? boxW * 14 / widestAt14 : Infinity;
+  const byHeight = boxH * 0.85 / (lineCount * 1.3);
+  const size = Math.min(byWidth, byHeight, 48);
+  return size >= MIN_AUTO_FONT_PX ? size : 0;
+}
+
+export { AnchoredVwap, ArrowMark, BORDER_FIELDS, Box, CONTEXT_MENU_BUILTIN_ORDER, Callout, CalloutBase, ClockCorrection, Comment, DEDEKIND_CURVATURE_OPTIONS, DEFAULT_DRAWING_COLOR, DEFAULT_PANEL_MAX_WIDTH, DEFAULT_PANEL_MIN_WIDTH, DEFAULT_PANEL_ORDER, DEFAULT_PANEL_WIDTH, DIRECTION_OPTIONS, DRAWING_ACTION_PREFIX, DataUnavailableError, DedekindTessellation, Drawing, DrawingController, DrawingStore, FIB_PRESETS, FILL_FIELDS, FibLevels, FibRatios, FibRetracement, FibSpiral, FixedRangeVolumeProfile, GANN_SQUARE_ARCS, GLYPH_OPTIONS, GannSquare, GlyphStamp, HarmonicPattern, INVALID_FILL, LINE_FIELDS, LINE_STYLE_OPTIONS, Liquidity, MACH_NUMBER_OPTIONS, MACH_WAVE_COUNT_OPTIONS, MAX_EMBED_DEPTH, MachFigure, Magnifier, MeasureBox, Note, OVERRIDABLE_TOPBAR_IDS, PatternDrawing, PinnedLabel, PositionTool, PriceActionZone, PriceLabel, PriceNote, RadialFib, RegressionChannel, SIDEBAR_ACTIONS_SLOT, SIDEBAR_DEFAULT_BOTTOM, SIDEBAR_DEFAULT_TOP, SIDEBAR_PANELS_SLOT, SIDEBAR_SEPARATOR, STAMP_SIZE_OPTIONS, SecondClock, SegmentDrawing, ShapeDrawing, SidePanel, Signpost, TEXT_FIELDS, TEXT_FRAME_INSET, TEXT_FRAME_RISE, TEXT_SIZE_OPTIONS, TIMEFRAME_BANDS, TIMEZONES, TOPBAR_BUILTIN_IDS, TOPBAR_DEFAULT_LEFT, TOPBAR_DEFAULT_RIGHT, TextLabel, TrendLine, TwoPointLine, UnknownDrawing, VALID_FILL, applyToolDefaults, autoFontSize, beginPlotFrame, bodyItems, buildToolbar, captureToolDefaults, chartType, chartTypes, clampPanelWidth, clockCorrection, clonePlain, closedBarIndex, composeMenu, composeSidebar, contrastColor, createDrawing, dashPattern, dataUnavailableMessage, defaultToolbar, defineDrawing, deserializeDrawing, distToPolyline, distToSegment, drawingActions, drawingActionsProviderFor, drawingMenuActions, drawingMenuItems, drawingTypes, effectiveFillColor, extendEndpoints, extendRay, foldBaseModulation, getDrawingType, getNativeIndicator, handleAt, hitShapes, injectChromeStyles, inputDeltas, inputVisible, invertWrite, isBuiltinDrawingType, isDataUnavailableError, isExchangeTimezone, isLineLikeSeries, isNewerBar, isSameBar, isTickTimeframe, isTransparentStrokeColor, isVariableDurationTimeframe, joinMultiValue, labelLineHeight, legendActions, legendActionsProviderFor, legendCallouts, legendCalloutsProviderFor, lineSegmentIntersection, lineValueAt, magnifierTimeframeLabel, magnifierTimeframesBelow, matchFibPreset, matchSeriesAdapter, measureLines, mobilePlacement, namedFontSize, nativeIndicatorDescriptors, nativeIndicatorEntries, nativeIndicatorEntry, nativeIndicatorTypes, nativeInstanceChannel, normalizeSettingsRow, normalizeTimezone, onDrawingTypesChange, paneScaleAt, parseColor, parseColor2, parseMultiValue, parseTickTimeframe, pinPlotCanvas, pinnedTopbarActionIds, pointInBox, pointInCircle, pointInPolygon, priceAxisItems, priceFromUnit, priceInUnit, priceOnlyState, priceStyleApplies, priceUnits, readableText, registerChartType, registerDefaultEngine, registerDrawingAction, registerDrawingGroup, registerDrawingType, registerLegendAction, registerLegendCallout, registerNativeIndicator, registerRendererDefaults, registerRendererLayer, registerSeriesAdapter, registerShellDefaults, registerSidePanel, registerStatePersistence, registerSymbolRanking, registerWidgetAction, registerWidgetAttachment, rendererDefaults, rendererLayers, reportDrawingError, resetDrawingSettings, resolveEngines, resolveTimezone, resolveTopbarComposition, reviveDrawing, sameBarValues, scaleChoiceOf, scaleWrites, seriesAdapters, seriesInScale, seriesShownOn, settingsRowValueKeys, settingsRowVisible, settingsSectionOf, shapeContext, shapeFontSize, shapesBounds, shellDefaults, shownOnTimeframe, shownPriceStyle, sidePanels, stableSeriesId, statePersistenceHandlers, symbolRanking, textAngle, tickerModifierIds, timeAxisItems, timeframeBandOf, timeframeToMs, timezoneMenuRows, toolbarWithActions, topbarActionOverride, topbarHas, tzButtonLabel, tzMenuLabel, tzOffset, unregisterChartType, unregisterDefaultEngine, unregisterDrawingAction, unregisterDrawingGroup, unregisterDrawingType, unregisterLegendAction, unregisterLegendCallout, unregisterNativeIndicator, unregisterRendererDefaults, unregisterRendererLayer, unregisterSeriesAdapter, unregisterShellDefaults, unregisterSidePanel, unregisterStatePersistence, unregisterWidgetAction, unregisterWidgetAttachment, uprightLineAngle, usableShapes, widgetActions, widgetAttachments };

@@ -1,9 +1,9 @@
-import { M as MessageLike, i as MessageDescriptor, a as MessageArgs, L as LocalePack, b as LocalizationOptions, T as Translator } from './types-65q8U9PE.cjs';
-import { aN as FreeAxis, au as DrawingPoint, bN as ShapeBar, aC as DrawingStyle, aE as DrawingText, bK as SettingsField, bQ as ShapeContext, aA as DrawingShape, al as DrawingData, bu as Projector, aw as DrawingReadoutRow, bZ as SnapTarget, g as Drawing, h as SerializedDrawing, ao as DrawingHost, an as DrawingHit, bL as SettingsSchema, X as DrawingTypeKey, a1 as AnchorSlot, bC as SegmentGeometry, O as OHLCV, n as SymbolFacts, D as DataProvider, S as SymbolInfo, B as BarRange, U as Unsubscribe, bE as SeriesKind, d as VelaTheme } from './DataProvider-DZFGxCEb.cjs';
-import { h as DataControl, a as SidebarComposition } from './contributions-D_zmEYp-.cjs';
-import './side-panel-DwwhSFyU.cjs';
+import { M as MessageLike, i as MessageDescriptor, a as MessageArgs, L as LocalePack, b as LocalizationOptions, T as Translator } from './types-BHpzcb34.js';
+import { aN as FreeAxis, au as DrawingPoint, bN as ShapeBar, aC as DrawingStyle, aE as DrawingText, bK as SettingsField, bQ as ShapeContext, aA as DrawingShape, al as DrawingData, bu as Projector, aw as DrawingReadoutRow, bZ as SnapTarget, g as Drawing, h as SerializedDrawing, ao as DrawingHost, an as DrawingHit, bL as SettingsSchema, X as DrawingTypeKey, a1 as AnchorSlot, bC as SegmentGeometry, O as OHLCV, n as SymbolFacts, D as DataProvider, S as SymbolInfo, B as BarRange, U as Unsubscribe, bE as SeriesKind, e as VelaTheme, aW as InputSchema, I as InputValue, m as IndicatorStatus, b as VisibleRange } from './DataProvider-BqExFXCi.js';
+import { h as DataControl, a as SidebarComposition, a1 as NativeIndicatorOutput } from './contributions-iYwi7APd.js';
+import './side-panel-xfyl4Qih.js';
 import '@luxalgo/vela-ui/icons';
-import './keymap-vVl2PX49.cjs';
+import './keymap-E0Za7O4w.js';
 import '@luxalgo/vela-ui/palette';
 
 /** Values a message interpolates. */
@@ -945,7 +945,7 @@ interface SeriesDataEngineHost {
      *  a bar replay — entering and leaving replay REBUILDS the engine, so this never
      *  changes within one host's lifetime. */
     live: boolean;
-    /** The chart's trading session (`'regular'` | `'extended'`); undefined = regular /
+    /** The chart's trading session (`'regular'` | `'extended'` | `'all'`); undefined = regular /
      *  no session model. A session switch reloads the market and REBUILDS the engine,
      *  so this never changes within one host's lifetime. */
     session?: string;
@@ -1382,7 +1382,7 @@ interface SeriesAdapterContext {
     readonly ticker: string;
     /** Requested chart timeframe (e.g. `'100T'`). */
     readonly timeframe: string;
-    /** Trading session (`'regular'` | `'extended'`), when declared. */
+    /** Trading session (`'regular'` | `'extended'` | `'all'`), when declared. */
     readonly session?: string;
     /** Cached per-symbol metadata from the owning provider, when available. */
     symbolInfo(): Promise<SymbolInfo | undefined>;
@@ -1540,7 +1540,8 @@ interface RendererLayerInstance {
      * `basePainting: 'none'`. Called after `render` on every mounted layer that implements
      * it (chart-type and overlay alike); returning null (or omitting the method) is no
      * opinion. When several layers speak, each field keeps the strongest (smallest)
-     * request. Values are clamped by the renderer.
+     * request. Values are clamped by the renderer. Asked on data frames only: a pointer
+     * move that repaints a `repaintOnCursor` layer repaints no base, and does not ask.
      */
     modulateBase?(args: RendererLayerArgs): BasePaintingModulation | null;
     /** The renderer unmounted — release everything (the canvas itself is removed by the renderer). */
@@ -1551,12 +1552,16 @@ interface RendererLayerDefinition {
     /** The layer id — also its native-data channel (`setNativeData(id, …)` / `id + '-pending'`). */
     id: string;
     /** Stacking: `'below-data'` = behind the candles (reveal-under styles); `'above-data'` =
-     *  over the candles, under the chrome/axes. Default `'above-data'`. A layer owned by a
+     *  over the candles, under the chrome/axes; `'top'` = over every other layer, including
+     *  the ones their indicator raised above the candles (readouts and legends that must
+     *  stay readable). Default `'above-data'`. A layer owned by a
      *  native indicator (its type equals the layer id) follows that indicator's z key in
-     *  the pane stacking instead (`seriesOrder` / the object tree), mounting in front.
+     *  the pane stacking instead (`seriesOrder` / the object tree): the placement then
+     *  only says where a NEW indicator starts — in front of the candles, or behind them
+     *  for `'below-data'` — and the user restacks it from there.
      *  Either way the gridlines stay BELOW every layer (they live on the backdrop canvas
      *  at the bottom of the pile) — no stacking puts a layer behind the grid. */
-    placement?: 'below-data' | 'above-data';
+    placement?: 'below-data' | 'above-data' | 'top';
     /** Repaint this layer when the pointer moves (hover hit-testing UIs). Off by default:
      *  pointer moves normally repaint only the crosshair overlay, not the layers. */
     repaintOnCursor?: boolean;
@@ -1571,4 +1576,424 @@ declare function unregisterRendererLayer(id: string): void;
 /** Every registered layer definition (registration order). */
 declare function rendererLayers(): RendererLayerDefinition[];
 
-export { createDrawing as $, type AnchorSpec as A, type BarTransform as B, CalloutBase as C, type DrawingDefinition as D, type SettingsRowDescriptor as E, type FibEntryLine as F, GlyphStamp as G, HarmonicPattern as H, type IdentifiableKind as I, type SettingsRowInlineNumber as J, type SettingsRowSwatch as K, type SettingsRowValueKey as L, type MessageValues as M, type NormalizedSettingsRow as N, type SettingsRowWhen as O, PatternDrawing as P, type SettingsRowWidth as Q, RadialFib as R, type SettingsSelectOption as S, type SettingsValueRow as T, ShapeDrawing as U, type ShapeHandle as V, type ShellDefaults as W, TwoPointLine as X, UnknownDrawing as Y, chartType as Z, chartTypes as _, type BarsChange as a, createTranslator as a0, defineDrawing as a1, deserializeDrawing as a2, distToPolyline as a3, distToSegment as a4, drawingTypes as a5, extendRay as a6, getDrawingType as a7, handleAt as a8, isBuiltinDrawingType as a9, stableSeriesId as aA, tickerModifierIds as aB, timeframeToMs as aC, unregisterChartType as aD, unregisterDrawingGroup as aE, unregisterDrawingType as aF, unregisterRendererDefaults as aG, unregisterRendererLayer as aH, unregisterSeriesAdapter as aI, unregisterShellDefaults as aJ, withValues as aK, isTickTimeframe as aa, isVariableDurationTimeframe as ab, msg as ac, normalizeSettingsRow as ad, onDrawingTypesChange as ae, parseTickTimeframe as af, pointInBox as ag, pointInCircle as ah, pointInPolygon as ai, priceStyleApplies as aj, registerChartType as ak, registerDrawingGroup as al, registerDrawingType as am, registerLocale as an, registerRendererDefaults as ao, registerRendererLayer as ap, registerSeriesAdapter as aq, registerShellDefaults as ar, registeredLocales as as, rendererDefaults as at, rendererLayers as au, reviveDrawing as av, seriesAdapters as aw, settingsRowValueKeys as ax, shellDefaults as ay, shownPriceStyle as az, type BasePaintingModulation as b, type ChartTypeDefinition as c, type ChartTypeSettingsInstance as d, type ChartTypeSettingsSection as e, type ChartTypeSettingsSubsection as f, type ComputeContext as g, type DrawingGroupMeta as h, type DrawingTypeMeta as i, type FibLevel as j, FibLevels as k, FibRatios as l, type HarmonicRanges as m, PinnedLabel as n, type PlacementStep as o, type RatioBand as p, type RendererLayerArgs as q, type RendererLayerDefinition as r, type RendererLayerInstance as s, SegmentDrawing as t, type SeriesAdapter as u, type SeriesAdapterContext as v, type SeriesDataEngine as w, type SeriesDataEngineHost as x, type SettingsInlineControl as y, type SettingsRowCondition as z };
+/** One stored column: `values[i]` belongs to row `row0 + i`. */
+interface HeatmapColumnData {
+    readonly row0: number;
+    readonly values: Float32Array;
+}
+/** A span of column indices that changed, both ends included. */
+type HeatmapChange = readonly [lo: number, hi: number];
+/** The distribution of a grid's values, for a threshold control. */
+interface HeatmapHistogram {
+    min: number;
+    max: number;
+    /** How many sampled values fall in each of the equal-width bins between `min` and `max`. */
+    counts: number[];
+}
+declare class HeatmapGrid {
+    private step;
+    private origin;
+    private edges;
+    private bucket;
+    private aggregate;
+    private maxColumns;
+    private columnMs;
+    private cols;
+    /** The index of `cols[0]`. Indices are stable: older history arriving lowers it, and
+     *  dropping the oldest columns raises it, without renumbering the columns kept. */
+    private base;
+    private pooled;
+    private journal;
+    private listeners;
+    private ver;
+    private struct;
+    private rowLo;
+    private rowHi;
+    private sampled;
+    private warnedSpan;
+    constructor(options?: HeatmapGridOptions);
+    /** Apply options. Changing `rows` empties the grid: stored columns are bound to their lattice. */
+    configure(options: HeatmapGridOptions): void;
+    setRows(rows: HeatmapRows): void;
+    /** The number of rows with `edges`; `null` for stepped rows, which are unbounded. */
+    get rowCount(): number | null;
+    /** The row a price falls in. With `edges`, -1 outside them. */
+    rowOf(price: number): number;
+    /** A price as a continuous row coordinate: its integer part is the row, its fraction
+     *  how far up the row the price sits. With `edges`, -1 outside them. */
+    rowCoord(price: number): number;
+    /** The low price of a row (the high price of row `r` is `rowLow(r + 1)`). */
+    rowLow(row: number): number;
+    /** The rows that hold a value in at least one column, both ends included, or `null` when empty. */
+    rowExtent(): [number, number] | null;
+    /** Replace every column. */
+    set(columns: readonly HeatmapColumn[]): void;
+    /**
+     * Add columns, each at its place by `time`: a later one is appended, an earlier one
+     * joins the history, and one whose `time` is already held replaces that column. A live
+     * feed calls this for every snapshot — a repeated `time` updates the forming column.
+     */
+    add(columns: HeatmapColumn | readonly HeatmapColumn[]): void;
+    /** Drop every column that starts before `time`. */
+    trimBefore(time: number): void;
+    clear(): void;
+    /** Be told after the grid changed. Returns the unsubscribe. */
+    onChange(listener: () => void): () => void;
+    /** The number of columns. */
+    get size(): number;
+    /** Changes on every write. */
+    get version(): number;
+    /** Changes when columns were replaced or renumbered wholesale, so that nothing read
+     *  before can be patched. */
+    get structure(): number;
+    /** The index of the oldest column (the newest is `firstIndex + size - 1`). */
+    get firstIndex(): number;
+    get options(): {
+        bucket: HeatmapBucket;
+        aggregate: HeatmapAggregate;
+    };
+    /** When the column at an index starts. */
+    timeAt(index: number): number;
+    /**
+     * When the column at an index ends: its own `end`, else the next column's start, else
+     * (the newest column) its start plus one column's length. `fallbackMs` is that length
+     * when the grid has neither `columnMs` nor two columns to measure.
+     */
+    endAt(index: number, fallbackMs?: number): number;
+    /** The index of the last column that starts at or before `time` (`firstIndex - 1` when none does). */
+    indexAt(time: number): number;
+    /**
+     * The cell holding a time and a price, or `null` outside the columns or the rows.
+     * `fallbackMs` is how long the only column of a grid lasts when nothing says (see
+     * `endAt`); by default it has no end.
+     */
+    cellAt(time: number, price: number, fallbackMs?: number): HeatmapCell | null;
+    /** The value at a time and a price, or `null` where there is none. */
+    valueAt(time: number, price: number): number | null;
+    /**
+     * A column pooled over time: at `level` k, bucket `b` combines the columns of indices
+     * `[b * 2^k, (b + 1) * 2^k)` as the grid's `aggregate` says. Level 0 is the stored
+     * columns. `null` where no column exists.
+     */
+    column(level: number, bucket: number): HeatmapColumnData | null;
+    /**
+     * What changed after `version`: `null` for nothing, the spans of column indices that
+     * changed, or `'all'` when the change cannot be told apart (replaced data, or a version
+     * too old for the journal).
+     */
+    changedSince(version: number): HeatmapChange[] | 'all' | null;
+    /** Up to 65,536 of the grid's values, spread evenly over the columns. Empty cells are left out. */
+    sample(): Float32Array;
+    /** The distribution of the values, for a control that picks the scale's bounds. */
+    histogram(bins?: number): HeatmapHistogram;
+    /** Position in `cols` of the last column starting at or before `time` (-1 when none). */
+    private at;
+    private build;
+    private buildDense;
+    private buildSparse;
+    private pool;
+    private grow;
+    private trim;
+    /** Drop the `n` oldest columns. The columns kept keep their indices. */
+    private drop;
+    /** Record a change to the columns `[lo, hi]` and drop the pooled columns built from them. */
+    private mark;
+    private log;
+    private touchAll;
+    private notify;
+}
+
+/**
+ * The vertical axis of a heatmap: how prices fall into rows.
+ *
+ * - `{ step, origin? }` — rows of equal height. Row `r` covers
+ *   `[origin + r * step, origin + (r + 1) * step)`. The lattice is unbounded: a column
+ *   stores only the rows it has values for.
+ * - `{ edges }` — rows of any height, for values that sit at irregular prices (strikes).
+ *   `edges` is ascending and holds one more entry than there are rows.
+ */
+type HeatmapRows = {
+    step: number;
+    origin?: number;
+} | {
+    edges: ArrayLike<number>;
+};
+/**
+ * One column of a heatmap: the values at one moment. Give the values in ONE of three forms.
+ *
+ * - `values` (dense): one value per row, lowest price first. With stepped rows, `from` is
+ *   the price of the first value's row (default: the rows' origin). With `edges`, the
+ *   values line up with the rows.
+ * - `levels` (sparse): alternating `price, value, price, value, …`.
+ * - `prices` + `sizes` (sparse): the same pairs as two arrays.
+ *
+ * Sparse values are put in their rows for you; several values in one row combine as the
+ * grid's `bucket` says. `NaN` (or a missing row) means "no value": such a cell paints
+ * nothing and reads as empty under the pointer, which is different from a zero.
+ */
+interface HeatmapColumn {
+    /** When the column starts, in epoch milliseconds. */
+    time: number;
+    /** When it ends. Default: the next column's `time`. */
+    end?: number;
+    values?: ArrayLike<number>;
+    from?: number;
+    levels?: ArrayLike<number>;
+    prices?: ArrayLike<number>;
+    sizes?: ArrayLike<number>;
+}
+/** How several sparse values that land in one row combine. */
+type HeatmapBucket = 'sum' | 'max' | 'last';
+/**
+ * How columns combine when the chart is zoomed out so far that several share one pixel.
+ * `'max'` keeps the value farthest from zero, so a thin wall stays visible; `'mean'`
+ * averages; `'last'` keeps the newest.
+ */
+type HeatmapAggregate = 'max' | 'mean' | 'last';
+/** Options of a {@link HeatmapGrid}. */
+interface HeatmapGridOptions {
+    rows?: HeatmapRows;
+    /** Default `'sum'`. */
+    bucket?: HeatmapBucket;
+    /** Default `'max'`. */
+    aggregate?: HeatmapAggregate;
+    /** Keep at most this many columns: the oldest are dropped as newer ones arrive. */
+    maxColumns?: number;
+    /** How long the newest column lasts when it has no `end`, in milliseconds. Default: the
+     *  gap between the two newest columns, else one chart bar. */
+    columnMs?: number;
+}
+/** One cell, as the pointer readout and `HeatmapGrid.cellAt` report it. */
+interface HeatmapCell {
+    /** The column's span, in epoch milliseconds. */
+    time: number;
+    end: number;
+    /** The row's price span. */
+    low: number;
+    high: number;
+    /** The cell's value, or `null` for an empty cell. */
+    value: number | null;
+}
+/** The names of the built-in color ramps. The last four are diverging: their middle is the
+ *  neutral color, for signed values. */
+type HeatmapPaletteName = 'viridis' | 'magma' | 'inferno' | 'plasma' | 'cividis' | 'turbo' | 'ice' | 'fire' | 'mono' | 'redblue' | 'redgreen' | 'coolwarm' | 'spectral';
+/** A color at a position of a ramp (`at` runs from 0, the low end, to 1). */
+interface HeatmapColorStop {
+    at: number;
+    color: string;
+}
+/** A color ramp, low values first: a built-in name, evenly spaced colors, or explicit stops.
+ *  Colors are hex or `rgb()`/`rgba()` strings; an alpha fades the ramp. */
+type HeatmapPalette = HeatmapPaletteName | readonly string[] | readonly HeatmapColorStop[];
+/** How a value is curved before it meets the ramp. `'sqrt'` and `'log'` give small values
+ *  more of the ramp; both keep the sign of a negative value. */
+type HeatmapTransform = 'linear' | 'sqrt' | 'log' | {
+    pow: number;
+};
+/**
+ * How values become colors.
+ *
+ * Without `mid` the scale is sequential: `min` maps to the low end of the ramp and `max` to
+ * its high end. With `mid` it is diverging, for signed values: `mid` sits at the middle of
+ * the ramp, `max` is the distance from `mid` that reaches either end, and `min` the
+ * distance under which a value stays at the middle.
+ *
+ * A bound you leave out is read from the data (see `robust`).
+ */
+interface HeatmapScale {
+    /** Default `'viridis'`, or `'redblue'` with `mid`. */
+    palette?: HeatmapPalette;
+    /** Read the ramp from its high end. */
+    reverse?: boolean;
+    /** Default `'linear'`. */
+    transform?: HeatmapTransform;
+    min?: number;
+    max?: number;
+    /** The neutral value of a diverging scale (usually 0). */
+    mid?: number;
+    /**
+     * Where an automatic bound is read in the data, as quantiles from 0 to 1. Default
+     * `[0.02, 0.98]`, which keeps a few extreme values from flattening every other color.
+     * `false` uses the smallest and the largest value.
+     */
+    robust?: readonly [number, number] | false;
+    /** Cut the ramp into this many flat color classes (2 or more). Default: continuous. */
+    steps?: number;
+    /** What a value under `min` does: take the lowest color (`'clamp'`, default) or paint
+     *  nothing (`'hide'`), which makes `min` a threshold. */
+    below?: 'clamp' | 'hide';
+    /** What a value over `max` does: take the highest color (`'clamp'`, default) or paint nothing. */
+    above?: 'clamp' | 'hide';
+    /**
+     * Two ramps split at a price: cells above it use `palette`, cells below it use
+     * `split.below`. `at: 'last'` follows the chart's latest price.
+     */
+    split?: {
+        at: number | 'last';
+        below: HeatmapPalette;
+    };
+}
+/**
+ * How a cell is drawn.
+ * - `'tiles'` fills it.
+ * - `'smooth'` blends each row into the next, for continuous bands; columns stay distinct.
+ * - `'surface'` blends in both directions, for a continuous field.
+ * - `'beads'` draws a dash whose thickness grows with the value.
+ * - `'dots'` draws a disc whose size grows with the value.
+ * - `'ellipses'` draws a soft-edged ellipse as wide as the cell and as tall as the value
+ *   makes it: flat for a small value, round for a large one, whose edge then reaches into
+ *   the cells beside it so that a run of large values reads as one band.
+ */
+type HeatmapMark = 'tiles' | 'smooth' | 'surface' | 'beads' | 'dots' | 'ellipses';
+/**
+ * Lines where the values cross a level, drawn over the cells. Give the `levels`, or a
+ * `step` for a line at every multiple of it.
+ */
+interface HeatmapContours {
+    /** Up to 8 values. */
+    levels?: readonly number[];
+    step?: number;
+    /** Default: the chart's text color. */
+    color?: string;
+    /** In pixels, 1 to 3. Default 1. */
+    width?: number;
+}
+/** A corner of the heatmap's pane. */
+type HeatmapCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+/** The look of a heatmap. Every member is optional. */
+interface HeatmapView {
+    /** Default `'tiles'`. */
+    mark?: HeatmapMark;
+    scale?: HeatmapScale;
+    /** 0 to 1. Default 1. */
+    opacity?: number;
+    /** Space between cells in pixels: one number, or `[between columns, between rows]`.
+     *  Applied where cells are large enough to keep most of their area. Default 0. */
+    gap?: number | readonly [number, number];
+    /** Run the newest column on to the right edge of the chart. */
+    extendLast?: boolean;
+    /** Lines where the values cross a level (a zero line on signed values, isolines). */
+    contours?: HeatmapContours;
+    /** How a value reads in cell labels, the pointer readout and the color bar. Default: an
+     *  abbreviated number in the chart's locale. */
+    format?: (value: number) => string;
+    /** Print each cell's value inside it, where the cell has room. */
+    labels?: boolean | {
+        color?: string;
+    };
+    /** Bars of the newest column against the right edge. `width` is the share of the plot's
+     *  width the largest value takes (default 0.12). */
+    profile?: boolean | {
+        width?: number;
+    };
+    /** A legend of the color scale in a corner of the pane (default `'top-right'`). */
+    colorbar?: boolean | {
+        position?: HeatmapCorner;
+        title?: MessageLike;
+    };
+    /** What the pointer shows over a cell: a one-line readout (default), a magnified card of
+     *  the cells around it, or nothing. */
+    hover?: 'readout' | 'magnifier' | 'none';
+    /** The painter. `'auto'` (default) uses the GPU when the device has one and the plain
+     *  canvas painter otherwise; the other two force one. */
+    backend?: 'auto' | 'webgl2' | 'canvas2d';
+}
+/** What a heatmap's data source is given when its heatmap starts on a chart. */
+interface HeatmapSourceContext {
+    /** The heatmap's indicator id on the chart. */
+    readonly id: string;
+    readonly symbol: string;
+    readonly timeframe: string;
+    /** Whether the chart streams live data (false during a bar replay). */
+    readonly live: boolean;
+    readonly session?: string;
+    /** The heatmap's data: write columns here. */
+    readonly grid: HeatmapGrid;
+    /** The current values of the definition's `inputs`. */
+    readonly inputs: Readonly<Record<string, InputValue>>;
+    /** The chart's bars (always current). */
+    bars(): readonly OHLCV[];
+    /** The chart's market-data access. */
+    readonly data: DataControl;
+    fetchSeries?(symbol: string, timeframe: string, range: BarRange): Promise<OHLCV[]>;
+    subscribeSeries?(symbol: string, timeframe: string, onBar: (bar: OHLCV) => void): Unsubscribe;
+    /** Change part of the look from the data side (a scale bound a server sent). It wins
+     *  over the definition's `view` until the heatmap stops. A `scale` patch changes the
+     *  members it names and keeps the others. */
+    setView(patch: HeatmapView): void;
+    /**
+     * Series, lines and levels to draw with the heatmap, as a native indicator emits them
+     * (a line through each column's largest value, a level the cells cross). Series are
+     * index-aligned to `bars()`.
+     *
+     * Call it inside `source()` with every series the heatmap will have, their values
+     * `null` while the data is on its way: the first output decides which series exist,
+     * and later calls update their values.
+     */
+    emit(output: NativeIndicatorOutput): void;
+    /** The legend row's status: `'loading'`, `'live'` or `'idle'`. */
+    setStatus(status: IndicatorStatus): void;
+}
+/** The hooks a data source may return. All are optional. */
+interface HeatmapSource {
+    /** The chart's bars changed: a tick, a new bar, older history. */
+    onBars?(): void;
+    /** The visible time range changed (debounced): load what scrolled into view. */
+    onViewport?(range: VisibleRange): void;
+    /** The user changed a setting. */
+    onInputs?(inputs: Readonly<Record<string, InputValue>>): void;
+    /** The heatmap was hidden: pause timers and streams. */
+    suspend?(): void;
+    resume?(): void;
+    /** The heatmap was removed, or the chart switched market: release everything. */
+    stop?(): void;
+}
+/** A heatmap type, as `defineHeatmap` registers it. */
+interface HeatmapDefinition {
+    /** The type key: what `chart.addNativeIndicator(type)` takes. Namespace it (`'acme.depth'`). */
+    type: string;
+    /** The name in the indicator picker, the legend and the settings dialog. */
+    title: MessageLike;
+    shortTitle?: MessageLike;
+    /** `'price'` (default) paints over the price pane; `'new'` gives the heatmap a pane of its own. */
+    pane?: 'price' | 'new';
+    /** Where a new heatmap sits against the candles: `'behind'` (default) or `'front'`. The
+     *  user can restack it afterwards like any indicator. */
+    placement?: 'behind' | 'front';
+    /** Allow several instances on one chart. */
+    multiInstance?: boolean;
+    /** `false` keeps the type out of the indicator picker. */
+    catalog?: boolean;
+    /** The settings the dialog shows. */
+    inputs?: readonly InputSchema[];
+    /** The rows, the way sparse values combine, and what is kept. A function reads the settings. */
+    grid?: HeatmapGridOptions | ((inputs: Readonly<Record<string, InputValue>>) => HeatmapGridOptions);
+    /** The look. A function reads the settings, so a setting can pick a palette or a mark. */
+    view?: HeatmapView | ((inputs: Readonly<Record<string, InputValue>>) => HeatmapView);
+    /** Whether the heatmap applies to a symbol (it may need data a provider lacks). */
+    isSupported?(symbol: string, data: DataControl): boolean | Promise<boolean>;
+    /** Called when the heatmap starts on a chart: fill `ctx.grid`, and return the hooks to follow the chart. */
+    source(ctx: HeatmapSourceContext): HeatmapSource | void;
+}
+
+/**
+ * Register a heatmap type. Add it to a chart with `chart.addNativeIndicator(type)`; it then
+ * has a legend row, a settings dialog (its `inputs`), a place in the object tree and in
+ * saved layouts, like any indicator. Returns the function that unregisters it.
+ *
+ * Register before the charts are built: a chart picks up the layers registered when it mounts.
+ */
+declare function defineHeatmap(def: HeatmapDefinition): () => void;
+
+/** The built-in ramp names. */
+declare const HEATMAP_PALETTES: readonly HeatmapPaletteName[];
+/** A ramp as stops sorted by position. */
+declare function paletteStops(palette: HeatmapPalette): HeatmapColorStop[];
+/**
+ * A ramp as `LUT_SIZE` colors: 4 bytes each, red, green, blue and (unmultiplied) alpha.
+ * Colors blend with their alpha taken into account, so a ramp that fades to transparent
+ * does not darken on the way.
+ */
+declare function buildLut(palette: HeatmapPalette, reverse?: boolean): Uint8Array;
+
+export { type RendererLayerDefinition as $, type AnchorSpec as A, type BarTransform as B, CalloutBase as C, type DrawingDefinition as D, type HeatmapHistogram as E, type FibEntryLine as F, GlyphStamp as G, HEATMAP_PALETTES as H, type HeatmapMark as I, type HeatmapPalette as J, type HeatmapPaletteName as K, type HeatmapRows as L, type HeatmapScale as M, type HeatmapSource as N, type HeatmapSourceContext as O, type HeatmapTransform as P, type HeatmapView as Q, type IdentifiableKind as R, type SettingsSelectOption as S, type MessageValues as T, type NormalizedSettingsRow as U, PatternDrawing as V, PinnedLabel as W, type PlacementStep as X, RadialFib as Y, type RatioBand as Z, type RendererLayerArgs as _, type BarsChange as a, tickerModifierIds as a$, type RendererLayerInstance as a0, SegmentDrawing as a1, type SeriesAdapter as a2, type SeriesAdapterContext as a3, type SeriesDataEngine as a4, type SeriesDataEngineHost as a5, type SettingsInlineControl as a6, type SettingsRowCondition as a7, type SettingsRowDescriptor as a8, type SettingsRowInlineNumber as a9, isTickTimeframe as aA, isVariableDurationTimeframe as aB, msg as aC, normalizeSettingsRow as aD, onDrawingTypesChange as aE, parseTickTimeframe as aF, pointInBox as aG, pointInCircle as aH, pointInPolygon as aI, priceStyleApplies as aJ, registerChartType as aK, registerDrawingGroup as aL, registerDrawingType as aM, registerLocale as aN, registerRendererDefaults as aO, registerRendererLayer as aP, registerSeriesAdapter as aQ, registerShellDefaults as aR, registeredLocales as aS, rendererDefaults as aT, rendererLayers as aU, reviveDrawing as aV, seriesAdapters as aW, settingsRowValueKeys as aX, shellDefaults as aY, shownPriceStyle as aZ, stableSeriesId as a_, type SettingsRowSwatch as aa, type SettingsRowValueKey as ab, type SettingsRowWhen as ac, type SettingsRowWidth as ad, type SettingsValueRow as ae, ShapeDrawing as af, type ShapeHandle as ag, type ShellDefaults as ah, TwoPointLine as ai, UnknownDrawing as aj, chartType as ak, chartTypes as al, createDrawing as am, createTranslator as an, defineDrawing as ao, defineHeatmap as ap, deserializeDrawing as aq, distToPolyline as ar, distToSegment as as, drawingTypes as at, extendRay as au, getDrawingType as av, handleAt as aw, buildLut as ax, paletteStops as ay, isBuiltinDrawingType as az, type BasePaintingModulation as b, timeframeToMs as b0, unregisterChartType as b1, unregisterDrawingGroup as b2, unregisterDrawingType as b3, unregisterRendererDefaults as b4, unregisterRendererLayer as b5, unregisterSeriesAdapter as b6, unregisterShellDefaults as b7, withValues as b8, type ChartTypeDefinition as c, type ChartTypeSettingsInstance as d, type ChartTypeSettingsSection as e, type ChartTypeSettingsSubsection as f, type ComputeContext as g, type DrawingGroupMeta as h, type DrawingTypeMeta as i, type FibLevel as j, FibLevels as k, FibRatios as l, HarmonicPattern as m, type HarmonicRanges as n, type HeatmapAggregate as o, type HeatmapBucket as p, type HeatmapCell as q, type HeatmapChange as r, type HeatmapColorStop as s, type HeatmapColumn as t, type HeatmapColumnData as u, type HeatmapContours as v, type HeatmapCorner as w, type HeatmapDefinition as x, HeatmapGrid as y, type HeatmapGridOptions as z };

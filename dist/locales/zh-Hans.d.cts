@@ -1,4 +1,4 @@
-import { L as LocalePack } from '../types-65q8U9PE.cjs';
+import { L as LocalePack } from '../types-BHpzcb34.cjs';
 
 declare const zhHans: LocalePack;
 

@@ -1,12 +1,12 @@
-import { V as Vela, W as WidgetContext, T as TopbarComposition, ag as SidePanelButton, a3 as PanelDockView } from './contributions-740IagNI.js';
-export { C as CellStateContext, k as ContextMenuPointer, b4 as DEFAULT_PANEL_ORDER, E as ExternalIndicatorEntry, K as FullscreenControl, a2 as OVERRIDABLE_TOPBAR_IDS, b5 as ResolvedTopbarComposition, b6 as SIDEBAR_ACTIONS_SLOT, ab as SIDEBAR_DEFAULT_BOTTOM, ac as SIDEBAR_DEFAULT_TOP, b7 as SIDEBAR_PANELS_SLOT, b8 as SIDEBAR_SEPARATOR, ah as SidePanelDescriptor, ai as SidePanelHandle, a as SidebarComposition, ak as SidebarControl, b9 as SidebarLayout, ba as SidebarSource, al as StatePersistenceHandler, ap as SymbolRankingHook, bb as TOPBAR_BUILTIN_IDS, bc as TOPBAR_DEFAULT_LEFT, bd as TOPBAR_DEFAULT_RIGHT, av as WidgetActionDescriptor, aw as WidgetActionTarget, ax as WidgetAttachment, ay as composeSidebar, be as pinnedTopbarActionIds, aL as registerSidePanel, aM as registerStatePersistence, aN as registerSymbolRanking, aO as registerWidgetAction, aP as registerWidgetAttachment, bf as resolveTopbarComposition, aR as sidePanels, aS as statePersistenceHandlers, aT as symbolRanking, aU as topbarActionOverride, bg as topbarHas, a_ as unregisterSidePanel, a$ as unregisterStatePersistence, b0 as unregisterWidgetAction, b1 as unregisterWidgetAttachment, b2 as widgetActions, b3 as widgetAttachments } from './contributions-740IagNI.js';
-import { c as VelaOptions, f as MarketSession, H as DataWindowReadout } from './DataProvider-BRarvkaE.js';
-import { c as VelaShellOptions, W as WidgetHistory, b as RangePreset, f as WorkspaceState, a as StatuslinePart, P as PanelsState } from './statusline-model-CvS8utqq.js';
-export { B as Bottombar, m as BottombarOptions, C as CellState, g as ChartState, D as DrawingToolsState, I as IndicatorLoader, n as IndicatorManifest, o as IndicatorManifestEntry, p as RANGE_PRESETS, R as ResolvedIndicator, h as SYMBOL_PICKER_DEFAULT_CATEGORIES, q as SymbolPicker, i as SymbolPickerCategory, j as SymbolPickerConfig, r as SymbolPickerOptions, V as VelaStorage, t as WidgetStorage, k as decodeState, l as encodeState, u as filterSymbols, v as localStorageAdapter, w as resolveIndicators, s as sanitizeState } from './statusline-model-CvS8utqq.js';
-import { a as KeymapManager } from './keymap-BSdeRwJa.js';
-import { T as Translator, b as LocalizationOptions, c as LocaleChangedEvent, M as MessageLike, i as MessageDescriptor } from './types-65q8U9PE.js';
-import { d as SidePanel } from './side-panel-ERS2HYFB.js';
-export { C as CONTEXT_MENU_BUILTIN_ORDER, D as DEFAULT_PANEL_MAX_WIDTH, a as DEFAULT_PANEL_MIN_WIDTH, b as DEFAULT_PANEL_WIDTH, S as SidePanelOptions, c as clampPanelWidth } from './side-panel-ERS2HYFB.js';
+import { V as Vela, W as WidgetContext, T as TopbarComposition, ag as SidePanelButton, a3 as PanelDockView } from './contributions-iYwi7APd.js';
+export { C as CellStateContext, k as ContextMenuPointer, b4 as DEFAULT_PANEL_ORDER, E as ExternalIndicatorEntry, K as FullscreenControl, a2 as OVERRIDABLE_TOPBAR_IDS, b5 as ResolvedTopbarComposition, b6 as SIDEBAR_ACTIONS_SLOT, ab as SIDEBAR_DEFAULT_BOTTOM, ac as SIDEBAR_DEFAULT_TOP, b7 as SIDEBAR_PANELS_SLOT, b8 as SIDEBAR_SEPARATOR, ah as SidePanelDescriptor, ai as SidePanelHandle, a as SidebarComposition, ak as SidebarControl, b9 as SidebarLayout, ba as SidebarSource, al as StatePersistenceHandler, ap as SymbolRankingHook, bb as TOPBAR_BUILTIN_IDS, bc as TOPBAR_DEFAULT_LEFT, bd as TOPBAR_DEFAULT_RIGHT, av as WidgetActionDescriptor, aw as WidgetActionTarget, ax as WidgetAttachment, ay as composeSidebar, be as pinnedTopbarActionIds, aL as registerSidePanel, aM as registerStatePersistence, aN as registerSymbolRanking, aO as registerWidgetAction, aP as registerWidgetAttachment, bf as resolveTopbarComposition, aR as sidePanels, aS as statePersistenceHandlers, aT as symbolRanking, aU as topbarActionOverride, bg as topbarHas, a_ as unregisterSidePanel, a$ as unregisterStatePersistence, b0 as unregisterWidgetAction, b1 as unregisterWidgetAttachment, b2 as widgetActions, b3 as widgetAttachments } from './contributions-iYwi7APd.js';
+import { c as VelaOptions, M as MarketSession, H as DataWindowReadout } from './DataProvider-BqExFXCi.js';
+import { c as VelaShellOptions, W as WidgetHistory, b as RangePreset, f as WorkspaceState, a as StatuslinePart, P as PanelsState } from './statusline-model-BRxV7BNu.js';
+export { B as Bottombar, m as BottombarOptions, C as CellState, g as ChartState, D as DrawingToolsState, I as IndicatorLoader, n as IndicatorManifest, o as IndicatorManifestEntry, p as RANGE_PRESETS, R as ResolvedIndicator, h as SYMBOL_PICKER_DEFAULT_CATEGORIES, q as SymbolPicker, i as SymbolPickerCategory, j as SymbolPickerConfig, r as SymbolPickerOptions, V as VelaStorage, t as WidgetStorage, k as decodeState, l as encodeState, u as filterSymbols, v as localStorageAdapter, w as resolveIndicators, s as sanitizeState } from './statusline-model-BRxV7BNu.js';
+import { a as KeymapManager } from './keymap-E0Za7O4w.js';
+import { T as Translator, b as LocalizationOptions, c as LocaleChangedEvent, M as MessageLike, i as MessageDescriptor } from './types-BHpzcb34.js';
+import { d as SidePanel } from './side-panel-xfyl4Qih.js';
+export { C as CONTEXT_MENU_BUILTIN_ORDER, D as DEFAULT_PANEL_MAX_WIDTH, a as DEFAULT_PANEL_MIN_WIDTH, b as DEFAULT_PANEL_WIDTH, S as SidePanelOptions, c as clampPanelWidth } from './side-panel-xfyl4Qih.js';
 import '@luxalgo/vela-ui/theme';
 
 interface VelaWidgetOptions extends VelaOptions, VelaShellOptions {
@@ -242,8 +242,9 @@ type StatuslineReadout = 'ohlc' | 'value';
 /** The market session states the status badge can wear. Crypto venues trade
  *  continuously and stay 'open'; the full vocabulary is ready for providers that
  *  carry a session model (equities RTH/ETH, exchange holidays). Overnight roll
- *  tapes wear the single 'extended' state — they have no pre/post split. */
-type MarketStatus = 'open' | 'pre' | 'post' | 'extended' | 'closed' | 'holiday';
+ *  tapes wear the single 'extended' state — they have no pre/post split. 'overnight'
+ *  is the open time of an all-hours tape outside the extended one. */
+type MarketStatus = 'open' | 'pre' | 'post' | 'extended' | 'overnight' | 'closed' | 'holiday';
 /** Host hooks behind the right-click action menu. Part toggles route through the host
  *  (never straight into {@link Statusline.setPartVisible}) so its persistence and
  *  style-link mirroring follow; the chart toggle reaches the renderer the host owns. */

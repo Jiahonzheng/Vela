@@ -1,5 +1,5 @@
-import { K as Millis, aW as InputSchema, aR as IndicatorMeta, S as SymbolInfo, i as PriceStyle, O as OHLCV, B as BarRange, I as InputValue, s as IndicatorModel, r as MoveTarget, M as MarketDataFeed, D as DataProvider, P as ProviderInfo, a as SymbolDescriptor, Z as ProviderCapabilities, b as VisibleRange, U as Unsubscribe, bh as PaneAxis, bG as SeriesSpec, aL as Fill, a4 as Background, bs as PriceLine, ar as DrawingLine, ak as DrawingBox, aq as DrawingLabel, av as DrawingPolyline, as as DrawingLinefill, aD as DrawingTable, m as IndicatorStatus, h as SerializedDrawing, n as SymbolFacts, d as VelaTheme, X as DrawingTypeKey, Q as SnapMode, at as DrawingMode, F as MarkClickEvent, j as IChartRenderer, R as RendererCapabilities, u as LegendActionView, v as DrawingActionView, w as LegendCalloutView, C as CrosshairEvent, y as ClickEvent, A as AxisLongPressEvent, H as DataWindowReadout, e as SymbolPickerFn, W as WallClock, cm as PaneInfo, aG as DrawingsOption, ay as DrawingSeriesGateway, cn as DrawingToolDefaults, co as DrawingToolTemplate, g as Drawing, aw as DrawingReadoutRow, aB as DrawingSnapSource, z as TimelineMark, E as MarkGroup, c as VelaOptions, a0 as AddIndicatorOptions, bg as MarketSwitch, $ as MarketSnapshot, V as VisibleRangePreset } from './DataProvider-DZFGxCEb.cjs';
-import { M as MessageLike, T as Translator, c as LocaleChangedEvent, b as LocalizationOptions } from './types-65q8U9PE.cjs';
+import { K as Millis, aW as InputSchema, aR as IndicatorMeta, S as SymbolInfo, i as PriceStyle, O as OHLCV, B as BarRange, I as InputValue, s as IndicatorModel, r as MoveTarget, d as MarketDataFeed, D as DataProvider, P as ProviderInfo, a as SymbolDescriptor, Z as ProviderCapabilities, bh as PaneAxis, bG as SeriesSpec, aL as Fill, a4 as Background, bs as PriceLine, ar as DrawingLine, ak as DrawingBox, aq as DrawingLabel, av as DrawingPolyline, as as DrawingLinefill, aD as DrawingTable, b as VisibleRange, U as Unsubscribe, m as IndicatorStatus, h as SerializedDrawing, n as SymbolFacts, e as VelaTheme, X as DrawingTypeKey, Q as SnapMode, at as DrawingMode, F as MarkClickEvent, j as IChartRenderer, R as RendererCapabilities, u as LegendActionView, v as DrawingActionView, w as LegendCalloutView, C as CrosshairEvent, y as ClickEvent, A as AxisLongPressEvent, H as DataWindowReadout, f as SymbolPickerFn, W as WallClock, cm as PaneInfo, aG as DrawingsOption, ay as DrawingSeriesGateway, cn as DrawingToolDefaults, co as DrawingToolTemplate, g as Drawing, aw as DrawingReadoutRow, aB as DrawingSnapSource, z as TimelineMark, E as MarkGroup, c as VelaOptions, a0 as AddIndicatorOptions, bg as MarketSwitch, $ as MarketSnapshot, V as VisibleRangePreset } from './DataProvider-B1zyaKEE.cjs';
+import { M as MessageLike, T as Translator, c as LocaleChangedEvent, b as LocalizationOptions } from './types-BHpzcb34.cjs';
 
 /**
  * A strategy's broker state at ONE bar — the flat summary a host reads while a script
@@ -178,13 +178,14 @@ interface ExecutionMarket {
      *  receives are already the style's view — this is metadata, not a request to
      *  transform. Optional; engines may ignore it. */
     chartStyle?: PriceStyle;
-    /** The chart's trading session (`'regular'` | `'extended'`); undefined = regular /
+    /** The chart's trading session (`'regular'` | `'extended'` | `'all'`); undefined = regular /
      *  no session model. The BARS an execution receives are already that session's —
      *  this is metadata, for session-aware built-ins or data the engine obtains outside
      *  the gateway. A session switch stops every execution and starts new ones, so this
      *  never changes within one execution. It follows the chart's setting, not the
-     *  symbol: a market without sessions may still carry one. Optional; engines may
-     *  ignore it. */
+     *  symbol: a market without sessions may still carry one — except `'all'`, which
+     *  only arrives for a symbol that declares `session_all` (elsewhere the chart runs,
+     *  and reports, `'extended'`). Optional; engines may ignore it. */
     session?: string;
 }
 /**
@@ -548,7 +549,7 @@ interface NativeIndicatorContext {
     /** Whether the chart streams live data. False during a bar replay — entering and
      *  leaving replay RESTARTS the indicator, so this never changes within one context. */
     readonly live: boolean;
-    /** The chart's trading session (`'regular'` | `'extended'`); undefined = regular /
+    /** The chart's trading session (`'regular'` | `'extended'` | `'all'`); undefined = regular /
      *  no session model. A session switch reloads the market and RESTARTS the
      *  indicator, so this never changes within one context's lifetime. */
     readonly session?: string;

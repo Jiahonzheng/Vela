@@ -1,4 +1,4 @@
-import { M as MessageLike, T as Translator, m as TextDirection, b as LocalizationOptions } from './types-65q8U9PE.cjs';
+import { M as MessageLike, T as Translator, m as TextDirection, b as LocalizationOptions } from './types-BHpzcb34.js';
 import { ThemeSettings, UiTheme } from '@luxalgo/vela-ui/theme';
 
 /**
@@ -2739,11 +2739,14 @@ type VisibleRangePreset = '1D' | '1W' | '1M' | '3M' | '6M' | '1Y' | '5Y' | 'YTD'
 type ProviderName = string;
 /**
  * Which trading session the chart shows, on markets that have one: `regular` = RTH
- * (09:30–16:00 for US equities), `extended` = ETH (pre/post-market included). The
- * provider owns the actual filtering — the flag rides every data request. Meaningless
- * (and ignored end-to-end) on continuous markets like crypto.
+ * (09:30–16:00 for US equities), `extended` = ETH (pre/post-market included), `all` =
+ * every session the market trades, including any outside the extended tape (an overnight
+ * session). The provider owns the actual filtering — the flag rides every data request.
+ * `all` exists only on a symbol whose metadata declares `session_all`; anywhere else it
+ * shows, and requests, the extended tape. Meaningless (and ignored end-to-end) on
+ * continuous markets like crypto.
  */
-type MarketSession = 'regular' | 'extended';
+type MarketSession = 'regular' | 'extended' | 'all';
 /** How the chart obtains its candles. */
 interface MarketConfig {
     /** The market's symbol. A bare ticker (`'BTCUSDT'`) resolves against the registered
@@ -2800,7 +2803,8 @@ interface MarketSnapshot {
     provider?: ProviderName;
     timeframe?: string;
     bars?: number;
-    /** The shown trading session — undefined = the provider's default (regular). */
+    /** The chosen trading session — undefined = the provider's default (regular). `all`
+     *  on a symbol that declares no `session_all` shows the extended one. */
     session?: MarketSession;
     offline: boolean;
 }
@@ -3120,15 +3124,15 @@ interface AddIndicatorOptions {
 interface SymbolInfo {
     ticker: string;
     /**
-     * The market's IANA time zone (`'America/New_York'`, `'Etc/UTC'`): the zone `session`
-     * and `session_extended` are written in, and the zone the "exchange" display time zone
-     * follows. Absent or empty ⇒ `'Etc/UTC'`.
+     * The market's IANA time zone (`'America/New_York'`, `'Etc/UTC'`): the zone `session`,
+     * `session_extended` and `session_all` are written in, and the zone the "exchange"
+     * display time zone follows. Absent or empty ⇒ `'Etc/UTC'`.
      */
     timezone?: string;
     /**
      * The regular trading hours, `HHMM-HHMM` in {@link timezone} (`'0930-1600'`; `2400` is
      * the end of the day). Any other non-empty value marks a market with sessions (the
-     * regular/extended toggle, the calendar-driven market status) but shades nothing.
+     * session toggle, the calendar-driven market status) but shades nothing.
      * `'24x7'`, empty or absent ⇒ a continuous market.
      */
     session?: string;
@@ -3138,6 +3142,14 @@ interface SymbolInfo {
      * trading day runs from evening to evening. Absent ⇒ the whole civil day.
      */
     session_extended?: string;
+    /**
+     * The whole tape with every session, `HHMM-HHMM` in {@link timezone}, containing the
+     * `session_extended` window. It may wrap midnight (`'2100-2000'`): the trading day then
+     * starts the evening before. Declaring it offers the `all` session choice for the symbol.
+     * Absent ⇒ the market trades nothing beyond `session_extended`: `all` is not offered,
+     * and a chart asked for it shows the extended tape.
+     */
+    session_all?: string;
     /**
      * The timeframes the source serves for this symbol. Timeframe strings use the uppercase
      * canonical form: `'1D'` (or `'D'`), `'W'`, `'1M'` (or `'M'`), `'3M'`, `'12M'`, or bare
@@ -3210,9 +3222,10 @@ interface BarRange {
     /** Max bars. */
     limit?: number;
     /**
-     * Trading session to serve (`'regular'` | `'extended'`) — rides every request on
-     * markets that have sessions; absent = the provider's default. A provider without
-     * a session concept ignores it.
+     * Trading session to serve (`'regular'` | `'extended'` | `'all'`) — rides every request
+     * on markets that have sessions; absent = the provider's default. A provider without
+     * a session concept ignores it. `'all'` is only asked for a symbol whose
+     * {@link SymbolInfo.session_all} is declared.
      */
     session?: string;
 }
@@ -3408,7 +3421,8 @@ interface DataProvider {
      * source — the single market-time truth for session-anchored consumers (market-status
      * badges, session profiles), which must never recompute a holiday themselves.
      * `range.session` selects the window set (`'regular'` default; `'extended'` = the
-     * full tape). Absent ⇒ the venue offers no calendar (continuous markets) and
+     * extended tape; `'all'` = every session, asked only for a symbol that declares
+     * `session_all`). Absent ⇒ the venue offers no calendar (continuous markets) and
      * consumers fall back to their own anchoring (e.g. UTC days).
      */
     getCalendar?(ticker: string, range: {
@@ -3425,4 +3439,4 @@ interface DataProvider {
     capabilitiesFor?(ticker: string): ProviderCapabilities;
 }
 
-export { type MarketSnapshot as $, type AxisLongPressEvent as A, type BarRange as B, type CrosshairEvent as C, type DataProvider as D, type MarkGroup as E, type MarkClickEvent as F, type VisibleRangeOptions as G, type DataWindowReadout as H, type InputValue as I, type IDrawingsRendererPort as J, type Millis as K, type LineStyle as L, type MarketDataFeed as M, type NativeBackend as N, type OHLCV as O, type ProviderInfo as P, type SnapMode as Q, type RendererCapabilities as R, type SymbolInfo as S, type ThemeId as T, type Unsubscribe as U, type VisibleRangePreset as V, type WallClock as W, type DrawingTypeKey as X, type ToolbarDefinition as Y, type ProviderCapabilities as Z, type MarketConfig as _, type SymbolDescriptor as a, type IntroStyle as a$, type AddIndicatorOptions as a0, type AnchorSlot as a1, type AnimationConfig as a2, BORDER_FIELDS as a3, type Background as a4, type BandShape as a5, type BoxFontFamily as a6, type BoxHAlign as a7, type BoxTextSize as a8, type BoxVAlign as a9, type DrawingShape as aA, type DrawingSnapSource as aB, type DrawingStyle as aC, type DrawingTable as aD, type DrawingText as aE, type DrawingXLoc as aF, type DrawingsOption as aG, type EllipseShape as aH, type EmbeddedShape as aI, FILL_FIELDS as aJ, type FieldKind as aK, type Fill as aL, type FillGradientStop as aM, type FreeAxis as aN, type FreePanEvent as aO, type FreePanTrigger as aP, type ImageShape as aQ, type IndicatorMeta as aR, type InputCondition as aS, type InputDisplay as aT, type InputGroupHelp as aU, type InputMultiple as aV, type InputSchema as aW, type InputType as aX, type InputWhen as aY, type IntroAnimation as aZ, type IntroConfig as a_, type BuiltinDrawingType as aa, type CandleBarColor as ab, type CandleSeries as ac, type CandleStyle as ad, ClockCorrection as ae, type CurveShape as af, type DataWindowGroup as ag, type DataWindowOHLC as ah, type DataWindowRow as ai, type DirtyRange as aj, type DrawingBox as ak, type DrawingData as al, type DrawingExtend as am, type DrawingHit as an, type DrawingHost as ao, type DrawingIntent as ap, type DrawingLabel as aq, type DrawingLine as ar, type DrawingLinefill as as, type DrawingMode as at, type DrawingPoint as au, type DrawingPolyline as av, type DrawingReadoutRow as aw, type DrawingSeriesBar as ax, type DrawingSeriesGateway as ay, type DrawingSeriesState as az, type VisibleRange as b, type TableCell as b$, LINE_FIELDS as b0, type LabelStyle as b1, type LabelYLoc as b2, type LineLikeKind as b3, type LineLikeSeries as b4, type LineLikeStyle as b5, type LineShape as b6, type MarkContent as b7, type MarkContentSource as b8, type MarkGlyph as b9, type SchemaPatch as bA, SecondClock as bB, type SegmentGeometry as bC, type SeriesDisplay as bD, type SeriesKind as bE, type SeriesPoint as bF, type SeriesSpec as bG, type SeriesSurface as bH, type SeriesValueDelta as bI, type ServerTimeSource as bJ, type SettingsField as bK, type SettingsSchema as bL, type SettingsVisibilityPolicy as bM, type ShapeBar as bN, type ShapeColor as bO, type ShapeCommon as bP, type ShapeContext as bQ, type ShapeDash as bR, type ShapeFill as bS, type ShapeGradient as bT, type ShapeHatch as bU, type ShapePoint as bV, type ShapeStroke as bW, type ShapeTheme as bX, type ShapeView as bY, type SnapTarget as bZ, TEXT_FIELDS as b_, type MarkPanelItem as ba, type MarkShape as bb, type MarkerGlyph as bc, type MarkerPoint as bd, type MarkerSeries as be, type MarkerShape as bf, type MarketSwitch as bg, type PaneAxis as bh, type PaneAxisBand as bi, type PaneHint as bj, type PaneKind as bk, type PathCommand as bl, type PathShape as bm, type PolylinePoint as bn, type PriceAxisOptions as bo, type PriceAxisTick as bp, type PriceAxisTickContext as bq, type PriceAxisTicksFn as br, type PriceLine as bs, type PriceSteps as bt, type Projector as bu, type ProviderName as bv, type RectShape as bw, type RendererConstructor as bx, type RowsShape as by, type Scene as bz, type VelaOptions as c, type TableMerge as c0, type TablePosition as c1, type TagShape as c2, type TextShape as c3, type ThemeName as c4, type ToolbarGroupConfig as c5, type TradeExecution as c6, type ValuePatch as c7, buildToolbar as c8, clockCorrection as c9, defaultToolbar as ca, hitShapes as cb, inputDeltas as cc, inputVisible as cd, isNewerBar as ce, isSameBar as cf, lineValueAt as cg, seriesInScale as ch, seriesShownOn as ci, shapeContext as cj, shapesBounds as ck, usableShapes as cl, type PaneInfo as cm, type DrawingToolDefaults as cn, type DrawingToolTemplate as co, type VelaTheme as d, type SymbolPickerFn as e, type MarketSession as f, Drawing as g, type SerializedDrawing as h, type PriceStyle as i, type IChartRenderer as j, type RendererDisplayOptions as k, type IndicatorRenderHandle as l, type IndicatorStatus as m, type SymbolFacts as n, type RendererRootAttributes as o, type Pane as p, type PaneAction as q, type MoveTarget as r, type IndicatorModel as s, type ScenePatch as t, type LegendActionView as u, type DrawingActionView as v, type LegendCalloutView as w, type InputChangeEvent as x, type ClickEvent as y, type TimelineMark as z };
+export { type MarketSnapshot as $, type AxisLongPressEvent as A, type BarRange as B, type CrosshairEvent as C, type DataProvider as D, type MarkGroup as E, type MarkClickEvent as F, type VisibleRangeOptions as G, type DataWindowReadout as H, type InputValue as I, type IDrawingsRendererPort as J, type Millis as K, type LineStyle as L, type MarketSession as M, type NativeBackend as N, type OHLCV as O, type ProviderInfo as P, type SnapMode as Q, type RendererCapabilities as R, type SymbolInfo as S, type ThemeId as T, type Unsubscribe as U, type VisibleRangePreset as V, type WallClock as W, type DrawingTypeKey as X, type ToolbarDefinition as Y, type ProviderCapabilities as Z, type MarketConfig as _, type SymbolDescriptor as a, type IntroStyle as a$, type AddIndicatorOptions as a0, type AnchorSlot as a1, type AnimationConfig as a2, BORDER_FIELDS as a3, type Background as a4, type BandShape as a5, type BoxFontFamily as a6, type BoxHAlign as a7, type BoxTextSize as a8, type BoxVAlign as a9, type DrawingShape as aA, type DrawingSnapSource as aB, type DrawingStyle as aC, type DrawingTable as aD, type DrawingText as aE, type DrawingXLoc as aF, type DrawingsOption as aG, type EllipseShape as aH, type EmbeddedShape as aI, FILL_FIELDS as aJ, type FieldKind as aK, type Fill as aL, type FillGradientStop as aM, type FreeAxis as aN, type FreePanEvent as aO, type FreePanTrigger as aP, type ImageShape as aQ, type IndicatorMeta as aR, type InputCondition as aS, type InputDisplay as aT, type InputGroupHelp as aU, type InputMultiple as aV, type InputSchema as aW, type InputType as aX, type InputWhen as aY, type IntroAnimation as aZ, type IntroConfig as a_, type BuiltinDrawingType as aa, type CandleBarColor as ab, type CandleSeries as ac, type CandleStyle as ad, ClockCorrection as ae, type CurveShape as af, type DataWindowGroup as ag, type DataWindowOHLC as ah, type DataWindowRow as ai, type DirtyRange as aj, type DrawingBox as ak, type DrawingData as al, type DrawingExtend as am, type DrawingHit as an, type DrawingHost as ao, type DrawingIntent as ap, type DrawingLabel as aq, type DrawingLine as ar, type DrawingLinefill as as, type DrawingMode as at, type DrawingPoint as au, type DrawingPolyline as av, type DrawingReadoutRow as aw, type DrawingSeriesBar as ax, type DrawingSeriesGateway as ay, type DrawingSeriesState as az, type VisibleRange as b, type TableCell as b$, LINE_FIELDS as b0, type LabelStyle as b1, type LabelYLoc as b2, type LineLikeKind as b3, type LineLikeSeries as b4, type LineLikeStyle as b5, type LineShape as b6, type MarkContent as b7, type MarkContentSource as b8, type MarkGlyph as b9, type SchemaPatch as bA, SecondClock as bB, type SegmentGeometry as bC, type SeriesDisplay as bD, type SeriesKind as bE, type SeriesPoint as bF, type SeriesSpec as bG, type SeriesSurface as bH, type SeriesValueDelta as bI, type ServerTimeSource as bJ, type SettingsField as bK, type SettingsSchema as bL, type SettingsVisibilityPolicy as bM, type ShapeBar as bN, type ShapeColor as bO, type ShapeCommon as bP, type ShapeContext as bQ, type ShapeDash as bR, type ShapeFill as bS, type ShapeGradient as bT, type ShapeHatch as bU, type ShapePoint as bV, type ShapeStroke as bW, type ShapeTheme as bX, type ShapeView as bY, type SnapTarget as bZ, TEXT_FIELDS as b_, type MarkPanelItem as ba, type MarkShape as bb, type MarkerGlyph as bc, type MarkerPoint as bd, type MarkerSeries as be, type MarkerShape as bf, type MarketSwitch as bg, type PaneAxis as bh, type PaneAxisBand as bi, type PaneHint as bj, type PaneKind as bk, type PathCommand as bl, type PathShape as bm, type PolylinePoint as bn, type PriceAxisOptions as bo, type PriceAxisTick as bp, type PriceAxisTickContext as bq, type PriceAxisTicksFn as br, type PriceLine as bs, type PriceSteps as bt, type Projector as bu, type ProviderName as bv, type RectShape as bw, type RendererConstructor as bx, type RowsShape as by, type Scene as bz, type VelaOptions as c, type TableMerge as c0, type TablePosition as c1, type TagShape as c2, type TextShape as c3, type ThemeName as c4, type ToolbarGroupConfig as c5, type TradeExecution as c6, type ValuePatch as c7, buildToolbar as c8, clockCorrection as c9, defaultToolbar as ca, hitShapes as cb, inputDeltas as cc, inputVisible as cd, isNewerBar as ce, isSameBar as cf, lineValueAt as cg, seriesInScale as ch, seriesShownOn as ci, shapeContext as cj, shapesBounds as ck, usableShapes as cl, type PaneInfo as cm, type DrawingToolDefaults as cn, type DrawingToolTemplate as co, type MarketDataFeed as d, type VelaTheme as e, type SymbolPickerFn as f, Drawing as g, type SerializedDrawing as h, type PriceStyle as i, type IChartRenderer as j, type RendererDisplayOptions as k, type IndicatorRenderHandle as l, type IndicatorStatus as m, type SymbolFacts as n, type RendererRootAttributes as o, type Pane as p, type PaneAction as q, type MoveTarget as r, type IndicatorModel as s, type ScenePatch as t, type LegendActionView as u, type DrawingActionView as v, type LegendCalloutView as w, type InputChangeEvent as x, type ClickEvent as y, type TimelineMark as z };

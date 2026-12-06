@@ -1,4 +1,4 @@
-import { icon, iconAt, WARNING, ACCENT, NEUTRAL, INFO, BULLISH, BEARISH, CATEGORICAL, isVariableDurationTimeframe, timeframeToMs, matchSeriesAdapter, isDataUnavailableError, chartTypes, chartType, priceStyleApplies, rendererLayers, SecondClock, clockCorrection, isSameBar, isNewerBar, closedBarIndex, shownPriceStyle, isLineLikeSeries, seriesShownOn, foldBaseModulation, registerChartType, stableSeriesId, rendererDefaults, DataUnavailableError, dataUnavailableMessage, normalizeTimezone, settingsRowVisible, normalizeSettingsRow, TIMEZONES, tzMenuLabel, injectChromeStyles, reportDrawingError, getDrawingType, deserializeDrawing, reviveDrawing, shownOnTimeframe, Magnifier, TextLabel, Callout, resetDrawingSettings, applyToolDefaults, captureToolDefaults, registerNativeIndicator, DrawingController, nativeIndicatorEntry, sameBarValues, nativeIndicatorEntries, nativeInstanceChannel, SERIES_LINE, CHIP_PLATE, CROSSHAIR, TRADE_EXIT, TRADE_SHORT, TRADE_LONG, iconMarkup, settingsRowValueKeys, measureLines, RegressionChannel, FixedRangeVolumeProfile, DEFAULT_DRAWING_COLOR, usableShapes, shapeContext, SLATE_DEEP, SLATE, SegmentDrawing, ArrowMark, GlyphStamp, RadialFib, FibSpiral, DedekindTessellation, MachFigure, GannSquare, FibRatios, MeasureBox, PositionTool, AnchoredVwap, PriceActionZone, Liquidity, PatternDrawing, Comment, PriceNote, Signpost, Note, PriceLabel, Box, TrendLine, GANN_SQUARE_ARCS, magnifierTimeframeLabel, isTransparentStrokeColor, effectiveFillColor, lineSegmentIntersection, VALID_FILL, INVALID_FILL, TEXT_SIZE_OPTIONS, LINE_STYLE_OPTIONS, GLYPH_OPTIONS, STAMP_SIZE_OPTIONS, magnifierTimeframesBelow, DEDEKIND_CURVATURE_OPTIONS, MACH_NUMBER_OPTIONS, MACH_WAVE_COUNT_OPTIONS, createDrawing, parseMultiValue, seriesInScale, tickerModifierIds, clonePlain, FibRetracement, FIB_PRESETS, matchFibPreset, FibLevels, timeframeBandOf, TIMEFRAME_BANDS, svg24, inputVisible, builtinToolTemplates, priceUnits, priceInUnit, priceFromUnit, svg24Solid, joinMultiValue, shapeFontSize, textAngle, DIRECTION_OPTIONS, MAX_EMBED_DEPTH } from './chunk-I4Y2VR7Z.js';
+import { icon, iconAt, SESSION_PRE, SESSION_POST, SESSION_OVERNIGHT, NEUTRAL, INFO, WARNING, BULLISH, BEARISH, CATEGORICAL, isVariableDurationTimeframe, timeframeToMs, matchSeriesAdapter, isDataUnavailableError, chartTypes, chartType, priceStyleApplies, rendererLayers, SecondClock, clockCorrection, isSameBar, isNewerBar, closedBarIndex, shownPriceStyle, isLineLikeSeries, seriesShownOn, foldBaseModulation, pinPlotCanvas, registerChartType, stableSeriesId, rendererDefaults, DataUnavailableError, dataUnavailableMessage, beginPlotFrame, readableText, normalizeTimezone, settingsRowVisible, normalizeSettingsRow, TIMEZONES, tzMenuLabel, injectChromeStyles, reportDrawingError, getDrawingType, deserializeDrawing, reviveDrawing, shownOnTimeframe, Magnifier, TextLabel, namedFontSize, Callout, labelLineHeight, TEXT_FRAME_INSET, TEXT_FRAME_RISE, resetDrawingSettings, applyToolDefaults, captureToolDefaults, contrastColor, parseColor, registerNativeIndicator, ACCENT, DrawingController, nativeIndicatorEntry, sameBarValues, nativeIndicatorEntries, nativeInstanceChannel, SERIES_LINE, CHIP_PLATE, CROSSHAIR, TRADE_EXIT, TRADE_SHORT, TRADE_LONG, extendEndpoints, dashPattern, autoFontSize, iconMarkup, settingsRowValueKeys, measureLines, RegressionChannel, FixedRangeVolumeProfile, DEFAULT_DRAWING_COLOR, usableShapes, shapeContext, SLATE_DEEP, SLATE, SegmentDrawing, ArrowMark, GlyphStamp, RadialFib, FibSpiral, DedekindTessellation, MachFigure, GannSquare, FibRatios, MeasureBox, PositionTool, AnchoredVwap, PriceActionZone, Liquidity, PatternDrawing, Comment, PriceNote, Signpost, Note, PriceLabel, Box, TrendLine, GANN_SQUARE_ARCS, magnifierTimeframeLabel, isTransparentStrokeColor, effectiveFillColor, lineSegmentIntersection, VALID_FILL, INVALID_FILL, TEXT_SIZE_OPTIONS, LINE_STYLE_OPTIONS, GLYPH_OPTIONS, STAMP_SIZE_OPTIONS, magnifierTimeframesBelow, DEDEKIND_CURVATURE_OPTIONS, MACH_NUMBER_OPTIONS, MACH_WAVE_COUNT_OPTIONS, createDrawing, parseMultiValue, seriesInScale, tickerModifierIds, uprightLineAngle, clonePlain, FibRetracement, FIB_PRESETS, matchFibPreset, FibLevels, timeframeBandOf, TIMEFRAME_BANDS, svg24, inputVisible, priceUnits, priceInUnit, priceFromUnit, svg24Solid, joinMultiValue, shapeFontSize, textAngle, DIRECTION_OPTIONS, MAX_EMBED_DEPTH } from './chunk-ZR65VNAE.js';
 import { msg, withValues, sourceText, textOf, upperCase, englishTranslator, tickDecimals, ENGLISH_FORMAT, LocaleState, pickLocalization, localizeNumberText, sliceGraphemes, zoneOffsetMs, textSegmenter } from './chunk-QFAGOXE7.js';
 import { DARK_CHART, LIGHT_CHART, applyTheme } from '@luxalgo/vela-ui/theme';
 import { announceSurface } from '@luxalgo/vela-ui/surface-events';
@@ -87,13 +87,13 @@ function resolveTheme(theme) {
     return entry ? resolveTheme(entry.theme) : DARK_THEME;
   }
   if ("tokens" in theme) {
-    let t9 = resolved.get(theme);
-    if (!t9) resolved.set(theme, t9 = { ...theme.chart, ui: theme.settings });
-    return t9;
+    let t10 = resolved.get(theme);
+    if (!t10) resolved.set(theme, t10 = { ...theme.chart, ui: theme.settings });
+    return t10;
   }
   return theme;
 }
-var themeKey = (t9) => JSON.stringify([t9.background, t9.textColor, t9.gridColor, t9.borderColor, t9.upColor, t9.downColor, t9.fontFamily, t9.ui ?? null]);
+var themeKey = (t10) => JSON.stringify([t10.background, t10.textColor, t10.gridColor, t10.borderColor, t10.upColor, t10.downColor, t10.fontFamily, t10.ui ?? null]);
 function registeredThemeIdOf(theme) {
   const key = themeKey(theme);
   for (const entry of registry.values()) if (themeKey(resolveTheme(entry.theme)) === key) return entry.id;
@@ -464,7 +464,7 @@ function defaultMemberOf(pool, groupRow) {
 
 // src/data/ProviderRegistry.ts
 var normName = (n) => n.trim().toLowerCase();
-var normTicker = (t9) => t9.trim().toUpperCase();
+var normTicker = (t10) => t10.trim().toUpperCase();
 function parseSymbol(raw) {
   const s = raw.trim();
   const m = /^(?:([A-Za-z0-9_.]+):)?(.+)$/.exec(s);
@@ -928,6 +928,57 @@ function attachForming(closed, forming) {
   return !last || forming.time > last.time ? [...closed, forming] : closed;
 }
 
+// src/core/options.ts
+var normalizeSession = (v) => v === "regular" || v === "extended" || v === "all" ? v : void 0;
+var declaresAllSession = (si) => typeof si?.["session_all"] === "string" && si["session_all"] !== "";
+function effectiveSession(session, si) {
+  return session === "all" && !declaresAllSession(si) ? "extended" : session;
+}
+var ZOOM_EASE_DEFAULT_MS = 70;
+var PAN_INERTIA_DEFAULT_MS = 110;
+var SCROLL_EASE_DEFAULT_MS = 130;
+var AUTOSCALE_EASE_DEFAULT_MS = 80;
+var LIVE_BAR_EASE_DEFAULT_MS = 90;
+var INTRO_DURATION_DEFAULT_MS = 650;
+var ANIMATION_EASE_MAX_MS = 1e3;
+var LIVE_BAR_EASE_MAX_MS = ANIMATION_EASE_MAX_MS;
+var INTRO_DURATION_MAX_MS = 5e3;
+function resolveEaseMs(value, defaultMs, maxMs = ANIMATION_EASE_MAX_MS) {
+  if (value === true) return defaultMs;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0;
+  return Math.min(value, maxMs);
+}
+function resolveLiveBarEaseMs(value) {
+  return resolveEaseMs(value, LIVE_BAR_EASE_DEFAULT_MS, LIVE_BAR_EASE_MAX_MS);
+}
+function resolveIntro(value) {
+  const off = { style: false, duration: 0 };
+  if (value === true) return { style: "settle", duration: INTRO_DURATION_DEFAULT_MS };
+  if (value === "settle" || value === "grow") return { style: value, duration: INTRO_DURATION_DEFAULT_MS };
+  if (value && typeof value === "object") {
+    const o = value;
+    const d = o.duration;
+    return {
+      style: o.style === "grow" ? "grow" : "settle",
+      duration: typeof d === "number" && Number.isFinite(d) && d > 0 ? Math.min(d, INTRO_DURATION_MAX_MS) : INTRO_DURATION_DEFAULT_MS
+    };
+  }
+  return off;
+}
+function resolveAnimations(animations) {
+  if (animations === false) return { animZoom: 0, animPan: 0, animScroll: 0, animAutoscale: 0, animLiveBar: 0, animIntro: { style: false, duration: 0 } };
+  const cfg = animations === true || animations == null ? {} : animations;
+  const animPan = resolveEaseMs(cfg.pan ?? true, PAN_INERTIA_DEFAULT_MS);
+  return {
+    animZoom: resolveEaseMs(cfg.zoom ?? true, ZOOM_EASE_DEFAULT_MS),
+    animPan,
+    animScroll: cfg.scroll === void 0 ? animPan > 0 ? SCROLL_EASE_DEFAULT_MS : 0 : resolveEaseMs(cfg.scroll, SCROLL_EASE_DEFAULT_MS),
+    animAutoscale: resolveEaseMs(cfg.autoscale ?? true, AUTOSCALE_EASE_DEFAULT_MS),
+    animLiveBar: resolveLiveBarEaseMs(cfg.liveBar),
+    animIntro: resolveIntro(cfg.intro ?? true)
+  };
+}
+
 // src/data/MultiProviderFeed.ts
 var MultiProviderFeed = class {
   constructor(store = sharedBarStore) {
@@ -1011,8 +1062,8 @@ var MultiProviderFeed = class {
   }
   invalidateSymbolInfo(name) {
     const prefix = symKey({ provider: name.trim().toLowerCase(), ticker: "" });
-    for (const cache2 of [this.symInfoCache, this.symInfoInflight]) {
-      for (const key of cache2.keys()) if (key.startsWith(prefix)) cache2.delete(key);
+    for (const cache of [this.symInfoCache, this.symInfoInflight]) {
+      for (const key of cache.keys()) if (key.startsWith(prefix)) cache.delete(key);
     }
   }
   /**
@@ -1063,7 +1114,7 @@ var MultiProviderFeed = class {
     const resolved2 = await this.registry.whenResolvable(rawSymbol(cfg), { default: this.primaryProvider });
     this.primaryProvider = resolved2.provider;
     this.prefetchSymbolInfo(resolved2);
-    return this.cache.load(canonical(cfg, resolved2));
+    return this.cache.load(canonical(cfg.session === "all" ? await this.onServedSession(cfg, resolved2) : cfg, resolved2));
   }
   /** Progressive twin of {@link load} — same resolution, the cache streams the batches. */
   async loadProgressive(cfg, onBatch, opts) {
@@ -1071,7 +1122,20 @@ var MultiProviderFeed = class {
     const resolved2 = await this.registry.whenResolvable(rawSymbol(cfg), { default: this.primaryProvider });
     this.primaryProvider = resolved2.provider;
     this.prefetchSymbolInfo(resolved2);
-    return this.cache.loadProgressive(canonical(cfg, resolved2), onBatch, opts);
+    return this.cache.loadProgressive(canonical(cfg.session === "all" ? await this.onServedSession(cfg, resolved2) : cfg, resolved2), onBatch, opts);
+  }
+  /**
+   * The config with the session its symbol actually serves (see `effectiveSession`): an
+   * `all` request on a symbol that declares no `session_all` runs — and caches — as
+   * `extended`. Only an `all` request waits on the symbol's metadata, and only when none
+   * is known yet; unknown or failed metadata counts as undeclared.
+   */
+  async onServedSession(cfg, resolved2) {
+    if (cfg.session !== "all") return cfg;
+    const known = this.symInfoCache.get(symKey(resolved2))?.info;
+    const info = known ?? await this.fetchSymbolInfo(resolved2).catch(() => void 0);
+    const session = effectiveSession(cfg.session, info);
+    return session === cfg.session ? cfg : { ...cfg, session };
   }
   /**
    * Synchronous per-symbol metadata for engines (Pine `syminfo.*`), served from the cache
@@ -1091,7 +1155,7 @@ var MultiProviderFeed = class {
     if (cfg.data && cfg.data.length > 0) return this.cache.loadRange(cfg, range);
     const resolved2 = this.registry.resolve(rawSymbol(cfg), { default: this.primaryProvider });
     if (!resolved2) return [];
-    return this.cache.loadRange(canonical(cfg, resolved2), range);
+    return this.cache.loadRange(canonical(cfg.session === "all" ? await this.onServedSession(cfg, resolved2) : cfg, resolved2), range);
   }
   /** Offline `data` has no source of ticks: the caller's bars are shown exactly as given,
    *  and live updates need a registered provider that implements `subscribe`. */
@@ -1101,7 +1165,8 @@ var MultiProviderFeed = class {
     const resolved2 = this.registry.resolve(rawSymbol(cfg), { default: this.primaryProvider });
     if (!resolved2) return () => {
     };
-    return this.cache.subscribe(canonical(cfg, resolved2), onBar);
+    const session = effectiveSession(cfg.session, this.symInfoCache.get(symKey(resolved2))?.info);
+    return this.cache.subscribe(canonical(session === cfg.session ? cfg : { ...cfg, session }, resolved2), onBar);
   }
 };
 function rawSymbol(cfg) {
@@ -1138,10 +1203,10 @@ function orderBars(bars, tf) {
   }
   return out;
 }
-function isAfter(bar, prev2, sameMsAllowed) {
-  if (bar.time !== prev2.time) return bar.time > prev2.time;
+function isAfter(bar, prev, sameMsAllowed) {
+  if (bar.time !== prev.time) return bar.time > prev.time;
   if (!sameMsAllowed) return false;
-  return bar.seq === void 0 || prev2.seq === void 0 || bar.seq > prev2.seq;
+  return bar.seq === void 0 || prev.seq === void 0 || bar.seq > prev.seq;
 }
 function refusalOf(e, ticker, tf) {
   if (e.symbol !== void 0 && e.timeframe !== void 0) return e;
@@ -1957,12 +2022,12 @@ var DrawingToolbar = class {
    *  hover/active state without per-frame JS — and so a workspace can dock the bar outside a
    *  chart container and still resolve them. */
   styleRoot() {
-    const t9 = this.theme;
-    applyChromeTokens(this.root, t9);
+    const t10 = this.theme;
+    applyChromeTokens(this.root, t10);
     const width = this.collapsed ? TOOLBAR_COLLAPSED_WIDTH : this.width;
     this.root.dataset.collapsed = this.collapsed ? "1" : "";
     const placement = this.dock === "absolute" ? `position:absolute;left:0;top:0;height:100%;width:${width}px;z-index:21;` : `position:relative;height:100%;width:${width}px;flex:none;`;
-    this.root.style.cssText = placement + `display:${this.visible ? "flex" : "none"};flex-direction:column;gap:4px;padding:6px 0;box-sizing:border-box;background:${t9.background};border-right:1px solid ${this.borderColor};color:var(--vela-fg-muted);pointer-events:auto;overflow-y:auto;overflow-x:hidden;`;
+    this.root.style.cssText = placement + `display:${this.visible ? "flex" : "none"};flex-direction:column;gap:4px;padding:6px 0;box-sizing:border-box;background:${t10.background};border-right:1px solid ${this.borderColor};color:var(--vela-fg-muted);pointer-events:auto;overflow-y:auto;overflow-x:hidden;`;
   }
   setDefinition(def) {
     this.closeFlyout();
@@ -1999,7 +2064,7 @@ var DrawingToolbar = class {
   setActiveTool(type) {
     this.active = type;
     if (type) {
-      const group = this.def.groups.find((g) => g.tools.some((t9) => t9.type === type));
+      const group = this.def.groups.find((g) => g.tools.some((t10) => t10.type === type));
       if (group) {
         this.lastUsed.set(group.id, type);
         this.paintGroupIcon(group);
@@ -2153,7 +2218,7 @@ var DrawingToolbar = class {
    *  listed, else its first. */
   toolOf(group) {
     const type = this.lastUsed.get(group.id);
-    return group.tools.find((t9) => t9.type === type) ?? group.tools[0];
+    return group.tools.find((t10) => t10.type === type) ?? group.tools[0];
   }
   /** Clicking the chevron toggles the group's flyout (same group → close; another → switch). */
   onArrowClick(group) {
@@ -2254,7 +2319,7 @@ var DrawingToolbar = class {
   /** Create the positioned flyout panel anchored to a cell, register it as open, and start the
    *  outside-dismiss. Callers fill it with items. */
   beginFlyout(ownerId, cell) {
-    const t9 = this.theme;
+    const t10 = this.theme;
     const back = this.exitingFlyouts.get(ownerId);
     if (back) {
       this.exitingFlyouts.delete(ownerId);
@@ -2264,7 +2329,7 @@ var DrawingToolbar = class {
     const fly = back?.fly ?? document.createElement("div");
     fly.className = "vela-dtb-flyout";
     fly.style.cssText = `position:absolute;z-index:23;display:flex;flex-direction:column;gap:2px;padding:4px;border-radius:var(--vela-radius-md);background:var(--vela-surface);border:1px solid ${this.borderOverride ?? "var(--vela-border-strong)"};box-shadow:var(--vela-shadow);pointer-events:auto;overflow-y:auto;overscroll-behavior:contain;`;
-    applyChromeTokens(fly, t9);
+    applyChromeTokens(fly, t10);
     this.host.appendChild(fly);
     const r = cell.getBoundingClientRect();
     const rootR = this.root.getBoundingClientRect();
@@ -2354,10 +2419,10 @@ var DrawingToolbar = class {
     announceSurface(fly, true, "menu", cell);
   }
   flyoutHeader(text) {
-    const t9 = this.theme;
+    const t10 = this.theme;
     const header = document.createElement("div");
     header.textContent = upperCase(text, this.i18n?.().locale);
-    header.style.cssText = `padding:6px 12px 2px 8px;font:var(--vela-font-size-sm) ${t9.fontFamily};font-weight:600;letter-spacing:0.04em;color:var(--vela-fg-muted);user-select:none;`;
+    header.style.cssText = `padding:6px 12px 2px 8px;font:var(--vela-font-size-sm) ${t10.fontFamily};font-weight:600;letter-spacing:0.04em;color:var(--vela-fg-muted);user-select:none;`;
     return header;
   }
   flyoutSeparator() {
@@ -2369,14 +2434,14 @@ var DrawingToolbar = class {
    *  selected entry, an optional shortcut hint, and — at the far right — the favorite star (tool
    *  rows). Hover tint is CSS (`.vela-dtb-item:hover`), so navigating the menu stays smooth. */
   makeFlyoutItem(opts) {
-    const t9 = this.theme;
+    const t10 = this.theme;
     const item = document.createElement("button");
     item.type = "button";
     item.className = "vela-dtb-item";
     item.setAttribute("aria-label", opts.label);
     const badged = opts.badge === true || !!opts.icon;
     const box = badged ? "gap:10px;padding:4px 10px 4px 6px;" : "gap:8px;padding:5px 10px 5px 8px;";
-    item.style.cssText = `display:flex;align-items:center;${box}cursor:pointer;color:${t9.textColor};border-radius:var(--vela-radius-sm);font:13px ${t9.fontFamily};white-space:nowrap;min-width:148px;`;
+    item.style.cssText = `display:flex;align-items:center;${box}cursor:pointer;color:${t10.textColor};border-radius:var(--vela-radius-sm);font:13px ${t10.fontFamily};white-space:nowrap;min-width:148px;`;
     if (opts.selected) item.dataset.selected = "1";
     if (opts.action) item.dataset.action = opts.action;
     if (badged) {
@@ -2397,7 +2462,7 @@ var DrawingToolbar = class {
       const hint = document.createElement("span");
       hint.className = "vela-dtb-hint";
       hint.textContent = opts.shortcut;
-      hint.style.cssText = `flex:none;font:var(--vela-font-size-md) ${t9.fontFamily};color:var(--vela-fg-muted);`;
+      hint.style.cssText = `flex:none;font:var(--vela-font-size-md) ${t10.fontFamily};color:var(--vela-fg-muted);`;
       item.appendChild(hint);
     }
     if (opts.favorite) {
@@ -2452,7 +2517,7 @@ var DrawingToolbar = class {
   /** Reconcile active tints from state (armed group / open flyout / cursor / modes). Active is a
    *  `data-active` attribute the stylesheet paints — no inline background, so hover never sticks. */
   highlight() {
-    const activeGroup = this.active ? this.def.groups.find((g) => g.tools.some((t9) => t9.type === this.active)) : null;
+    const activeGroup = this.active ? this.def.groups.find((g) => g.tools.some((t10) => t10.type === this.active)) : null;
     for (const [id, cell] of this.groupCells) {
       const on = id === activeGroup?.id;
       cell.dataset.active = on ? "1" : "";
@@ -2556,53 +2621,6 @@ function arrowHitHtml(svg) {
   return `<span class="vela-dtb-hit vela-dtb-hit--arrow">${iconSpan(svg, 11)}</span>`;
 }
 
-// src/core/options.ts
-var normalizeSession = (v) => v === "regular" || v === "extended" ? v : void 0;
-var ZOOM_EASE_DEFAULT_MS = 70;
-var PAN_INERTIA_DEFAULT_MS = 110;
-var SCROLL_EASE_DEFAULT_MS = 130;
-var AUTOSCALE_EASE_DEFAULT_MS = 80;
-var LIVE_BAR_EASE_DEFAULT_MS = 90;
-var INTRO_DURATION_DEFAULT_MS = 650;
-var ANIMATION_EASE_MAX_MS = 1e3;
-var LIVE_BAR_EASE_MAX_MS = ANIMATION_EASE_MAX_MS;
-var INTRO_DURATION_MAX_MS = 5e3;
-function resolveEaseMs(value, defaultMs, maxMs = ANIMATION_EASE_MAX_MS) {
-  if (value === true) return defaultMs;
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0;
-  return Math.min(value, maxMs);
-}
-function resolveLiveBarEaseMs(value) {
-  return resolveEaseMs(value, LIVE_BAR_EASE_DEFAULT_MS, LIVE_BAR_EASE_MAX_MS);
-}
-function resolveIntro(value) {
-  const off = { style: false, duration: 0 };
-  if (value === true) return { style: "settle", duration: INTRO_DURATION_DEFAULT_MS };
-  if (value === "settle" || value === "grow") return { style: value, duration: INTRO_DURATION_DEFAULT_MS };
-  if (value && typeof value === "object") {
-    const o = value;
-    const d = o.duration;
-    return {
-      style: o.style === "grow" ? "grow" : "settle",
-      duration: typeof d === "number" && Number.isFinite(d) && d > 0 ? Math.min(d, INTRO_DURATION_MAX_MS) : INTRO_DURATION_DEFAULT_MS
-    };
-  }
-  return off;
-}
-function resolveAnimations(animations) {
-  if (animations === false) return { animZoom: 0, animPan: 0, animScroll: 0, animAutoscale: 0, animLiveBar: 0, animIntro: { style: false, duration: 0 } };
-  const cfg = animations === true || animations == null ? {} : animations;
-  const animPan = resolveEaseMs(cfg.pan ?? true, PAN_INERTIA_DEFAULT_MS);
-  return {
-    animZoom: resolveEaseMs(cfg.zoom ?? true, ZOOM_EASE_DEFAULT_MS),
-    animPan,
-    animScroll: cfg.scroll === void 0 ? animPan > 0 ? SCROLL_EASE_DEFAULT_MS : 0 : resolveEaseMs(cfg.scroll, SCROLL_EASE_DEFAULT_MS),
-    animAutoscale: resolveEaseMs(cfg.autoscale ?? true, AUTOSCALE_EASE_DEFAULT_MS),
-    animLiveBar: resolveLiveBarEaseMs(cfg.liveBar),
-    animIntro: resolveIntro(cfg.intro ?? true)
-  };
-}
-
 // src/ui/sanitize-html.ts
 var ALLOWED_TAGS = /* @__PURE__ */ new Set([
   "a",
@@ -2688,9 +2706,9 @@ var ALLOWED_ATTRS = {
 };
 var BLOCKED_SCHEMES = /* @__PURE__ */ new Set(["javascript", "vbscript", "data", "file", "blob"]);
 function tagDisposition(tag) {
-  const t9 = tag.toLowerCase();
-  if (DROPPED_TAGS.has(t9)) return "drop";
-  return ALLOWED_TAGS.has(t9) ? "keep" : "unwrap";
+  const t10 = tag.toLowerCase();
+  if (DROPPED_TAGS.has(t10)) return "drop";
+  return ALLOWED_TAGS.has(t10) ? "keep" : "unwrap";
 }
 function attributeAllowed(tag, name) {
   const n = name.toLowerCase();
@@ -2824,7 +2842,7 @@ var IndicatorInputsDialog = class {
     this.snapshot = { ...row2.values };
     this.propSnapshot = { ...row2.propValues };
     ensureDialogStyles();
-    const t9 = this.host.theme();
+    const t10 = this.host.theme();
     const host = this.host.dialogHost() ?? this.host.container;
     const i18n = this.i18n;
     const ui = new Dialog({
@@ -2855,7 +2873,7 @@ var IndicatorInputsDialog = class {
         if (!open && this.uiDialog === ui) this.close();
       }
     });
-    applyChromeTokens(ui.panel, t9);
+    applyChromeTokens(ui.panel, t10);
     ui.panel.style.colorScheme = this.isDarkTheme() ? "dark" : "light";
     this.dialogTips.push(attachChromeTooltip(ui.panel.querySelector(".vela-dialog-close"), {
       host: this.host.container,
@@ -2869,7 +2887,7 @@ var IndicatorInputsDialog = class {
         delete d.tab;
         return d;
       });
-      const existing = tabDefs.find((t10) => t10.name === PROPS_TAB);
+      const existing = tabDefs.find((t11) => t11.name === PROPS_TAB);
       if (existing) existing.inputs.push(...propDecls);
       else tabDefs.push({ name: PROPS_TAB, inputs: propDecls });
     }
@@ -3611,8 +3629,8 @@ function hugWidest(control, labels, mobile) {
   return wrap2;
 }
 function nameOf(inp, i18n) {
-  const t9 = inp.display?.title ? textOf(i18n, inp.display.title) : inp.title;
-  return t9.length > 0 ? t9.charAt(0).toUpperCase() + t9.slice(1) : "";
+  const t10 = inp.display?.title ? textOf(i18n, inp.display.title) : inp.title;
+  return t10.length > 0 ? t10.charAt(0).toUpperCase() + t10.slice(1) : "";
 }
 var INPUT_DIALOG_GAP_PX = FIELD_GAP_PX;
 function inputDialogBodyStyle(mobile) {
@@ -3746,8 +3764,8 @@ var TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => {
   return { value: v, label: v };
 });
 function normalizeTimeInput(raw) {
-  const t9 = raw.trim();
-  const m = /^(\d{1,2}):(\d{2})$/.exec(t9) ?? /^(\d{2})(\d{2})$/.exec(t9);
+  const t10 = raw.trim();
+  const m = /^(\d{1,2}):(\d{2})$/.exec(t10) ?? /^(\d{2})(\d{2})$/.exec(t10);
   if (!m) return null;
   const hh = Number(m[1]);
   const mm = Number(m[2]);
@@ -4282,15 +4300,15 @@ var InputsUI = class {
   setPane(id, paneId) {
     const row2 = this.rows.get(id);
     if (!row2 || row2.paneId === paneId) return;
-    const prev2 = row2.paneId;
+    const prev = row2.paneId;
     row2.paneId = paneId;
     this.attach(this.legendFor(paneId), row2.el, row2.native);
     this.syncFoldToggle();
-    if (prev2 !== "price") {
-      const lg = this.legends.get(prev2);
+    if (prev !== "price") {
+      const lg = this.legends.get(prev);
       if (lg && lg.childElementCount === 0) {
         lg.remove();
-        this.legends.delete(prev2);
+        this.legends.delete(prev);
       }
     }
   }
@@ -4402,15 +4420,15 @@ var InputsUI = class {
       existing.propValues = { ...opts.propValues ?? {} };
       existing.titleEl.textContent = title;
       if (existing.paneId !== paneId) {
-        const prev2 = existing.paneId;
+        const prev = existing.paneId;
         existing.paneId = paneId;
         this.attach(this.legendFor(paneId), existing.el, existing.native);
         this.syncFoldToggle();
-        if (prev2 !== "price") {
-          const lg = this.legends.get(prev2);
+        if (prev !== "price") {
+          const lg = this.legends.get(prev);
           if (lg && lg.childElementCount === 0) {
             lg.remove();
-            this.legends.delete(prev2);
+            this.legends.delete(prev);
           }
         }
       }
@@ -5158,16 +5176,16 @@ function aggregateCandleColumns(bars, i0, i1, xOf, yOf, colorOf2, extent = "rang
     runs.sort((a, b) => a.lo - b.lo);
     const merged = [];
     for (const next of runs) {
-      let prev2;
+      let prev;
       for (let k = merged.length - 1; k >= 0; k -= 1) {
         if (merged[k].color === next.color) {
-          prev2 = merged[k];
+          prev = merged[k];
           break;
         }
       }
-      if (prev2 && Math.abs(yOf(prev2.hi) - yOf(next.lo)) < 1) {
-        prev2.hi = next.hi;
-        if (next.lastIdx > prev2.lastIdx) prev2.lastIdx = next.lastIdx;
+      if (prev && Math.abs(yOf(prev.hi) - yOf(next.lo)) < 1) {
+        prev.hi = next.hi;
+        if (next.lastIdx > prev.lastIdx) prev.lastIdx = next.lastIdx;
       } else {
         merged.push(next);
       }
@@ -5208,9 +5226,10 @@ var BASELINE_FILL_ALPHA = 0.25;
 var BASELINE_FILL_ALPHA_FAR = 0.05;
 var BASELINE_LEVEL_DEFAULT = 50;
 var COLUMNS_FILL_ALPHA = 0.5;
-var PREMARKET_SHADE = withAlpha(WARNING, 0.08);
-var POSTMARKET_SHADE = withAlpha(ACCENT, 0.08);
+var PREMARKET_SHADE = withAlpha(SESSION_PRE, 0.08);
+var POSTMARKET_SHADE = withAlpha(SESSION_POST, 0.08);
 var EXTENDED_SHADE = POSTMARKET_SHADE;
+var OVERNIGHT_SHADE = withAlpha(SESSION_OVERNIGHT, 0.08);
 var DEFAULT_MARGINS = { top: 10, bottom: 10, right: 10 };
 function defaultChartStyle() {
   return {
@@ -5245,18 +5264,18 @@ function defaultChartStyle() {
       baselineLevel: BASELINE_LEVEL_DEFAULT
     },
     columns: { upColor: null, downColor: null },
-    sessions: { premarketColor: PREMARKET_SHADE, postmarketColor: POSTMARKET_SHADE, extendedColor: EXTENDED_SHADE }
+    sessions: { premarketColor: PREMARKET_SHADE, postmarketColor: POSTMARKET_SHADE, extendedColor: EXTENDED_SHADE, overnightColor: OVERNIGHT_SHADE }
   };
 }
 var LINE_STYLES = ["solid", "dashed", "dotted"];
 var BUILTIN_PRICE_STYLES = ["candles", "bars", "line", "linemarkers", "stepline", "area", "baseline", "columns", "heikinashi"];
 function basePaintingOf(style) {
-  for (const t9 of chartTypes()) if (t9.id === style) return t9.basePainting ?? "candles";
+  for (const t10 of chartTypes()) if (t10.id === style) return t10.basePainting ?? "candles";
   return "candles";
 }
 function hasOwnCandlePaint(style) {
   if (BUILTIN_PRICE_STYLES.includes(style)) return false;
-  for (const t9 of chartTypes()) if (t9.id === style) return (t9.basePainting ?? "candles") === "candles";
+  for (const t10 of chartTypes()) if (t10.id === style) return (t10.basePainting ?? "candles") === "candles";
   return false;
 }
 var CANDLE_OVERRIDE_KEYS = [
@@ -5305,7 +5324,7 @@ function effectiveCandlePaint(base, override, themeUp, themeDown) {
 }
 function priceStyleIds() {
   const out = [...BUILTIN_PRICE_STYLES];
-  for (const t9 of chartTypes()) if (!out.includes(t9.id)) out.push(t9.id);
+  for (const t10 of chartTypes()) if (!out.includes(t10.id)) out.push(t10.id);
   return out;
 }
 function sanitizeCrosshairOverride(value) {
@@ -5363,20 +5382,20 @@ function clampMarginPct(v) {
 function clampMarginBars(v) {
   return Math.round(v < 0 ? 0 : v > 200 ? 200 : v);
 }
-function themeColorFollower(prev2, next) {
-  return (color) => color === prev2.upColor ? next.upColor : color === prev2.downColor ? next.downColor : color;
+function themeColorFollower(prev, next) {
+  return (color) => color === prev.upColor ? next.upColor : color === prev.downColor ? next.downColor : color;
 }
 function columnsDefaultColors(theme) {
   return { upColor: withAlpha(theme.upColor, COLUMNS_FILL_ALPHA), downColor: withAlpha(theme.downColor, COLUMNS_FILL_ALPHA) };
 }
-function columnsColorFollower(prev2, next) {
-  const follow = themeColorFollower(prev2, next);
-  const followWash = themeColorFollower(columnsDefaultColors(prev2), columnsDefaultColors(next));
+function columnsColorFollower(prev, next) {
+  const follow = themeColorFollower(prev, next);
+  const followWash = themeColorFollower(columnsDefaultColors(prev), columnsDefaultColors(next));
   return (color) => followWash(follow(color));
 }
-function followThemeColors(config, prev2, next) {
-  const follow = themeColorFollower(prev2, next);
-  const followColumns = columnsColorFollower(prev2, next);
+function followThemeColors(config, prev, next) {
+  const follow = themeColorFollower(prev, next);
+  const followColumns = columnsColorFollower(prev, next);
   const { candles, bars, line, area, columns } = config;
   return {
     ...config,
@@ -5397,8 +5416,8 @@ function followThemeColors(config, prev2, next) {
 }
 function factoryResetConfig(factory, priceStyle = factory.series.style) {
   const bag = {};
-  for (const t9 of chartTypes()) {
-    const section = t9.settings;
+  for (const t10 of chartTypes()) {
+    const section = t10.settings;
     if (!section) continue;
     const defaults2 = {};
     const addRows = (rows) => {
@@ -5415,13 +5434,13 @@ function factoryResetConfig(factory, priceStyle = factory.series.style) {
       addRows(sub2.rows);
     }
     if (!section.instances) addRows(section.rows);
-    bag[t9.id] = defaults2;
+    bag[t10.id] = defaults2;
   }
-  for (const t9 of chartTypes()) {
-    if (!hasOwnCandlePaint(t9.id)) continue;
-    const defaults2 = bag[t9.id] ?? {};
+  for (const t10 of chartTypes()) {
+    if (!hasOwnCandlePaint(t10.id)) continue;
+    const defaults2 = bag[t10.id] ?? {};
     for (const key of CANDLE_OVERRIDE_KEYS) defaults2[key] = null;
-    bag[t9.id] = defaults2;
+    bag[t10.id] = defaults2;
   }
   for (const [typeId, vals] of Object.entries(factory.chartTypes)) {
     bag[typeId] = { ...bag[typeId] ?? {}, ...vals };
@@ -5580,7 +5599,8 @@ function mergeConfig(base, patch) {
     sessions: {
       premarketColor: isColor(sessions.premarketColor) ? sessions.premarketColor : base.sessions.premarketColor,
       postmarketColor: isColor(sessions.postmarketColor) ? sessions.postmarketColor : base.sessions.postmarketColor,
-      extendedColor: isColor(sessions.extendedColor) ? sessions.extendedColor : base.sessions.extendedColor
+      extendedColor: isColor(sessions.extendedColor) ? sessions.extendedColor : base.sessions.extendedColor,
+      overnightColor: isColor(sessions.overnightColor) ? sessions.overnightColor : base.sessions.overnightColor
     },
     stacking: {
       candles: isNum(stacking.candles) ? stacking.candles : base.stacking.candles,
@@ -5605,9 +5625,9 @@ function lineMarkersVisible(pxPerBar, radius) {
 }
 function columnIsUp(bars, i) {
   const bar = bars[i];
-  const prev2 = bars[i - 1];
-  if (!bar || !prev2) return true;
-  return bar.close >= prev2.close;
+  const prev = bars[i - 1];
+  if (!bar || !prev) return true;
+  return bar.close >= prev.close;
 }
 var COLUMN_GAP = 1;
 function columnGeometry(x, spacing, dpr) {
@@ -5819,64 +5839,6 @@ var Batch = class {
     }
   }
 };
-
-// src/renderers/native/backend/gl/color.ts
-var FALLBACK = [0, 0, 0, 1];
-var probe = null;
-var CAP = 8192;
-var cache = /* @__PURE__ */ new Map();
-var prev = /* @__PURE__ */ new Map();
-function parseColor(css11) {
-  if (!css11) return FALLBACK;
-  let v = cache.get(css11);
-  if (v) return v;
-  v = prev.get(css11);
-  if (v) {
-    cache.set(css11, v);
-    return v;
-  }
-  v = readBack(css11);
-  cache.set(css11, v);
-  if (cache.size >= CAP) {
-    prev = cache;
-    cache = /* @__PURE__ */ new Map();
-  }
-  return v;
-}
-function readableText(bg, over = "#000000") {
-  const [r, g, b, a] = parseColor(bg);
-  let R = r;
-  let G = g;
-  let B = b;
-  if (a < 1) {
-    const [or, og, ob] = parseColor(over);
-    R = r * a + or * (1 - a);
-    G = g * a + og * (1 - a);
-    B = b * a + ob * (1 - a);
-  }
-  const L = 0.2126 * linearize(R) + 0.7152 * linearize(G) + 0.0722 * linearize(B);
-  const contrastBlack = (L + 0.05) / 0.05;
-  const contrastWhite = 1.05 / (L + 0.05);
-  return contrastBlack >= contrastWhite ? "#000000" : "#ffffff";
-}
-function linearize(c) {
-  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-}
-function readBack(css11) {
-  if (!probe) {
-    const c = document.createElement("canvas");
-    c.width = 1;
-    c.height = 1;
-    probe = c.getContext("2d", { willReadFrequently: true });
-  }
-  if (!probe) return FALLBACK;
-  probe.clearRect(0, 0, 1, 1);
-  probe.fillStyle = "#000";
-  probe.fillStyle = css11;
-  probe.fillRect(0, 0, 1, 1);
-  const d = probe.getImageData(0, 0, 1, 1).data;
-  return [d[0] / 255, d[1] / 255, d[2] / 255, d[3] / 255];
-}
 
 // src/renderers/native/backend/WebGL2Backend.ts
 var VERT_SRC = `#version 300 es
@@ -6656,15 +6618,15 @@ var WebGL2Backend = class {
     const sideFill = (y) => {
       const above = y <= baseY;
       const region = above ? baseY - top : bottom - baseY;
-      const t9 = region > 0 ? clamp01(Math.abs(y - baseY) / region) : 0;
-      return lerpColor(above ? topFill2 : bottomFill2, above ? topFill : bottomFill, t9);
+      const t10 = region > 0 ? clamp01(Math.abs(y - baseY) / region) : 0;
+      return lerpColor(above ? topFill2 : bottomFill2, above ? topFill : bottomFill, t10);
     };
     for (let k = 1; k < pts.length; k += 1) {
       const a = pts[k - 1];
       const c = pts[k];
       if (a.y <= baseY !== c.y <= baseY && c.y !== a.y) {
-        const t9 = (baseY - a.y) / (c.y - a.y);
-        const xCross = a.x + (c.x - a.x) * t9;
+        const t10 = (baseY - a.y) / (c.y - a.y);
+        const xCross = a.x + (c.x - a.x) * t10;
         b.tri(a.x, a.y, sideFill(a.y), xCross, baseY, farFill(a.y), a.x, baseY, farFill(a.y));
         b.tri(xCross, baseY, farFill(c.y), c.x, c.y, sideFill(c.y), c.x, baseY, farFill(c.y));
       } else {
@@ -6678,8 +6640,8 @@ var WebGL2Backend = class {
       const aUp = a.y <= baseY;
       const cUp = c.y <= baseY;
       if (aUp !== cUp && c.y !== a.y) {
-        const t9 = (baseY - a.y) / (c.y - a.y);
-        const xCross = a.x + (c.x - a.x) * t9;
+        const t10 = (baseY - a.y) / (c.y - a.y);
+        const xCross = a.x + (c.x - a.x) * t10;
         b.seg(a.x, a.y, xCross, baseY, bs.width, aUp ? topLine : bottomLine);
         b.seg(xCross, baseY, c.x, c.y, bs.width, cUp ? topLine : bottomLine);
       } else {
@@ -6952,14 +6914,14 @@ function compile(gl, type, src) {
   return sh;
 }
 var ZERO = [0, 0, 0, 0];
-function clamp01(t9) {
-  return t9 < 0 ? 0 : t9 > 1 ? 1 : t9;
+function clamp01(t10) {
+  return t10 < 0 ? 0 : t10 > 1 ? 1 : t10;
 }
-function lerpColor(a, b, t9) {
-  return [a[0] + (b[0] - a[0]) * t9, a[1] + (b[1] - a[1]) * t9, a[2] + (b[2] - a[2]) * t9, a[3] + (b[3] - a[3]) * t9];
+function lerpColor(a, b, t10) {
+  return [a[0] + (b[0] - a[0]) * t10, a[1] + (b[1] - a[1]) * t10, a[2] + (b[2] - a[2]) * t10, a[3] + (b[3] - a[3]) * t10];
 }
-function fadeAlpha(c, t9) {
-  const k = 1 - t9;
+function fadeAlpha(c, t10) {
+  const k = 1 - t10;
   return [c[0] * k, c[1] * k, c[2] * k, c[3] * k];
 }
 function findPoints(model, seriesId) {
@@ -7146,23 +7108,23 @@ var CoordinateSystem = class {
   priceToY(price, scale, bounds) {
     if (scale.log && scale.min > 0 && scale.max > scale.min && price > 0) {
       const lo = Math.log(scale.min);
-      const t10 = (Math.log(price) - lo) / (Math.log(scale.max) - lo);
-      return bounds.top + bounds.height * (scale.invert ? t10 : 1 - t10);
+      const t11 = (Math.log(price) - lo) / (Math.log(scale.max) - lo);
+      return bounds.top + bounds.height * (scale.invert ? t11 : 1 - t11);
     }
     const span = scale.max - scale.min;
     if (span <= 0) return bounds.top + bounds.height / 2;
-    const t9 = (price - scale.min) / span;
-    return bounds.top + bounds.height * (scale.invert ? t9 : 1 - t9);
+    const t10 = (price - scale.min) / span;
+    return bounds.top + bounds.height * (scale.invert ? t10 : 1 - t10);
   }
   yToPrice(y, scale, bounds) {
     if (bounds.height <= 0) return scale.min;
     const u = (y - bounds.top) / bounds.height;
-    const t9 = scale.invert ? u : 1 - u;
+    const t10 = scale.invert ? u : 1 - u;
     if (scale.log && scale.min > 0 && scale.max > scale.min) {
       const lo = Math.log(scale.min);
-      return Math.exp(lo + t9 * (Math.log(scale.max) - lo));
+      return Math.exp(lo + t10 * (Math.log(scale.max) - lo));
     }
-    return scale.min + (scale.max - scale.min) * t9;
+    return scale.min + (scale.max - scale.min) * t10;
   }
   // ── visible ranges ──
   visibleLogicalRange() {
@@ -7177,16 +7139,6 @@ var CoordinateSystem = class {
     return Math.round(mediaPx * this.devicePixelRatio);
   }
 };
-
-// src/renderers/native/core/plotDirection.ts
-function pinPlotCanvas(canvas) {
-  canvas.dir = "ltr";
-  return canvas;
-}
-function beginPlotFrame(ctx, dpr) {
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.direction = "ltr";
-}
 
 // src/renderers/native/core/Scheduler.ts
 function repaintsData(level) {
@@ -7240,9 +7192,9 @@ var Animator = class {
     this.last = 0;
     this.stopped = false;
     this.loop = () => {
-      const t9 = this.now();
-      const dt = t9 - this.last;
-      this.last = t9;
+      const t10 = this.now();
+      const dt = t10 - this.last;
+      this.last = t10;
       const more = this.tick(Math.min(dt, 64));
       this.handle = more && !this.stopped ? this.raf(this.loop) : null;
     };
@@ -7450,6 +7402,7 @@ var InputController = class {
         e.preventDefault();
       }
       if (e.pointerType === "touch") {
+        if (this.touches.has(e.pointerId) || e.isPrimary === true && this.touches.size > 0) this.dropTouches(e);
         if (this.touches.size === 1 && this.dragging && (this.region === "data" || this.region === "crosshair")) {
           this.touches.set(e.pointerId, { x, y });
           this.beginPinch(e);
@@ -7625,10 +7578,20 @@ var InputController = class {
       if (e.pointerType === "touch") this.touches.delete(e.pointerId);
       this.cancelLongPress();
       if (!this.dragging) return;
-      if (this.region === "drawing" && !Number.isNaN(this.cursorX)) this.deps.drawingsPointerUp?.(this.cursorX, this.cursorY, this.snapMode(e));
-      if (this.region === "separator") this.deps.endPaneResize?.();
-      if (this.region === "crosshair" || e.pointerType === "touch") this.deps.onPointerMove(null, null);
-      this.endGesture(e);
+      this.abandonGesture(e, e.pointerType === "touch");
+    };
+    /** The chart lost a finger's capture without its lift (another element took it, or the
+     *  platform dropped the contact): its pointerup will never reach the chart. A capture
+     *  handed from a child to the chart bubbles here too, with the child as its target. */
+    this.onLostCapture = (e) => {
+      if (e.pointerType !== "touch" || e.target !== this.el || !this.touches.has(e.pointerId)) return;
+      this.onCancel(e);
+    };
+    this.onVisibility = () => {
+      const doc = this.el?.ownerDocument;
+      if (!doc || doc.visibilityState !== "hidden" || this.touches.size === 0) return;
+      const pointerId = this.touches.keys().next().value;
+      this.dropTouches({ pointerId, pointerType: "touch", ctrlKey: false, metaKey: false });
     };
     this.onLeave = () => {
       this.cursorX = NaN;
@@ -7674,6 +7637,7 @@ var InputController = class {
     el.addEventListener("pointerup", this.onUp);
     el.addEventListener("pointerleave", this.onLeave);
     el.addEventListener("pointercancel", this.onCancel);
+    el.addEventListener("lostpointercapture", this.onLostCapture);
     el.addEventListener("dblclick", this.onDblClick);
     el.addEventListener("wheel", this.onWheel, { passive: false });
     el.addEventListener("mousedown", this.onMiddleGuard);
@@ -7683,6 +7647,7 @@ var InputController = class {
     win?.addEventListener("keydown", this.onModifier);
     win?.addEventListener("keyup", this.onModifier);
     win?.addEventListener("contextmenu", this.onTouchContextMenu, true);
+    el.ownerDocument?.addEventListener?.("visibilitychange", this.onVisibility);
   }
   detach() {
     const el = this.el;
@@ -7691,11 +7656,13 @@ var InputController = class {
     win?.removeEventListener("keydown", this.onModifier);
     win?.removeEventListener("keyup", this.onModifier);
     win?.removeEventListener("contextmenu", this.onTouchContextMenu, true);
+    el.ownerDocument?.removeEventListener?.("visibilitychange", this.onVisibility);
     el.removeEventListener("pointerdown", this.onDown);
     el.removeEventListener("pointermove", this.onMove);
     el.removeEventListener("pointerup", this.onUp);
     el.removeEventListener("pointerleave", this.onLeave);
     el.removeEventListener("pointercancel", this.onCancel);
+    el.removeEventListener("lostpointercapture", this.onLostCapture);
     el.removeEventListener("dblclick", this.onDblClick);
     el.removeEventListener("wheel", this.onWheel);
     el.removeEventListener("mousedown", this.onMiddleGuard);
@@ -7749,6 +7716,7 @@ var InputController = class {
   }
   /** Two fingers down: freeze the view and re-base the gesture as an anchored pinch. */
   beginPinch(e) {
+    if (this.touches.size < 2) return;
     this.cancelLongPress();
     if (this.region === "crosshair") this.deps.onPointerMove(null, null);
     const coords = this.deps.getCoords();
@@ -7789,14 +7757,14 @@ var InputController = class {
   }
   /** Pair clean taps into a double-tap — the touch equivalent of dblclick (same
    *  routing: axis taps reset that axis' view, a plot tap toggles pane maximize). */
-  registerTap(t9, x, y) {
-    const paired = this.lastTapT > 0 && t9 - this.lastTapT <= DOUBLE_TAP_MS && Math.hypot(x - this.lastTapX, y - this.lastTapY) <= DOUBLE_TAP_SLOP;
+  registerTap(t10, x, y) {
+    const paired = this.lastTapT > 0 && t10 - this.lastTapT <= DOUBLE_TAP_MS && Math.hypot(x - this.lastTapX, y - this.lastTapY) <= DOUBLE_TAP_SLOP;
     if (paired) {
       this.lastTapT = 0;
       this.doubleActivate(this.lastTapX, this.lastTapY);
       return;
     }
-    this.lastTapT = t9;
+    this.lastTapT = t10;
     this.lastTapX = x;
     this.lastTapY = y;
   }
@@ -7807,6 +7775,19 @@ var InputController = class {
       this.el?.releasePointerCapture(e.pointerId);
     } catch {
     }
+  }
+  /** Drop the gesture in flight where it is: no click, no fling, no stuck `dragging`. */
+  abandonGesture(e, touch) {
+    if (this.region === "drawing" && !Number.isNaN(this.cursorX)) this.deps.drawingsPointerUp?.(this.cursorX, this.cursorY, this.snapMode(e));
+    if (this.region === "separator") this.deps.endPaneResize?.();
+    if (this.region === "crosshair" || touch) this.deps.onPointerMove(null, null);
+    this.endGesture(e);
+  }
+  /** Forget every touch contact and end the touch gesture they drove. */
+  dropTouches(e) {
+    this.touches.clear();
+    this.cancelLongPress();
+    if (this.dragging) this.abandonGesture(e, true);
   }
   /** Shared double-click / double-tap routing, by the region under the point. */
   doubleActivate(x, y) {
@@ -8262,6 +8243,7 @@ var SceneGraph = class {
     for (const [from, to] of this.sessionZones.pre) out.push({ from, to, color: this.style.sessions.premarketColor });
     for (const [from, to] of this.sessionZones.post) out.push({ from, to, color: this.style.sessions.postmarketColor });
     for (const [from, to] of this.sessionZones.extended) out.push({ from, to, color: this.style.sessions.extendedColor });
+    for (const [from, to] of this.sessionZones.overnight ?? []) out.push({ from, to, color: this.style.sessions.overnightColor });
     return out;
   }
   indicatorsForPane(paneId) {
@@ -8347,12 +8329,12 @@ var SceneGraph = class {
    *  height — matching `CoordinateSystem.yToPrice`. */
   baselinePriceFor(scale) {
     if (this.baselineValue != null) return this.baselineValue;
-    const t9 = this.style.baseline.baselineLevel / 100;
+    const t10 = this.style.baseline.baselineLevel / 100;
     if (scale.log && scale.min > 0 && scale.max > scale.min) {
       const lo = Math.log(scale.min);
-      return Math.exp(lo + t9 * (Math.log(scale.max) - lo));
+      return Math.exp(lo + t10 * (Math.log(scale.max) - lo));
     }
-    return scale.min + (scale.max - scale.min) * t9;
+    return scale.min + (scale.max - scale.min) * t10;
   }
   /** Assign a default z on mount: the current bottom of the stack, so a new indicator
    *  paints behind the candles and behind every indicator already there — the price stays
@@ -8830,8 +8812,8 @@ var Canvas2dBackend = class {
       const aUp = a.y <= baseY;
       const cUp = c.y <= baseY;
       if (aUp !== cUp && c.y !== a.y) {
-        const t9 = (baseY - a.y) / (c.y - a.y);
-        const xCross = a.x + (c.x - a.x) * t9;
+        const t10 = (baseY - a.y) / (c.y - a.y);
+        const xCross = a.x + (c.x - a.x) * t10;
         seg(a.x, a.y, xCross, baseY, aUp ? topLine : bottomLine);
         seg(xCross, baseY, c.x, c.y, cUp ? topLine : bottomLine);
       } else {
@@ -9246,10 +9228,10 @@ function spreadAxisTags(slots, minTop, maxBottom) {
     let merged = false;
     const next = [];
     for (const c of clusters) {
-      const prev2 = next[next.length - 1];
-      if (prev2 && prev2.top + prev2.height > c.top + 1e-6) {
-        prev2.items.push(...c.items);
-        place(prev2);
+      const prev = next[next.length - 1];
+      if (prev && prev.top + prev.height > c.top + 1e-6) {
+        prev.items.push(...c.items);
+        place(prev);
         merged = true;
       } else {
         next.push(c);
@@ -9278,16 +9260,16 @@ function hslToRgb(h, s, l) {
   const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
   const p = 2 * l - q;
   const channel = (t0) => {
-    const t9 = t0 < 0 ? t0 + 1 : t0 > 1 ? t0 - 1 : t0;
-    if (t9 < 1 / 6) return p + (q - p) * 6 * t9;
-    if (t9 < 1 / 2) return q;
-    if (t9 < 2 / 3) return p + (q - p) * (2 / 3 - t9) * 6;
+    const t10 = t0 < 0 ? t0 + 1 : t0 > 1 ? t0 - 1 : t0;
+    if (t10 < 1 / 6) return p + (q - p) * 6 * t10;
+    if (t10 < 1 / 2) return q;
+    if (t10 < 2 / 3) return p + (q - p) * (2 / 3 - t10) * 6;
     return p;
   };
   return [channel(hue + 1 / 3), channel(hue), channel(hue - 1 / 3)];
 }
-function cssRgba(css11) {
-  const s = css11.trim().toLowerCase();
+function cssRgba(css12) {
+  const s = css12.trim().toLowerCase();
   if (s === "transparent") return [0, 0, 0, 0];
   const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(s);
   if (hex) {
@@ -9300,7 +9282,7 @@ function cssRgba(css11) {
   if (rgb) return [clamp012(+rgb[1] / 255), clamp012(+rgb[2] / 255), clamp012(+rgb[3] / 255), alphaOf(rgb[4])];
   const hsl = /^hsla?\(\s*(-?[\d.]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%\s*(?:,\s*([\d.]+%?)\s*)?\)$/.exec(s);
   if (hsl) return [...hslToRgb(+hsl[1], clamp012(+hsl[2] / 100), clamp012(+hsl[3] / 100)), alphaOf(hsl[4])];
-  return parseColor(css11);
+  return parseColor(css12);
 }
 function rgbaCss(color, alpha) {
   const byte = (v) => Math.round(clamp012(v) * 255);
@@ -9330,98 +9312,6 @@ function readableInk(color, background) {
     if (contrastRatio(ink, background) >= READABLE_CONTRAST) return ink;
   }
   return toward;
-}
-
-// src/renderers/shared/drawing-geometry.ts
-function dashPattern(style, width) {
-  const w = Math.max(1, width);
-  if (style === "dotted") return [w, w * 2];
-  if (style === "dashed") return [w * 4, w * 3];
-  return [];
-}
-function extendEndpoints(x1, y1, x2, y2, extend, width, height) {
-  if (extend === "none") return [x1, y1, x2, y2];
-  const dx = x2 - x1;
-  const left = extend === "left" || extend === "both";
-  const right = extend === "right" || extend === "both";
-  if (Math.abs(dx) < 1e-6) {
-    if (left && right) return [x1, 0, x2, height];
-    const downward = y2 >= y1;
-    if (right) return downward ? [x1, y1, x2, height] : [x1, y1, x2, 0];
-    return downward ? [x1, 0, x2, y2] : [x1, height, x2, y2];
-  }
-  const slope = (y2 - y1) / dx;
-  const yAt = (x) => y1 + slope * (x - x1);
-  const lx = left ? -2 : Math.min(x1, x2);
-  const rx = right ? width + 2 : Math.max(x1, x2);
-  return [lx, yAt(lx), rx, yAt(rx)];
-}
-function uprightLineAngle(x1, y1, x2, y2) {
-  let a = Math.atan2(y2 - y1, x2 - x1);
-  if (a > Math.PI / 2) a -= Math.PI;
-  if (a < -Math.PI / 2) a += Math.PI;
-  return a;
-}
-function parseColor2(c) {
-  const s = c.trim();
-  let m = /^#([0-9a-f]{3})$/i.exec(s);
-  if (m) {
-    const h = m[1];
-    return { r: parseInt(h[0] + h[0], 16), g: parseInt(h[1] + h[1], 16), b: parseInt(h[2] + h[2], 16), a: 1 };
-  }
-  m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(s);
-  if (m) {
-    const h = m[1];
-    return {
-      r: parseInt(h.slice(0, 2), 16),
-      g: parseInt(h.slice(2, 4), 16),
-      b: parseInt(h.slice(4, 6), 16),
-      a: m[2] ? parseInt(m[2], 16) / 255 : 1
-    };
-  }
-  m = /^rgba?\(([^)]+)\)$/i.exec(s);
-  if (m) {
-    const p = m[1].split(",").map((x) => parseFloat(x.trim()));
-    return { r: p[0] ?? 0, g: p[1] ?? 0, b: p[2] ?? 0, a: p[3] ?? 1 };
-  }
-  return null;
-}
-function relativeLuminance(r, g, b) {
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-}
-function contrastColor(bg) {
-  if (!bg) return "#000000";
-  const c = parseColor2(bg);
-  if (!c) return "#000000";
-  return relativeLuminance(c.r, c.g, c.b) > 0.55 ? "#000000" : "#ffffff";
-}
-function labelLineHeight(fontSize) {
-  return Math.round(fontSize * 1.4);
-}
-var TEXT_FRAME_INSET = 5;
-var TEXT_FRAME_RISE = 3;
-function namedFontSize(size) {
-  switch (size) {
-    case "tiny":
-      return 10;
-    case "small":
-      return 12;
-    case "large":
-      return 18;
-    case "huge":
-      return 28;
-    case "normal":
-      return 14;
-    default:
-      return 0;
-  }
-}
-var MIN_AUTO_FONT_PX = 6;
-function autoFontSize(widestAt14, lineCount, boxW, boxH) {
-  const byWidth = widestAt14 > 0 ? boxW * 14 / widestAt14 : Infinity;
-  const byHeight = boxH * 0.85 / (lineCount * 1.3);
-  const size = Math.min(byWidth, byHeight, 48);
-  return size >= MIN_AUTO_FONT_PX ? size : 0;
 }
 
 // src/renderers/shared/text-wrap.ts
@@ -9786,7 +9676,7 @@ var DrawingSceneRenderer = class {
     return cached;
   }
   wrapText(ctx, font, text, maxWidth) {
-    return wrapTextLines(text, maxWidth, (t9) => this.measure(ctx, font, t9));
+    return wrapTextLines(text, maxWidth, (t10) => this.measure(ctx, font, t10));
   }
   drawBoxText(ctx, bx, left, top, w, h) {
     const text = bx.text;
@@ -10320,13 +10210,13 @@ function timeTickCandidates(fromMs, toMs, target, offsetMs, notBeforeMs, isInCom
   const clockUnit = step < MIN ? "second" : step < HOUR ? "minute" : "hour";
   const out = [];
   for (let zt = first; zt <= zTo; zt += step) {
-    const t9 = zt - offsetMs;
+    const t10 = zt - offsetMs;
     const d = new Date(zt);
     let unit;
     let major = false;
     if (step < DAY) {
       major = d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
-      if (zt % DAY !== 0 && isInCompressedGap?.(t9)) continue;
+      if (zt % DAY !== 0 && isInCompressedGap?.(t10)) continue;
       unit = major ? "day" : clockUnit;
     } else if (step < YEAR) {
       major = d.getUTCDate() === 1;
@@ -10335,7 +10225,7 @@ function timeTickCandidates(fromMs, toMs, target, offsetMs, notBeforeMs, isInCom
       unit = "year";
       major = true;
     }
-    out.push({ time: t9, unit, major });
+    out.push({ time: t10, unit, major });
   }
   return out;
 }
@@ -10443,9 +10333,9 @@ var PriceAxisTickSource = class {
       return defaults2;
     }
     const ticks = [];
-    for (const t9 of out) {
-      if (!t9 || typeof t9 !== "object") continue;
-      const { price, label, major } = t9;
+    for (const t10 of out) {
+      if (!t10 || typeof t10 !== "object") continue;
+      const { price, label, major } = t10;
       if (typeof price !== "number" || !Number.isFinite(price) || typeof label !== "string") continue;
       ticks.push(typeof major === "boolean" ? { price, label, major } : { price, label });
     }
@@ -10822,9 +10712,9 @@ function taggedPlots(m, index) {
     if (!isLineLikeSeries(s) || !seriesShownOn(s, "priceScale")) continue;
     const p = s.points[index];
     if (!p || p.value === null || !Number.isFinite(p.value)) continue;
-    const css11 = p.color ?? s.style.color;
-    if (!css11) continue;
-    const [r, g, b, a] = cssRgba(css11);
+    const css12 = p.color ?? s.style.color;
+    if (!css12) continue;
+    const [r, g, b, a] = cssRgba(css12);
     if (!(a > 0)) continue;
     out.push({ series: s, value: p.value, color: [r, g, b, 1] });
   }
@@ -11039,14 +10929,14 @@ var ChromeRenderer = class {
     const alpha = ctx.globalAlpha;
     for (const pane of panes) {
       if (pane.collapsed) continue;
-      for (const t9 of this.axisTicks.ticksFor(scene, pane, coords)) {
-        const y = coords.priceToY(t9.price, pane.scale, pane.bounds);
+      for (const t10 of this.axisTicks.ticksFor(scene, pane, coords)) {
+        const y = coords.priceToY(t10.price, pane.scale, pane.bounds);
         if (y < pane.bounds.top + 6 || y > pane.bounds.top + pane.bounds.height - 4) continue;
-        if (t9.major === true) ctx.font = majorFont;
-        else if (t9.major === false) ctx.globalAlpha = alpha * MINOR_LABEL_ALPHA;
-        ctx.fillText(t9.label, dataW + 6, y);
-        if (t9.major === true) ctx.font = font;
-        else if (t9.major === false) ctx.globalAlpha = alpha;
+        if (t10.major === true) ctx.font = majorFont;
+        else if (t10.major === false) ctx.globalAlpha = alpha * MINOR_LABEL_ALPHA;
+        ctx.fillText(t10.label, dataW + 6, y);
+        if (t10.major === true) ctx.font = font;
+        else if (t10.major === false) ctx.globalAlpha = alpha;
       }
       if (pane.axisBands) {
         for (const b of pane.axisBands) {
@@ -11089,10 +10979,10 @@ var ChromeRenderer = class {
         const sc = scene.indicatorScales.get(model.id)?.scale;
         if (!sc) return;
         const x = axisColumnX(dataW, k + 1);
-        for (const t9 of paneAxisTicks(sc, pane.bounds.height, void 0, scene.priceMintick, void 0, scene.format)) {
-          const y = coords.priceToY(t9.price, sc, pane.bounds);
+        for (const t10 of paneAxisTicks(sc, pane.bounds.height, void 0, scene.priceMintick, void 0, scene.format)) {
+          const y = coords.priceToY(t10.price, sc, pane.bounds);
           if (y < pane.bounds.top + 6 || y > pane.bounds.top + pane.bounds.height - 4) continue;
-          ctx.fillText(t9.label, x + 5, y);
+          ctx.fillText(t10.label, x + 5, y);
         }
       });
     }
@@ -11150,13 +11040,13 @@ var ChromeRenderer = class {
       }
       if (tags.length === 0) continue;
       const priceChip = pane === pricePane ? this.priceChipSlot(scene, coords, pane) : null;
-      const anyEdgeNames = showNames || tags.some((t9) => t9.solidPill && t9.column === 0);
+      const anyEdgeNames = showNames || tags.some((t10) => t10.solidPill && t10.column === 0);
       const groups = /* @__PURE__ */ new Map();
-      for (const t9 of tags) {
-        const key = anyEdgeNames ? 0 : t9.column;
+      for (const t10 of tags) {
+        const key = anyEdgeNames ? 0 : t10.column;
         const group = groups.get(key);
-        if (group) group.push(t9);
-        else groups.set(key, [t9]);
+        if (group) group.push(t10);
+        else groups.set(key, [t10]);
       }
       ctx.save();
       ctx.beginPath();
@@ -11165,37 +11055,37 @@ var ChromeRenderer = class {
       ctx.textBaseline = "middle";
       ctx.textAlign = "center";
       for (const [key, group] of groups) {
-        const slots = group.map((t9) => t9.slot);
+        const slots = group.map((t10) => t10.slot);
         if (priceChip && key === 0) slots.push(priceChip);
         const tops = spreadAxisTags(slots, top, bottom);
-        group.forEach((t9, i) => {
+        group.forEach((t10, i) => {
           const chipTop = tops[i];
           if (chipTop < top || chipTop + TAG_H > bottom) return;
           const y = chipTop + TAG_H / 2;
-          const fill2 = rgbaCss(t9.color, 1);
-          if (showValues || t9.solidPill) {
-            const x = axisColumnX(dataW, t9.column) + 1;
-            const w = ctx.measureText(t9.text).width + TAG_PAD;
+          const fill2 = rgbaCss(t10.color, 1);
+          if (showValues || t10.solidPill) {
+            const x = axisColumnX(dataW, t10.column) + 1;
+            const w = ctx.measureText(t10.text).width + TAG_PAD;
             ctx.fillStyle = fill2;
             ctx.fillRect(x, chipTop, w, TAG_H);
             ctx.fillStyle = tagTextColor(fill2, theme.background);
-            ctx.fillText(t9.text, x + w / 2, y);
+            ctx.fillText(t10.text, x + w / 2, y);
           }
-          if (t9.solidPill && t9.column === 0 && t9.name) {
-            const name = fitText(ctx, t9.name, nameMaxW);
+          if (t10.solidPill && t10.column === 0 && t10.name) {
+            const name = fitText(ctx, t10.name, nameMaxW);
             drawAxisNameTag(ctx, name, dataW, y, fill2, tagTextColor(fill2, theme.background));
             ctx.textAlign = "center";
-          } else if (showNames && t9.name) {
-            const name = fitText(ctx, t9.name, nameMaxW);
+          } else if (showNames && t10.name) {
+            const name = fitText(ctx, t10.name, nameMaxW);
             const w = ctx.measureText(name).width + TAG_PAD;
             const x = dataW - w - 2;
-            const chip = blend(background, t9.color, NAME_TINT);
+            const chip = blend(background, t10.color, NAME_TINT);
             ctx.fillStyle = rgbaCss(chip, 1);
             ctx.fillRect(x, chipTop, w, TAG_H);
-            ctx.strokeStyle = rgbaCss(t9.color, NAME_BORDER_ALPHA);
+            ctx.strokeStyle = rgbaCss(t10.color, NAME_BORDER_ALPHA);
             ctx.lineWidth = 1;
             ctx.strokeRect(x + 0.5, chipTop + 0.5, w - 1, TAG_H - 1);
-            ctx.fillStyle = rgbaCss(readableInk(t9.color, chip), 1);
+            ctx.fillStyle = rgbaCss(readableInk(t10.color, chip), 1);
             ctx.fillText(name, x + w / 2, y);
           }
         });
@@ -12134,7 +12024,7 @@ var SettingsDialog = class {
   }
   /** Switch an already-open dialog to a tab by title — no-op when closed or unknown. */
   showSection(section) {
-    this.tabs.find((t9) => t9.title.toLowerCase() === section.toLowerCase())?.show();
+    this.tabs.find((t10) => t10.title.toLowerCase() === section.toLowerCase())?.show();
   }
   open(config, onChange, onImport, onReset, section) {
     this.close();
@@ -12447,7 +12337,7 @@ var SettingsDialog = class {
     if (this.themeControl) {
       const tc = this.themeControl;
       body.append(sid(this.sectionTitle(TEXT6.theme), "canvas.theme"));
-      const choices2 = [["dark", TEXT_THEME.dark], ["light", TEXT_THEME.light], ...registeredThemes().map((t9) => [t9.id, t9.label])];
+      const choices2 = [["dark", TEXT_THEME.dark], ["light", TEXT_THEME.light], ...registeredThemes().map((t10) => [t10.id, t10.label])];
       body.append(sid(this.selectRowLabeled(TEXT_THEME.colorTheme, tc.current, choices2, (v) => tc.onSelect(v)), "canvas.theme"));
     }
     if (this.markGroups.length > 0) {
@@ -12700,8 +12590,8 @@ var SettingsDialog = class {
       controls.push(el);
     }
     if (n.toggle) {
-      const t9 = n.toggle;
-      const el = this.toggleRow(n.label, bag[t9.key], (v) => put(t9.key, v), controls, () => bag[t9.key] === true);
+      const t10 = n.toggle;
+      const el = this.toggleRow(n.label, bag[t10.key], (v) => put(t10.key, v), controls, () => bag[t10.key] === true);
       refreshers.push(() => el.dispatchEvent(new Event("vela-sync")));
       return el;
     }
@@ -13066,9 +12956,9 @@ var SettingsDialog = class {
    *  present (so an externally-set custom zone still shows selected). */
   timezoneOptions(current) {
     const i18n = this.i18n?.() ?? null;
-    const options = TIMEZONES.map((t9) => [t9.value, tzMenuLabel(t9.value, textOf(i18n, t9.name), i18n)]);
+    const options = TIMEZONES.map((t10) => [t10.value, tzMenuLabel(t10.value, textOf(i18n, t10.name), i18n)]);
     const normalized = normalizeTimezone(current);
-    if (TIMEZONES.some((t9) => t9.value === normalized)) return options;
+    if (TIMEZONES.some((t10) => t10.value === normalized)) return options;
     return [[normalized, tzMenuLabel(normalized, normalized, i18n)], ...options];
   }
 };
@@ -13702,14 +13592,14 @@ var DrawingPainter = class {
    *  form the chart cannot draw is left out: the drawings after it, and the frames after
    *  this one, are not its to break. */
   buildShapes(d, proj, theme) {
-    const t9 = this.shapeTargets;
-    const hovered = t9.hovered === d.id;
+    const t10 = this.shapeTargets;
+    const hovered = t10.hovered === d.id;
     try {
       return usableShapes(
         d.type,
         d.shapes(
           shapeContext(d.shapeData(proj), proj, {
-            view: { selected: t9.selected?.has(d.id) ?? false, hovered, part: hovered ? t9.hoverPart ?? null : null, placing: this.placing },
+            view: { selected: t10.selected?.has(d.id) ?? false, hovered, part: hovered ? t10.hoverPart ?? null : null, placing: this.placing },
             theme: { text: theme.textColor, background: theme.background, font: theme.fontFamily, up: theme.upColor, down: theme.downColor },
             price: (p) => this.i18n.format.price(p, { decimals: proj.priceDecimals?.(d.paneId) ?? valueDecimals(p), grouping: true, surface: "drawing" })
           })
@@ -14155,8 +14045,8 @@ var DrawingPainter = class {
    *  though it has no shape of its own: a firm frame once selected, a fainter one under the cursor.
    *  Placed to coincide with the inline editor's frame — clicking into the text doesn't shift it. */
   paintTextFrame(ctx, id, x, top, lines, fs, theme) {
-    const t9 = this.targets;
-    const alpha = t9.selected?.has(id) ? TEXT_FRAME_ALPHA.selected : t9.hovered === id ? TEXT_FRAME_ALPHA.hovered : 0;
+    const t10 = this.targets;
+    const alpha = t10.selected?.has(id) ? TEXT_FRAME_ALPHA.selected : t10.hovered === id ? TEXT_FRAME_ALPHA.hovered : 0;
     if (alpha === 0) return;
     const lh = labelLineHeight(fs);
     const w = Math.max(8, ...lines.map((l) => ctx.measureText(l).width));
@@ -14315,9 +14205,9 @@ var DrawingPainter = class {
       this.applyStroke(ctx, { ...d.style, lineColor: arc.color });
       ctx.beginPath();
       for (let i = 0; i <= N; i += 1) {
-        const t9 = i / N * (Math.PI / 2);
-        const x = g.ox + arc.k * g.bx * Math.cos(t9);
-        const y = g.oy + arc.k * g.py * Math.sin(t9);
+        const t10 = i / N * (Math.PI / 2);
+        const x = g.ox + arc.k * g.bx * Math.cos(t10);
+        const y = g.oy + arc.k * g.py * Math.sin(t10);
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
@@ -14455,6 +14345,15 @@ var DrawingPainter = class {
     };
     zone(ey, ty, d.profitColor);
     zone(ey, sy, d.lossColor);
+    const trade = d.trade(proj);
+    const progress = this.positionProgress(d, trade, proj, x1, x2, ey, sy, ty);
+    if (progress) {
+      ctx.save();
+      ctx.globalAlpha = 0.32 * ctx.globalAlpha;
+      ctx.fillStyle = progress.color;
+      ctx.fillRect(progress.fx, Math.min(ey, progress.py), progress.px - progress.fx, Math.abs(progress.py - ey));
+      ctx.restore();
+    }
     const line = (y, color) => this.stroke(ctx, { ...d.style, lineColor: color }, () => {
       ctx.moveTo(x1, y);
       ctx.lineTo(x2, y);
@@ -14462,6 +14361,33 @@ var DrawingPainter = class {
     line(ty, d.profitColor);
     line(sy, d.lossColor);
     line(ey, d.style.lineColor);
+    if (progress) {
+      ctx.save();
+      ctx.strokeStyle = d.text?.color ?? theme.textColor;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(progress.fx, ey);
+      ctx.lineTo(progress.px, progress.py);
+      ctx.stroke();
+      if (trade.status === "open" && progress.px < x2) {
+        ctx.globalAlpha = 0.5 * ctx.globalAlpha;
+        ctx.setLineDash([2, 3]);
+        ctx.beginPath();
+        ctx.moveTo(progress.px, progress.py);
+        ctx.lineTo(x2, progress.py);
+        ctx.stroke();
+      }
+      ctx.restore();
+      if (trade.status === "closed") {
+        ctx.save();
+        ctx.fillStyle = progress.color;
+        ctx.beginPath();
+        ctx.arc(progress.px, progress.py, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
     if (!d.showText) return;
     const fs = namedFontSize(d.text?.size ?? "normal");
     ctx.fillStyle = d.text?.color ?? theme.textColor;
@@ -14470,13 +14396,30 @@ var DrawingPainter = class {
     ctx.font = `${fs}px ${theme.fontFamily}`;
     const cx = x1 + w / 2;
     const topY = Math.min(ey, sy, ty) - 9;
-    if (d.showHeader) ctx.fillText(d.headerLabel(this.i18n), cx, d.showLossSize ? topY - Math.round(fs * 1.15) : topY);
+    if (d.showHeader) ctx.fillText(d.headerLabel(this.i18n, trade), cx, d.showLossSize ? topY - Math.round(fs * 1.15) : topY);
     ctx.font = `${Math.max(10, fs - 1)}px ${theme.fontFamily}`;
     if (d.showLossSize) ctx.fillText(d.lossSizeLabel(this.i18n), cx, topY);
     if (d.showTargetLabel) ctx.fillText(d.targetLabel(this.i18n), cx, (ey + ty) / 2);
     if (d.showStopLabel) ctx.fillText(d.stopLabel(this.i18n), cx, (ey + sy) / 2);
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
+  }
+  /** Pixel geometry of a filled position's progress: the fill bar's x (`fx`), the newest or
+   *  exit bar's x + price y (`px`, `py`), all kept inside the box, and the color of the zone
+   *  that price sits in. Null while the trade is pending or the span collapses. */
+  positionProgress(d, trade, proj, x1, x2, ey, sy, ty) {
+    if (trade.status === "pending") return null;
+    const endTime = trade.status === "open" ? trade.lastTime : trade.exitTime;
+    const price = trade.status === "open" ? trade.lastPrice : trade.exitPrice;
+    const y = proj.yOf(price, d.paneId);
+    if (y == null) return null;
+    const clampX = (x) => Math.min(x2, Math.max(x1, x));
+    const fx = clampX(proj.xOf(trade.fillTime));
+    const px = clampX(proj.xOf(endTime));
+    const py = Math.min(Math.max(sy, ty), Math.max(Math.min(sy, ty), y));
+    if (px <= fx && Math.abs(py - ey) < 0.5) return null;
+    const color = (py - ey) * (ty - ey) >= 0 ? d.profitColor : d.lossColor;
+    return { fx, px, py, color };
   }
   /** Paint a linear-regression channel: the two shaded bands (mid→upper, mid→lower), the three
    *  lines (upper/mid/lower, each with its own color + dash), and the R² readout at the start. */
@@ -15092,8 +15035,8 @@ var DrawingPainter = class {
     const name = d.patternName();
     if (name && pts.length >= 2) {
       const dPt = pts[pts.length - 1];
-      const prev2 = pts[pts.length - 2];
-      const above = prev2 ? dPt[1] <= prev2[1] : false;
+      const prev = pts[pts.length - 2];
+      const above = prev ? dPt[1] <= prev[1] : false;
       ctx.font = `bold 12px ${theme.fontFamily}`;
       ctx.fillStyle = valid === false ? INVALID_FILL : VALID_FILL;
       ctx.textAlign = "center";
@@ -15423,13 +15366,13 @@ function labelLayout(d, proj) {
       if (pts.length < 2) return null;
       const [x1, y1] = pts[0];
       const [x2, y2] = pts[1];
-      const t9 = text.place === "start" ? 0.12 : text.place === "end" ? 0.88 : 0.5;
+      const t10 = text.place === "start" ? 0.12 : text.place === "end" ? 0.88 : 0.5;
       const below = text.side === "below";
       return {
         x: 0,
         top: below ? 6 : -6 - lh * lines,
         align: "center",
-        rotate: { angle: uprightLineAngle(x1, y1, x2, y2), cx: x1 + (x2 - x1) * t9, cy: y1 + (y2 - y1) * t9 }
+        rotate: { angle: uprightLineAngle(x1, y1, x2, y2), cx: x1 + (x2 - x1) * t10, cy: y1 + (y2 - y1) * t10 }
       };
     }
     case "box": {
@@ -15669,9 +15612,9 @@ var DrawingInteraction = class {
         return c ? [{ d: c, orig: cloneAnchors(c) }] : [];
       });
     }
-    for (const t9 of this.state.clones ?? this.dragSources(d)) {
-      const { dt, dp } = this.bodyDelta(t9.d.paneId, x, y);
-      t9.d.anchors = t9.d.translateBody(dt, dp, t9.orig);
+    for (const t10 of this.state.clones ?? this.dragSources(d)) {
+      const { dt, dp } = this.bodyDelta(t10.d.paneId, x, y);
+      t10.d.anchors = t10.d.translateBody(dt, dp, t10.orig);
     }
   }
   /** Pointer move: advance the placing ghost, or live-preview a drag once past the slop.
@@ -15919,6 +15862,7 @@ var TEXT8 = {
   showTargetLabel: msg("drawing.section.showTargetLabel", "Show target label"),
   showStopLabel: msg("drawing.section.showStopLabel", "Show stop label"),
   showLevelPrices: msg("drawing.section.showLevelPrices", "Show level prices"),
+  showProgress: msg("drawing.position.showProgress", "Show trade progress"),
   rows: msg("drawing.section.rows", "Rows"),
   valueArea: msg("drawing.section.valueArea", "Value Area"),
   widthPct: msg("drawing.section.widthPct", "Width %"),
@@ -15941,10 +15885,10 @@ var FRVP_ANCHOR = [
   { value: "right", label: msg("drawing.fixedrangevp.anchor.right", "Right") },
   { value: "left", label: msg("drawing.fixedrangevp.anchor.left", "Left") }
 ];
-function choices(options, t9) {
-  return options.map((o) => ({ value: o.value, label: t9(o.label) }));
+function choices(options, t10) {
+  return options.map((o) => ({ value: o.value, label: t10(o.label) }));
 }
-function buildPositionSection(grid, drawing, actions, theme, t9) {
+function buildPositionSection(grid, drawing, actions, theme, t10) {
   const live = () => {
     const d = actions.resolve();
     return d instanceof PositionTool ? d : drawing;
@@ -15987,7 +15931,7 @@ function buildPositionSection(grid, drawing, actions, theme, t9) {
     });
     const sel = buildFieldControl({
       kind: "select",
-      options: choices(LEVEL_UNITS, t9),
+      options: choices(LEVEL_UNITS, t10),
       value: mode,
       fill: false,
       theme,
@@ -16001,14 +15945,14 @@ function buildPositionSection(grid, drawing, actions, theme, t9) {
     });
     grid.appendChild(fieldRow({ label, control: [ni.el, sel.el] }));
   };
-  grid.appendChild(fieldSection(t9(TEXT8.account), { variant: "inputs", first: true }));
-  numberRow(t9(TEXT8.riskPct), "riskPercent", { min: 0, max: 100, step: 0.1 });
-  numberRow(t9(TEXT8.accountBalance), "accountBalance", { min: 0, max: 1e12, step: 1, integer: true });
-  numberRow(t9(TEXT8.positionSize), "quantity");
-  grid.appendChild(fieldSection(t9(TEXT8.levels), { variant: "inputs" }));
+  grid.appendChild(fieldSection(t10(TEXT8.account), { variant: "inputs", first: true }));
+  numberRow(t10(TEXT8.riskPct), "riskPercent", { min: 0, max: 100, step: 0.1 });
+  numberRow(t10(TEXT8.accountBalance), "accountBalance", { min: 0, max: 1e12, step: 1, integer: true });
+  numberRow(t10(TEXT8.positionSize), "quantity");
+  grid.appendChild(fieldSection(t10(TEXT8.levels), { variant: "inputs" }));
   const dir = buildFieldControl({
     kind: "select",
-    options: choices(DIRECTION_OPTIONS, t9),
+    options: choices(DIRECTION_OPTIONS, t10),
     value: live().direction,
     fill: false,
     theme,
@@ -16018,18 +15962,19 @@ function buildPositionSection(grid, drawing, actions, theme, t9) {
     }
   });
   refreshers.push(() => dir.setValue?.(live().direction));
-  grid.appendChild(fieldRow({ label: t9(TEXT8.direction), control: dir.el }));
-  numberRow(t9(TEXT8.entryPrice), "entryPrice");
-  levelRow(t9(TEXT8.stop), "stopPrice", "stop");
-  levelRow(t9(TEXT8.target), "targetPrice", "target");
-  grid.appendChild(fieldSection(t9(TEXT8.display), { variant: "inputs" }));
+  grid.appendChild(fieldRow({ label: t10(TEXT8.direction), control: dir.el }));
+  numberRow(t10(TEXT8.entryPrice), "entryPrice");
+  levelRow(t10(TEXT8.stop), "stopPrice", "stop");
+  levelRow(t10(TEXT8.target), "targetPrice", "target");
+  grid.appendChild(fieldSection(t10(TEXT8.display), { variant: "inputs" }));
   const toggles = [
-    [t9(TEXT8.showText), "showText"],
-    [t9(TEXT8.showDirectionAndRatio), "showHeader"],
-    [t9(TEXT8.showLossAndSize), "showLossSize"],
-    [t9(TEXT8.showTargetLabel), "showTargetLabel"],
-    [t9(TEXT8.showStopLabel), "showStopLabel"],
-    [t9(TEXT8.showLevelPrices), "showPrices"]
+    [t10(TEXT8.showText), "showText"],
+    [t10(TEXT8.showDirectionAndRatio), "showHeader"],
+    [t10(TEXT8.showLossAndSize), "showLossSize"],
+    [t10(TEXT8.showTargetLabel), "showTargetLabel"],
+    [t10(TEXT8.showStopLabel), "showStopLabel"],
+    [t10(TEXT8.showLevelPrices), "showPrices"],
+    [t10(TEXT8.showProgress), "showProgress"]
   ];
   for (const [label, path] of toggles) {
     grid.appendChild(fieldRow({
@@ -16056,7 +16001,7 @@ function buildPositionSection(grid, drawing, actions, theme, t9) {
   grid.appendChild(summary);
   refreshAll();
 }
-function buildProfileSection(grid, drawing, actions, theme, t9) {
+function buildProfileSection(grid, drawing, actions, theme, t10) {
   const styleOf = () => {
     const d = actions.resolve();
     return d instanceof FixedRangeVolumeProfile ? d.frvp : drawing.frvp;
@@ -16078,14 +16023,14 @@ function buildProfileSection(grid, drawing, actions, theme, t9) {
       }).el
     }));
   };
-  numberRow(t9(TEXT8.rows), "rows", 1, 500, 1);
-  numberRow(t9(TEXT8.valueArea), "valueAreaPct", 0, 100, 1);
-  numberRow(t9(TEXT8.widthPct), "widthPct", 0, 100, 1);
+  numberRow(t10(TEXT8.rows), "rows", 1, 500, 1);
+  numberRow(t10(TEXT8.valueArea), "valueAreaPct", 0, 100, 1);
+  numberRow(t10(TEXT8.widthPct), "widthPct", 0, 100, 1);
   grid.appendChild(fieldRow({
-    label: t9(TEXT8.anchor),
+    label: t10(TEXT8.anchor),
     control: buildFieldControl({
       kind: "select",
-      options: choices(FRVP_ANCHOR, t9),
+      options: choices(FRVP_ANCHOR, t10),
       value: s.anchor,
       fill: false,
       theme,
@@ -16104,11 +16049,11 @@ function buildProfileSection(grid, drawing, actions, theme, t9) {
       }).el
     }));
   };
-  colorRow(t9(TEXT8.upVolume), "upColor");
-  colorRow(t9(TEXT8.downVolume), "downColor");
-  colorRow(t9(TEXT8.valueAreaUp), "vaUpColor");
-  colorRow(t9(TEXT8.valueAreaDown), "vaDownColor");
-  const styles = choices(LINE_STYLE_OPTIONS, t9);
+  colorRow(t10(TEXT8.upVolume), "upColor");
+  colorRow(t10(TEXT8.downVolume), "downColor");
+  colorRow(t10(TEXT8.valueAreaUp), "vaUpColor");
+  colorRow(t10(TEXT8.valueAreaDown), "vaDownColor");
+  const styles = choices(LINE_STYLE_OPTIONS, t10);
   const levelRow = (label, showPath, colorPath, stylePath) => {
     const row2 = document.createElement("div");
     row2.className = "vela-field-span";
@@ -16145,13 +16090,236 @@ function buildProfileSection(grid, drawing, actions, theme, t9) {
     row2.append(sw.el, lbl, col.el, style.el);
     grid.appendChild(row2);
   };
-  levelRow(t9(TEXT8.vah), "showVah", "vahColor", "vahStyle");
-  levelRow(t9(TEXT8.val), "showVal", "valColor", "valStyle");
-  levelRow(t9(TEXT8.poc), "showPoc", "pocColor", "pocStyle");
-  levelRow(t9(TEXT8.developingPOC), "showDevelopingPoc", "developingPocColor", "developingPocStyle");
-  levelRow(t9(TEXT8.developingVA), "showDevelopingVa", "developingVaColor", "developingVaStyle");
+  levelRow(t10(TEXT8.vah), "showVah", "vahColor", "vahStyle");
+  levelRow(t10(TEXT8.val), "showVal", "valColor", "valStyle");
+  levelRow(t10(TEXT8.poc), "showPoc", "pocColor", "pocStyle");
+  levelRow(t10(TEXT8.developingPOC), "showDevelopingPoc", "developingPocColor", "developingPocStyle");
+  levelRow(t10(TEXT8.developingVA), "showDevelopingVa", "developingVaColor", "developingVaStyle");
 }
-var TEXT9 = {
+var STYLE_MENU_TEXT = {
+  styles: msg("drawing.settings.styles", "Styles"),
+  resetToDefault: msg("drawing.settings.resetToDefault", "Reset to default"),
+  saveAsStyle: msg("drawing.settings.saveAsStyle", "Save as style…"),
+  deleteStyle: msg("drawing.settings.deleteStyle", "Delete {name}"),
+  styleName: msg("drawing.settings.styleName", "Style name"),
+  save: msg("drawing.settings.save", "Save")
+};
+var TEXT9 = STYLE_MENU_TEXT;
+var STYLE_ID4 = "vela-dsm-styles";
+var STYLE_REV = "3";
+var CROSS = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>';
+function ensureStyles4() {
+  if (typeof document === "undefined") return;
+  const existing = document.getElementById(STYLE_ID4);
+  if (existing?.dataset.rev === STYLE_REV) return;
+  const s = existing ?? document.createElement("style");
+  s.id = STYLE_ID4;
+  s.dataset.rev = STYLE_REV;
+  s.textContent = css`@layer vela.chrome {
+
+.vela-dsp-menu { min-width: 220px; max-height: 320px; overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 1px; }
+.vela-dsp-mi { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 8px; height: 30px; border-radius: ${t.radius.sm}; color: inherit; }
+.vela-dsp-mi:hover, .vela-dsp-mi:focus-visible { background: ${t.hover.strong}; }
+.vela-dsp-mi[aria-checked='true'] { color: ${t.fg.bright}; font-weight: 600; }
+.vela-dsp-mi > .vela-dsp-mi-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vela-dsp-mi-x { all: unset; cursor: pointer; flex: none; width: 24px; height: 24px; border-radius: ${t.radius.sm}; display: flex; align-items: center; justify-content: center; color: ${t.fg.muted}; }
+.vela-dsp-mi-x:hover { background: ${t.hover}; color: ${t.danger}; }
+.vela-dsp-msep { height: 1px; background: ${t.border}; margin: 4px 0; }
+.vela-dsp-mname { display: flex; gap: 6px; padding: 4px; }
+.vela-dsp-mname > input { flex: 1; min-width: 0; height: 28px; box-sizing: border-box; padding: 0 8px; border-radius: ${t.radius.md}; border: 1px solid ${t.border.strong}; background: transparent; color: inherit; font: inherit; outline: 2px solid transparent; }
+.vela-dsp-mname > input:focus { border-color: ${t.selected.bg}; }
+}`;
+  if (!existing) document.head.appendChild(s);
+}
+function toolStyles(actions) {
+  return actions.templates?.() ?? [];
+}
+function styleName(tpl, tr) {
+  return tpl.label ? tr(tpl.label) : tpl.name;
+}
+function openStyleMenu(anchor, o) {
+  closeOpenPopovers();
+  ensureStyles4();
+  const th = o.theme;
+  const doc = anchor.ownerDocument;
+  let outsideDismiss = false;
+  const onDown = (e) => {
+    const target = e.target;
+    outsideDismiss = target != null && !el.contains(target) && !anchor.contains(target);
+  };
+  const pop = new Popover({
+    trigger: anchor,
+    host: o.host,
+    theme: th,
+    position: "absolute",
+    collisionBoundary: o.host,
+    boundaryInset: 4,
+    viewportInset: 0,
+    sideOffset: 6,
+    align: o.align,
+    zIndex: 6e3,
+    onClose: () => {
+      doc.removeEventListener("pointerdown", onDown, true);
+      o.actions.preview?.(null);
+      anchor.setAttribute("aria-expanded", "false");
+      const at = doc.activeElement;
+      if (!outsideDismiss && (!at || at === doc.body || el.contains(at))) anchor.focus();
+      o.onClose?.();
+    }
+  });
+  const el = pop.el;
+  el.classList.add("vela-dsp-menu");
+  el.setAttribute("role", "menu");
+  el.style.cssText += `background:${th.background};border:1px solid var(--vela-border);border-radius:var(--vela-radius-lg);box-shadow:var(--vela-shadow);color:${th.textColor};font:13px ${th.fontFamily};pointer-events:auto;`;
+  applyChromeTokens(el, th);
+  el.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const rows = [...el.querySelectorAll(".vela-dsp-mi")];
+    if (rows.length === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const at = rows.indexOf(doc.activeElement);
+    const next = e.key === "ArrowDown" ? (at + 1) % rows.length : (at <= 0 ? rows.length : at) - 1;
+    rows[next].focus();
+  });
+  const fill2 = (focus) => {
+    el.replaceChildren();
+    const saved = toolStyles(o.actions);
+    let namedRow = null;
+    const item = (tpl) => {
+      const row2 = document.createElement("button");
+      row2.type = "button";
+      row2.className = "vela-dsp-mi";
+      row2.setAttribute("role", "menuitemradio");
+      row2.setAttribute("aria-checked", String(matchesTemplate(o.live(), tpl.settings)));
+      row2.setAttribute("aria-keyshortcuts", "Delete");
+      if (typeof focus === "string" && tpl.name === focus) namedRow = row2;
+      const name = document.createElement("span");
+      name.className = "vela-dsp-mi-t";
+      name.textContent = styleName(tpl, o.t);
+      row2.append(name);
+      const x = document.createElement("span");
+      x.className = "vela-dsp-mi-x";
+      x.setAttribute("role", "button");
+      x.setAttribute("aria-label", o.t(TEXT9.deleteStyle, { name: styleName(tpl, o.t) }));
+      x.innerHTML = CROSS;
+      const remove = () => {
+        const at = [...el.querySelectorAll(".vela-dsp-mi")].indexOf(row2);
+        o.actions.preview?.(null);
+        o.actions.removeTemplate?.(tpl.name);
+        fill2(at);
+        o.onSavedChange?.();
+      };
+      x.addEventListener("click", (e) => {
+        e.stopPropagation();
+        remove();
+      });
+      row2.addEventListener("keydown", (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key !== "Delete" && e.key !== "Backspace") return;
+        e.preventDefault();
+        e.stopPropagation();
+        remove();
+      });
+      row2.appendChild(x);
+      row2.addEventListener("pointerenter", () => o.actions.preview?.(tpl.settings));
+      row2.addEventListener("pointerleave", () => o.actions.preview?.(null));
+      row2.addEventListener("click", () => {
+        const restoreFocus = el.contains(doc.activeElement);
+        o.actions.preview?.(null);
+        pop.hide();
+        o.actions.applyToolSettings?.(tpl.settings);
+        o.onApplied(restoreFocus);
+      });
+      return row2;
+    };
+    for (const tpl of saved) el.appendChild(item(tpl));
+    if (saved.length) el.appendChild(separator());
+    if (o.actions.saveTemplate) el.appendChild(saveRow(o, fill2, () => pop.reposition()));
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "vela-dsp-mi";
+    reset.setAttribute("role", "menuitem");
+    reset.appendChild(menuText(o.t(TEXT9.resetToDefault)));
+    reset.addEventListener("click", () => {
+      const restoreFocus = el.contains(doc.activeElement);
+      pop.hide();
+      o.actions.resetSettings();
+      o.onApplied(restoreFocus);
+    });
+    el.appendChild(reset);
+    if (pop.open) pop.reposition();
+    const rows = [...el.querySelectorAll(".vela-dsp-mi")];
+    const target = typeof focus === "string" ? namedRow ?? el.querySelector('[aria-checked="true"]') : focus == null ? null : rows[Math.min(focus, rows.length - 1)];
+    target?.focus();
+  };
+  fill2();
+  anchor.setAttribute("aria-expanded", "true");
+  doc.addEventListener("pointerdown", onDown, true);
+  pop.show();
+  if (o.focusFirst) el.querySelector(".vela-dsp-mi")?.focus();
+  return pop;
+}
+function saveRow(o, refill, reposition) {
+  const wrap2 = document.createElement("div");
+  const start = document.createElement("button");
+  start.type = "button";
+  start.className = "vela-dsp-mi";
+  start.setAttribute("role", "menuitem");
+  start.appendChild(menuText(o.t(TEXT9.saveAsStyle)));
+  start.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const form = document.createElement("div");
+    form.className = "vela-dsp-mname";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.placeholder = o.t(TEXT9.styleName);
+    input.maxLength = 60;
+    input.setAttribute("aria-label", o.t(TEXT9.styleName));
+    const save = createButton({ text: o.t(TEXT9.save), variant: "default", size: "sm", onClick: () => commit() }).el;
+    save.style.height = "28px";
+    const commit = () => {
+      const name = input.value.trim();
+      if (!name) return;
+      o.actions.saveTemplate?.(name);
+      refill(name);
+      o.onSavedChange?.();
+    };
+    input.addEventListener("keydown", (ev) => {
+      ev.stopPropagation();
+      if (ev.key === "Enter") commit();
+    });
+    form.append(input, save);
+    wrap2.replaceChildren(form);
+    reposition();
+    input.focus();
+  });
+  wrap2.appendChild(start);
+  return wrap2;
+}
+function separator() {
+  const el = document.createElement("div");
+  el.className = "vela-dsp-msep";
+  return el;
+}
+function menuText(text) {
+  const span = document.createElement("span");
+  span.className = "vela-dsp-mi-t";
+  span.textContent = text;
+  return span;
+}
+function matchesTemplate(d, s) {
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const style = d.style;
+  for (const [k, v] of Object.entries(s.style ?? {})) if (!same(style[k], v)) return false;
+  const text = d.text ?? {};
+  for (const [k, v] of Object.entries(s.text ?? {})) if (!same(text[k], v)) return false;
+  const props = d.serialize().props ?? {};
+  for (const [k, v] of Object.entries(s.props ?? {})) if (!same(props[k], v)) return false;
+  return Object.keys(s.style ?? {}).length + Object.keys(s.text ?? {}).length + Object.keys(s.props ?? {}).length > 0;
+}
+var TEXT10 = {
   settings: msg("drawing.settings.settings", "Settings"),
   cancel: msg("drawing.settings.cancel", "Cancel"),
   ok: msg("drawing.settings.ok", "OK"),
@@ -16213,11 +16381,6 @@ var TEXT9 = {
   chartTimeframe: msg("drawing.settings.chartTimeframe", "The chart's timeframe"),
   hiddenOnEveryTimeframe: msg("drawing.settings.hiddenOnEveryTimeframe", "Hidden on every timeframe."),
   hiddenOnThisTimeframe: msg("drawing.settings.hiddenOnThisTimeframe", "Hidden on this chart's timeframe."),
-  styles: msg("drawing.settings.styles", "Styles"),
-  presets: msg("drawing.settings.presets", "Presets"),
-  saved: msg("drawing.settings.saved", "Saved"),
-  resetToDefault: msg("drawing.settings.resetToDefault", "Reset to default"),
-  saveAsStyle: msg("drawing.settings.saveAsStyle", "Save as style…"),
   pointCount: msg("drawing.settings.pointCount", "{count, plural, one {# point} other {# points}}"),
   pointTime: msg("drawing.settings.pointTime", "Time"),
   pointPrice: msg("drawing.settings.pointPrice", "Price"),
@@ -16225,9 +16388,6 @@ var TEXT9 = {
   level: msg("drawing.settings.level", "Level {n}"),
   levelColor: msg("drawing.settings.levelColor", "Level {n} color"),
   styleTitle: msg("drawing.settings.styleTitle", "Style: {name}"),
-  deleteStyle: msg("drawing.settings.deleteStyle", "Delete {name}"),
-  styleName: msg("drawing.settings.styleName", "Style name"),
-  save: msg("drawing.settings.save", "Save"),
   normal: msg("drawing.settings.normal", "Normal"),
   unit: msg("drawing.settings.unit", "{field} unit"),
   unitPrice: msg("drawing.settings.unitPrice", "Price"),
@@ -16235,23 +16395,22 @@ var TEXT9 = {
   unitPercent: msg("drawing.settings.unitPercent", "Percent"),
   unitTicks: msg("drawing.settings.unitTicks", "Ticks")
 };
-var UNIT_LABELS = { price: TEXT9.unitPrice, points: TEXT9.unitPoints, percent: TEXT9.unitPercent, ticks: TEXT9.unitTicks };
+var UNIT_LABELS = { price: TEXT10.unitPrice, points: TEXT10.unitPoints, percent: TEXT10.unitPercent, ticks: TEXT10.unitTicks };
 var LINE_LABEL_TYPES = /* @__PURE__ */ new Set(["trendline", "ray", "extendedline", "infoline", "trendangle", "hline", "hray"]);
 var LEVEL_LINE_TYPES = /* @__PURE__ */ new Set(["hline", "hray"]);
 var NO_POINTS = /* @__PURE__ */ new Set(["freehand", "highlighter", "vline", "position"]);
 var MAX_POINTS = 8;
 var MIN_ROOM = 200;
-var POSITION_PATHS = /* @__PURE__ */ new Set(["riskPercent", "accountBalance", "quantity", "direction", "entryPrice", "stopPrice", "targetPrice", "showText", "showHeader", "showLossSize", "showTargetLabel", "showStopLabel", "showPrices"]);
+var POSITION_PATHS = /* @__PURE__ */ new Set(["riskPercent", "accountBalance", "quantity", "direction", "entryPrice", "stopPrice", "targetPrice", "showText", "showHeader", "showLossSize", "showTargetLabel", "showStopLabel", "showPrices", "showProgress"]);
 var LEVEL_PATHS = /* @__PURE__ */ new Set(["showRatios"]);
 var builtinLevels = (d) => d instanceof FibRatios || d instanceof MachFigure;
 var INTRADAY = ["s", "1", "5", "15", "60", "240"];
 var HIGHER = ["60", "240", "D", "W", "M"];
 var openFolds = /* @__PURE__ */ new Map();
-var STYLE_ID4 = "vela-dsp-styles";
-var STYLE_REV = "2";
+var STYLE_ID5 = "vela-dsp-styles";
+var STYLE_REV2 = "3";
 var CHEVRON = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 2.5 3.5 3.5-3.5 3.5"/></svg>';
 var CHEVRON_DOWN = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>';
-var CROSS = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>';
 var EXTEND_ICONS = {
   none: '<svg viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5 7h8"/><circle cx="5" cy="7" r="1.5" fill="currentColor"/><circle cx="13" cy="7" r="1.5" fill="currentColor"/></svg>',
   left: '<svg viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 7h12"/><path d="m3.5 4.5-2.5 2.5 2.5 2.5"/><circle cx="13" cy="7" r="1.5" fill="currentColor"/></svg>',
@@ -16260,13 +16419,13 @@ var EXTEND_ICONS = {
 };
 var widthIcon = (w) => `<svg viewBox="0 0 18 14" width="18" height="14"><rect x="2" y="${7 - w / 2}" width="14" height="${w}" rx="${w / 2}" fill="currentColor"/></svg>`;
 var dashIcon = (s) => `<svg viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="${s === "dashed" ? "4 3" : s === "dotted" ? "0.1 3.5" : "0"}"><path d="M2 7h14"/></svg>`;
-function ensureStyles4() {
+function ensureStyles5() {
   if (typeof document === "undefined") return;
-  const existing = document.getElementById(STYLE_ID4);
-  if (existing?.dataset.rev === STYLE_REV) return;
+  const existing = document.getElementById(STYLE_ID5);
+  if (existing?.dataset.rev === STYLE_REV2) return;
   const s = existing ?? document.createElement("style");
-  s.id = STYLE_ID4;
-  s.dataset.rev = STYLE_REV;
+  s.id = STYLE_ID5;
+  s.dataset.rev = STYLE_REV2;
   s.textContent = css`@layer vela.chrome {
 
 .vela-dsp-pass { pointer-events: none !important; }
@@ -16326,19 +16485,6 @@ function ensureStyles4() {
 .vela-dsp-style { all: unset; box-sizing: border-box; cursor: pointer; flex: none; height: 28px; max-width: 150px; padding: 0 6px 0 10px; border-radius: ${t.radius.md}; border: 1px solid ${t.border.strong}; display: inline-flex; align-items: center; gap: 4px; color: ${t.fg}; font-size: 12px; }
 .vela-dsp-style > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vela-dsp-style:hover, .vela-dsp-style[aria-expanded='true'] { background: ${t.hover}; color: ${t.fg.bright}; }
-.vela-dsp-menu { min-width: 220px; max-height: 320px; overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 1px; }
-.vela-dsp-mh { padding: 6px 8px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: ${t.fg.muted}; }
-.vela-dsp-mi { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 8px; height: 30px; border-radius: 5px; color: inherit; }
-.vela-dsp-mi:hover, .vela-dsp-mi:focus-visible { background: ${t.hover.strong}; }
-.vela-dsp-mi[data-current] { color: ${t.fg.bright}; font-weight: 600; }
-.vela-dsp-mi > .vela-dsp-mi-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vela-dsp-mi-dot { flex: none; width: 14px; height: 14px; border-radius: ${t.radius.sm}; border: 1px solid ${t.border.strong}; }
-.vela-dsp-mi-x { all: unset; cursor: pointer; flex: none; width: 24px; height: 24px; border-radius: ${t.radius.sm}; display: flex; align-items: center; justify-content: center; color: ${t.fg.muted}; }
-.vela-dsp-mi-x:hover { background: ${t.hover}; color: ${t.danger}; }
-.vela-dsp-msep { height: 1px; background: ${t.border}; margin: 4px 0; }
-.vela-dsp-mname { display: flex; gap: 6px; padding: 4px; }
-.vela-dsp-mname > input { flex: 1; min-width: 0; height: 28px; box-sizing: border-box; padding: 0 8px; border-radius: ${t.radius.md}; border: 1px solid ${t.border.strong}; background: transparent; color: inherit; font: inherit; outline: none; }
-.vela-dsp-mname > input:focus { border-color: ${t.selected.bg}; }
 }`;
   if (!existing) document.head.appendChild(s);
 }
@@ -16374,7 +16520,7 @@ var DrawingSettingsPanel = class {
   }
   build(drawing, actions, anchor, toolbar) {
     this.close();
-    ensureStyles4();
+    ensureStyles5();
     const first = actions.resolve() ?? drawing;
     const snapshot = clonePlain(first.serialize());
     const live = () => actions.resolve() ?? first;
@@ -16414,7 +16560,7 @@ var DrawingSettingsPanel = class {
     const i18n = this.env.i18n?.();
     const ui = new Dialog({
       host: this.host,
-      title: meta?.label ?? this.t(TEXT9.settings),
+      title: meta?.label ?? this.t(TEXT10.settings),
       ...i18n ? { i18n } : {},
       modal: false,
       contained: true,
@@ -16430,9 +16576,9 @@ var DrawingSettingsPanel = class {
           b.dataset.drawingAction = extra.id;
           foot.append(b);
         }
-        const cancelBtn = button(this.t(TEXT9.cancel), false, cancel);
+        const cancelBtn = button(this.t(TEXT10.cancel), false, cancel);
         if (extras.length > 0) cancelBtn.style.marginInlineStart = "auto";
-        foot.append(cancelBtn, button(this.t(TEXT9.ok), true, () => this.close()));
+        foot.append(cancelBtn, button(this.t(TEXT10.ok), true, () => this.close()));
       },
       onOpenChange: (open) => {
         if (!open) this.close();
@@ -16523,8 +16669,8 @@ var DrawingSettingsPanel = class {
     const style = this.styleBlock(b, fields, has);
     if (style) out.push(style);
     if (d.editableLevels()) out.push(this.levelsBlock(b));
-    if (d instanceof PositionTool) out.push(this.richBlock(this.t(TEXT9.position), (grid) => buildPositionSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
-    if (d instanceof FixedRangeVolumeProfile) out.push(this.richBlock(this.t(TEXT9.profile), (grid) => buildProfileSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
+    if (d instanceof PositionTool) out.push(this.richBlock(this.t(TEXT10.position), (grid) => buildPositionSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
+    if (d instanceof FixedRangeVolumeProfile) out.push(this.richBlock(this.t(TEXT10.profile), (grid) => buildProfileSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
     const own = this.optionsBlock(b, fields, d);
     if (own) out.push(own);
     out.push(...this.sectionBlocks(b, fields, d));
@@ -16539,38 +16685,38 @@ var DrawingSettingsPanel = class {
     const rows = [];
     if (has("style.lineColor") || has("style.lineWidth")) {
       const ctrls = [];
-      if (has("style.lineColor")) ctrls.push(this.swatch(b, this.t(TEXT9.lineColor), () => b.live().style.lineColor || DEFAULT_DRAWING_COLOR, "style.lineColor"));
+      if (has("style.lineColor")) ctrls.push(this.swatch(b, this.t(TEXT10.lineColor), () => b.live().style.lineColor || DEFAULT_DRAWING_COLOR, "style.lineColor"));
       const wf = fields.find((f) => f.path === "style.lineWidth");
       if (wf) {
-        if ((wf.min ?? 1) > 1) ctrls.push(this.number(b, this.t(TEXT9.lineWidth), () => b.live().style.lineWidth, "style.lineWidth", wf));
-        else ctrls.push(this.seg(b, this.t(TEXT9.lineWidth), [1, 2, 3, 4].map((w) => ({ value: w, html: widthIcon(w), title: `${w}px` })), () => b.live().style.lineWidth, (v) => b.edit({ "style.lineWidth": v })));
+        if ((wf.min ?? 1) > 1) ctrls.push(this.number(b, this.t(TEXT10.lineWidth), () => b.live().style.lineWidth, "style.lineWidth", wf));
+        else ctrls.push(this.seg(b, this.t(TEXT10.lineWidth), [1, 2, 3, 4].map((w) => ({ value: w, html: widthIcon(w), title: `${w}px` })), () => b.live().style.lineWidth, (v) => b.edit({ "style.lineWidth": v })));
       }
-      rows.push(row(this.t(TEXT9.line), ...ctrls));
+      rows.push(row(this.t(TEXT10.line), ...ctrls));
     }
     if (has("style.lineStyle")) {
-      rows.push(row(this.t(TEXT9.style), this.seg(b, this.t(TEXT9.lineStyle), LINE_STYLE_OPTIONS.map((o) => ({ value: o.value, html: dashIcon(o.value), title: this.t(o.label) })), () => b.live().style.lineStyle, (v) => b.edit({ "style.lineStyle": v }))));
+      rows.push(row(this.t(TEXT10.style), this.seg(b, this.t(TEXT10.lineStyle), LINE_STYLE_OPTIONS.map((o) => ({ value: o.value, html: dashIcon(o.value), title: this.t(o.label) })), () => b.live().style.lineStyle, (v) => b.edit({ "style.lineStyle": v }))));
     }
     if (has("style.extendLeft") && has("style.extendRight")) {
       const opts = [
-        { value: "none", html: EXTEND_ICONS.none, title: this.t(TEXT9.dontExtend) },
-        { value: "left", html: EXTEND_ICONS.left, title: this.t(TEXT9.extendLeft) },
-        { value: "right", html: EXTEND_ICONS.right, title: this.t(TEXT9.extendRight) },
-        { value: "both", html: EXTEND_ICONS.both, title: this.t(TEXT9.extendBothWays) }
+        { value: "none", html: EXTEND_ICONS.none, title: this.t(TEXT10.dontExtend) },
+        { value: "left", html: EXTEND_ICONS.left, title: this.t(TEXT10.extendLeft) },
+        { value: "right", html: EXTEND_ICONS.right, title: this.t(TEXT10.extendRight) },
+        { value: "both", html: EXTEND_ICONS.both, title: this.t(TEXT10.extendBothWays) }
       ];
       const read = () => {
         const { extendLeft: l, extendRight: r } = b.live().style;
         return l && r ? "both" : l ? "left" : r ? "right" : "none";
       };
-      rows.push(row(this.t(TEXT9.extend), this.seg(b, this.t(TEXT9.extend), opts, read, (v) => b.edit({ "style.extendLeft": v === "left" || v === "both", "style.extendRight": v === "right" || v === "both" }))));
+      rows.push(row(this.t(TEXT10.extend), this.seg(b, this.t(TEXT10.extend), opts, read, (v) => b.edit({ "style.extendLeft": v === "left" || v === "both", "style.extendRight": v === "right" || v === "both" }))));
     }
     const arrows = [];
-    if (has("style.arrowLeft")) arrows.push(this.chip(b, this.t(TEXT9.startArrow), () => !!b.live().style.arrowLeft, (on) => b.edit({ "style.arrowLeft": on })));
-    if (has("style.arrowRight")) arrows.push(this.chip(b, has("style.arrowLeft") ? this.t(TEXT9.endArrow) : this.t(TEXT9.arrow), () => !!b.live().style.arrowRight, (on) => b.edit({ "style.arrowRight": on })));
-    if (arrows.length) rows.push(row(this.t(TEXT9.ends), chips(...arrows)));
+    if (has("style.arrowLeft")) arrows.push(this.chip(b, this.t(TEXT10.startArrow), () => !!b.live().style.arrowLeft, (on) => b.edit({ "style.arrowLeft": on })));
+    if (has("style.arrowRight")) arrows.push(this.chip(b, has("style.arrowLeft") ? this.t(TEXT10.endArrow) : this.t(TEXT10.arrow), () => !!b.live().style.arrowRight, (on) => b.edit({ "style.arrowRight": on })));
+    if (arrows.length) rows.push(row(this.t(TEXT10.ends), chips(...arrows)));
     if (has("style.fillColor")) {
-      rows.push(row(this.t(TEXT9.fill), this.swatch(b, this.t(TEXT9.fill), () => effectiveFillColor(b.live(), this.theme) ?? b.live().style.fillColor ?? DEFAULT_DRAWING_COLOR, "style.fillColor")));
+      rows.push(row(this.t(TEXT10.fill), this.swatch(b, this.t(TEXT10.fill), () => effectiveFillColor(b.live(), this.theme) ?? b.live().style.fillColor ?? DEFAULT_DRAWING_COLOR, "style.fillColor")));
     }
-    if (!has("text.value") && has("text.color")) rows.push(row(this.t(TEXT9.text), ...this.textStyling(b, has)));
+    if (!has("text.value") && has("text.color")) rows.push(row(this.t(TEXT10.text), ...this.textStyling(b, has)));
     return rows.length ? block(null, ...rows) : null;
   }
   /** The schema fields the shared look and the rich sections don't cover. */
@@ -16585,8 +16731,8 @@ var DrawingSettingsPanel = class {
     if (d instanceof FibRatios) {
       const sizes = TEXT_SIZE_OPTIONS.map((o) => ({ value: o.value, html: this.t(o.label) }));
       const fib = () => b.live();
-      rows.push(row(this.t(TEXT9.numbers), this.seg(b, this.t(TEXT9.numbersSize), sizes, () => fib().numbersSize ?? "small", (v) => b.edit({ numbersSize: v }), true)));
-      rows.push(row(this.t(TEXT9.labels), this.seg(b, this.t(TEXT9.labelsSize), sizes, () => fib().labelsSize ?? "normal", (v) => b.edit({ labelsSize: v }), true)));
+      rows.push(row(this.t(TEXT10.numbers), this.seg(b, this.t(TEXT10.numbersSize), sizes, () => fib().numbersSize ?? "small", (v) => b.edit({ numbersSize: v }), true)));
+      rows.push(row(this.t(TEXT10.labels), this.seg(b, this.t(TEXT10.labelsSize), sizes, () => fib().labelsSize ?? "normal", (v) => b.edit({ labelsSize: v }), true)));
     }
     return rows.length ? block(null, ...rows) : null;
   }
@@ -16725,7 +16871,7 @@ var DrawingSettingsPanel = class {
           compact: true,
           fill: false,
           commit: "blur",
-          title: this.t(TEXT9.level, { n: i + 1 }),
+          title: this.t(TEXT10.level, { n: i + 1 }),
           onChange: (n) => {
             if (!Number.isFinite(n) || !free && n <= 0) {
               num4.setValue?.(ratio);
@@ -16739,7 +16885,7 @@ var DrawingSettingsPanel = class {
         const swatch = buildFieldControl({
           kind: "color",
           theme: this.theme,
-          title: this.t(TEXT9.levelColor, { n: i + 1 }),
+          title: this.t(TEXT10.levelColor, { n: i + 1 }),
           get: () => color,
           onChange: (v) => {
             color = v;
@@ -16757,7 +16903,7 @@ var DrawingSettingsPanel = class {
       rows.push(
         this.seg(
           b,
-          this.t(TEXT9.levelSet),
+          this.t(TEXT10.levelSet),
           FIB_PRESETS.map((p) => ({ value: p.key, html: this.t(p.label) })),
           () => {
             const f = b.live();
@@ -16771,28 +16917,28 @@ var DrawingSettingsPanel = class {
         )
       );
     }
-    if (d instanceof MachFigure) rows.push(row(this.t(TEXT9.ratios), this.switch(b, () => b.live().showRatios !== false, (v) => b.edit({ showRatios: v }))));
+    if (d instanceof MachFigure) rows.push(row(this.t(TEXT10.ratios), this.switch(b, () => b.live().showRatios !== false, (v) => b.edit({ showRatios: v }))));
     rows.push(grid);
     if (d instanceof FibLevels) {
       const fib = () => b.live();
       const flags = [
-        this.chip(b, this.t(TEXT9.ratios), () => fib().showRatios, (on) => b.edit({ showRatios: on })),
-        this.chip(b, this.t(TEXT9.prices), () => fib().showPrices, (on) => b.edit({ showPrices: on })),
-        this.chip(b, this.t(TEXT9.background), () => fib().background, (on) => b.edit({ background: on }))
+        this.chip(b, this.t(TEXT10.ratios), () => fib().showRatios, (on) => b.edit({ showRatios: on })),
+        this.chip(b, this.t(TEXT10.prices), () => fib().showPrices, (on) => b.edit({ showPrices: on })),
+        this.chip(b, this.t(TEXT10.background), () => fib().background, (on) => b.edit({ background: on }))
       ];
-      if (d instanceof FibRetracement) flags.push(this.chip(b, this.t(TEXT9.reverse), () => b.live().reverse, (on) => b.edit({ reverse: on })));
-      rows.push(row(this.t(TEXT9.show), chips(...flags)));
+      if (d instanceof FibRetracement) flags.push(this.chip(b, this.t(TEXT10.reverse), () => b.live().reverse, (on) => b.edit({ reverse: on })));
+      rows.push(row(this.t(TEXT10.show), chips(...flags)));
       rows.push(
         row(
-          this.t(TEXT9.labelSide),
-          this.seg(b, this.t(TEXT9.labelSide), [
-            { value: "left", html: this.t(TEXT9.left) },
-            { value: "right", html: this.t(TEXT9.right) }
+          this.t(TEXT10.labelSide),
+          this.seg(b, this.t(TEXT10.labelSide), [
+            { value: "left", html: this.t(TEXT10.left) },
+            { value: "right", html: this.t(TEXT10.right) }
           ], () => fib().labelSide, (v) => b.edit({ labelSide: v }))
         )
       );
     }
-    return block(this.t(TEXT9.levels), ...rows);
+    return block(this.t(TEXT10.levels), ...rows);
   }
   /** A rich per-type section on the shared field grid. */
   richBlock(title, fill2) {
@@ -16803,7 +16949,7 @@ var DrawingSettingsPanel = class {
   }
   /** A note, a callout, a text label: the words lead the panel. */
   textContentBlock(b, has) {
-    return block(null, this.textArea(b, this.t(TEXT9.text), 3), row(this.t(TEXT9.style), ...this.textStyling(b, has)));
+    return block(null, this.textArea(b, this.t(TEXT10.text), 3), row(this.t(TEXT10.style), ...this.textStyling(b, has)));
   }
   /** A shape's optional label: folded to one line saying what it reads. */
   textFold(b, has) {
@@ -16812,28 +16958,28 @@ var DrawingSettingsPanel = class {
     const summary = () => {
       if (!has("text.value")) return this.t(sizeLabel(b.live().text?.size));
       const w = words();
-      return w ? `“${w.split("\n")[0]}”` : this.t(TEXT9.none);
+      return w ? `“${w.split("\n")[0]}”` : this.t(TEXT10.none);
     };
-    return this.fold(b, "text", has("text.value") ? this.t(TEXT9.label) : this.t(TEXT9.text), summary, () => {
+    return this.fold(b, "text", has("text.value") ? this.t(TEXT10.label) : this.t(TEXT10.text), summary, () => {
       const rows = [];
-      if (has("text.value")) rows.push(this.textArea(b, this.t(TEXT9.addALabel), 1));
-      rows.push(row(this.t(TEXT9.style), ...this.textStyling(b, has)));
+      if (has("text.value")) rows.push(this.textArea(b, this.t(TEXT10.addALabel), 1));
+      rows.push(row(this.t(TEXT10.style), ...this.textStyling(b, has)));
       if (LINE_LABEL_TYPES.has(type) && has("text.value")) {
         const level = LEVEL_LINE_TYPES.has(type);
         const defaultPlace = type === "hline" ? void 0 : type === "hray" ? "start" : "middle";
         const place = row(
-          this.t(TEXT9.place),
-          this.seg(b, this.t(TEXT9.positionAlongTheLine), [
-            { value: "start", html: this.t(level ? TEXT9.left : TEXT9.start) },
-            { value: "middle", html: this.t(TEXT9.middle) },
-            { value: "end", html: this.t(level ? TEXT9.right : TEXT9.end) }
+          this.t(TEXT10.place),
+          this.seg(b, this.t(TEXT10.positionAlongTheLine), [
+            { value: "start", html: this.t(level ? TEXT10.left : TEXT10.start) },
+            { value: "middle", html: this.t(TEXT10.middle) },
+            { value: "end", html: this.t(level ? TEXT10.right : TEXT10.end) }
           ], () => b.live().text?.place ?? defaultPlace, (v) => b.edit({ "text.place": v }), true)
         );
         const side = row(
-          this.t(TEXT9.side),
-          this.seg(b, this.t(TEXT9.sideOfTheLine), [
-            { value: "above", html: this.t(TEXT9.above) },
-            { value: "below", html: this.t(TEXT9.below) }
+          this.t(TEXT10.side),
+          this.seg(b, this.t(TEXT10.sideOfTheLine), [
+            { value: "above", html: this.t(TEXT10.above) },
+            { value: "below", html: this.t(TEXT10.below) }
           ], () => b.live().text?.side ?? "above", (v) => b.edit({ "text.side": v }), true)
         );
         b.watch(() => place.hidden = side.hidden = words() === "");
@@ -16864,7 +17010,7 @@ var DrawingSettingsPanel = class {
   }
   textStyling(b, has) {
     const out = [];
-    if (has("text.color")) out.push(this.swatch(b, this.t(TEXT9.textColor), () => b.live().text?.color || this.theme.textColor, "text.color"));
+    if (has("text.color")) out.push(this.swatch(b, this.t(TEXT10.textColor), () => b.live().text?.color || this.theme.textColor, "text.color"));
     if (has("text.size")) {
       const sel = buildFieldControl({
         kind: "select",
@@ -16878,8 +17024,8 @@ var DrawingSettingsPanel = class {
       out.push(sel.el);
     }
     const flags = [];
-    if (has("text.bold")) flags.push(this.chip(b, "B", () => !!b.live().text?.bold, (on) => b.edit({ "text.bold": on }), this.t(TEXT9.bold)));
-    if (has("text.italic")) flags.push(this.chip(b, "I", () => !!b.live().text?.italic, (on) => b.edit({ "text.italic": on }), this.t(TEXT9.italic)));
+    if (has("text.bold")) flags.push(this.chip(b, "B", () => !!b.live().text?.bold, (on) => b.edit({ "text.bold": on }), this.t(TEXT10.bold)));
+    if (has("text.italic")) flags.push(this.chip(b, "I", () => !!b.live().text?.italic, (on) => b.edit({ "text.italic": on }), this.t(TEXT10.italic)));
     if (flags.length) out.push(chips(...flags));
     return out;
   }
@@ -16900,16 +17046,16 @@ var DrawingSettingsPanel = class {
     const summary = () => {
       const a = b.live().anchors;
       if (priced.length) return priced.map((i) => fmt(a[i]?.price ?? 0)).join(" → ");
-      const t9 = a[shown[0]]?.time;
-      return shown.length === 1 && t9 != null ? formatTimeStamp(t9, this.env.timeZone(), this.env.chartBarMs()) : this.t(TEXT9.pointCount, { count: shown.length });
+      const t10 = a[shown[0]]?.time;
+      return shown.length === 1 && t10 != null ? formatTimeStamp(t10, this.env.timeZone(), this.env.chartBarMs()) : this.t(TEXT10.pointCount, { count: shown.length });
     };
     return this.fold(
       b,
       "points",
-      this.t(TEXT9.points),
+      this.t(TEXT10.points),
       summary,
       () => shown.map((i, n) => {
-        const key = shown.length === 1 ? this.t(free(i) === "x" ? TEXT9.pointTime : TEXT9.pointPrice) : String.fromCharCode(65 + n);
+        const key = shown.length === 1 ? this.t(free(i) === "x" ? TEXT10.pointTime : TEXT10.pointPrice) : String.fromCharCode(65 + n);
         const line = document.createElement("div");
         line.className = "vela-dsp-pt";
         const k = document.createElement("span");
@@ -16922,7 +17068,7 @@ var DrawingSettingsPanel = class {
             value: shownPrice(d.anchors[i].price),
             fill: true,
             commit: "blur",
-            title: this.t(TEXT9.pointPriceTitle, { point: key }),
+            title: this.t(TEXT10.pointPriceTitle, { point: key }),
             onChange: (v) => b.edit({ [`anchors.${i}.price`]: v })
           });
           const input = ni.el.querySelector("input");
@@ -16933,13 +17079,13 @@ var DrawingSettingsPanel = class {
         } else {
           line.appendChild(document.createElement("span"));
         }
-        const t9 = document.createElement("span");
-        t9.className = "vela-dsp-pt-t";
+        const t10 = document.createElement("span");
+        t10.className = "vela-dsp-pt-t";
         b.watch(() => {
           const time = b.live().anchors[i]?.time;
-          t9.textContent = time != null ? formatTimeStamp(time, this.env.timeZone(), this.env.chartBarMs()) : "";
+          t10.textContent = time != null ? formatTimeStamp(time, this.env.timeZone(), this.env.chartBarMs()) : "";
         });
-        line.appendChild(t9);
+        line.appendChild(t10);
         return line;
       })
     );
@@ -16953,25 +17099,25 @@ var DrawingSettingsPanel = class {
     const here = timeframeBandOf(this.env.chartBarMs());
     const summary = () => {
       const s = bands();
-      if (!s) return this.t(TEXT9.allTimeframes);
-      if (mode() === "intraday") return this.t(TEXT9.intraday);
-      if (mode() === "higher") return this.t(TEXT9.n1HAndUp);
-      if (s.length === 0) return this.t(TEXT9.nowhere);
+      if (!s) return this.t(TEXT10.allTimeframes);
+      if (mode() === "intraday") return this.t(TEXT10.intraday);
+      if (mode() === "higher") return this.t(TEXT10.n1HAndUp);
+      if (s.length === 0) return this.t(TEXT10.nowhere);
       return s.map((k) => {
-        const band = TIMEFRAME_BANDS.find((t9) => t9.key === k);
+        const band = TIMEFRAME_BANDS.find((t10) => t10.key === k);
         return band ? this.t(band.label) : k;
       }).join(", ");
     };
-    return this.fold(b, "show", this.t(TEXT9.showOn), summary, () => {
+    return this.fold(b, "show", this.t(TEXT10.showOn), summary, () => {
       const set = (next) => b.edit({ showOn: next });
       const pick = this.seg(
         b,
-        this.t(TEXT9.showOn),
+        this.t(TEXT10.showOn),
         [
-          { value: "all", html: this.t(TEXT9.all) },
-          { value: "intraday", html: this.t(TEXT9.intraday) },
-          { value: "higher", html: this.t(TEXT9.n1HAndUp) },
-          { value: "custom", html: this.t(TEXT9.custom) }
+          { value: "all", html: this.t(TEXT10.all) },
+          { value: "intraday", html: this.t(TEXT10.intraday) },
+          { value: "higher", html: this.t(TEXT10.n1HAndUp) },
+          { value: "custom", html: this.t(TEXT10.custom) }
         ],
         mode,
         (v) => {
@@ -16979,7 +17125,7 @@ var DrawingSettingsPanel = class {
           if (v === "all") set(void 0);
           else if (v === "intraday") set([...INTRADAY]);
           else if (v === "higher") set([...HIGHER]);
-          else set([...bands() ?? TIMEFRAME_BANDS.map((t9) => t9.key)]);
+          else set([...bands() ?? TIMEFRAME_BANDS.map((t10) => t10.key)]);
         },
         true
       );
@@ -16991,13 +17137,13 @@ var DrawingSettingsPanel = class {
         btn.textContent = this.t(band.label);
         if (band.key === here) {
           btn.dataset.here = "";
-          btn.title = this.t(TEXT9.chartTimeframe);
+          btn.title = this.t(TEXT10.chartTimeframe);
         }
         btn.addEventListener("click", () => {
           const cur = new Set(bands() ?? []);
           if (cur.has(band.key)) cur.delete(band.key);
           else cur.add(band.key);
-          set(TIMEFRAME_BANDS.map((t9) => t9.key).filter((k) => cur.has(k)));
+          set(TIMEFRAME_BANDS.map((t10) => t10.key).filter((k) => cur.has(k)));
         });
         b.watch(() => btn.setAttribute("aria-pressed", String(bands()?.includes(band.key) ?? true)));
         grid.appendChild(btn);
@@ -17009,13 +17155,13 @@ var DrawingSettingsPanel = class {
         const s = bands();
         const hidden = s != null && here != null && !s.includes(here);
         note.hidden = !hidden;
-        note.textContent = s?.length === 0 ? this.t(TEXT9.hiddenOnEveryTimeframe) : this.t(TEXT9.hiddenOnThisTimeframe);
+        note.textContent = s?.length === 0 ? this.t(TEXT10.hiddenOnEveryTimeframe) : this.t(TEXT10.hiddenOnThisTimeframe);
       });
       return [pick, grid, note];
     });
   }
   // ── the style menu ──
-  /** The header's style menu: the tool's ready-made and saved looks (hover to preview, click
+  /** The header's style menu: the looks saved for the tool (hover to preview, click
    *  to apply), saving the current look, and going back to the tool's defaults. */
   styleMenuButton(b) {
     const btn = document.createElement("button");
@@ -17028,11 +17174,11 @@ var DrawingSettingsPanel = class {
     chev.style.display = "flex";
     chev.innerHTML = CHEVRON_DOWN;
     btn.append(label, chev);
-    const all = () => [...builtinToolTemplates(b.live().type), ...b.actions.templates?.() ?? []];
     const refresh = () => {
-      const match = all().filter((t9) => matchesTemplate(b.live(), t9.settings)).pop();
-      label.textContent = match ? this.templateName(match) : this.t(TEXT9.style);
-      btn.title = match ? this.t(TEXT9.styleTitle, { name: this.templateName(match) }) : this.t(TEXT9.styles);
+      const match = toolStyles(b.actions).filter((t10) => matchesTemplate(b.live(), t10.settings)).pop();
+      const name = match ? styleName(match, (m, v) => this.t(m, v)) : null;
+      label.textContent = name ?? this.t(TEXT10.style);
+      btn.title = name ? this.t(TEXT10.styleTitle, { name }) : this.t(STYLE_MENU_TEXT.styles);
     };
     btn.addEventListener("pointerdown", (e) => e.stopPropagation());
     btn.addEventListener("click", (e) => {
@@ -17041,146 +17187,26 @@ var DrawingSettingsPanel = class {
         this.menu.hide();
         return;
       }
-      this.openStyleMenu(btn, b, all, refresh);
+      this.openStyleMenu(btn, b, refresh, e.detail === 0);
     });
     refresh();
     return { el: btn, refresh };
   }
-  openStyleMenu(anchor, b, all, refresh) {
-    closeOpenPopovers();
-    const t9 = this.theme;
-    const pop = new Popover({
-      trigger: anchor,
+  openStyleMenu(anchor, b, refresh, focusFirst) {
+    this.menu = openStyleMenu(anchor, {
       host: this.host,
-      theme: t9,
-      position: "absolute",
-      collisionBoundary: this.host,
-      boundaryInset: 4,
-      viewportInset: 0,
-      sideOffset: 6,
+      theme: this.theme,
+      t: (m, values) => this.t(m, values),
+      live: () => b.live(),
+      actions: b.actions,
       align: "end",
-      zIndex: 6e3,
+      focusFirst,
+      onApplied: () => b.rebuild(),
+      onSavedChange: refresh,
       onClose: () => {
-        b.actions.preview?.(null);
-        anchor.setAttribute("aria-expanded", "false");
-        if (this.menu === pop) this.menu = null;
+        this.menu = null;
       }
     });
-    const el = pop.el;
-    el.classList.add("vela-dsp-menu");
-    el.setAttribute("role", "menu");
-    el.style.cssText += `background:${t9.background};border:1px solid var(--vela-border);border-radius:var(--vela-radius-lg);box-shadow:var(--vela-shadow);color:${t9.textColor};font:13px ${t9.fontFamily};pointer-events:auto;`;
-    applyChromeTokens(el, t9);
-    const fill2 = () => {
-      el.replaceChildren();
-      const builtins = builtinToolTemplates(b.live().type);
-      const saved = b.actions.templates?.() ?? [];
-      const item = (tpl, removable) => {
-        const row2 = document.createElement("button");
-        row2.type = "button";
-        row2.className = "vela-dsp-mi";
-        row2.setAttribute("role", "menuitem");
-        if (matchesTemplate(b.live(), tpl.settings)) row2.dataset.current = "";
-        const dot = document.createElement("span");
-        dot.className = "vela-dsp-mi-dot";
-        dot.style.background = templateColor(tpl.settings) ?? "transparent";
-        const name = document.createElement("span");
-        name.className = "vela-dsp-mi-t";
-        name.textContent = this.templateName(tpl);
-        row2.append(dot, name);
-        if (removable) {
-          const x = document.createElement("span");
-          x.className = "vela-dsp-mi-x";
-          x.setAttribute("role", "button");
-          x.setAttribute("aria-label", this.t(TEXT9.deleteStyle, { name: this.templateName(tpl) }));
-          x.innerHTML = CROSS;
-          x.addEventListener("click", (e) => {
-            e.stopPropagation();
-            b.actions.preview?.(null);
-            b.actions.removeTemplate?.(tpl.name);
-            fill2();
-            refresh();
-          });
-          row2.appendChild(x);
-        }
-        row2.addEventListener("pointerenter", () => b.actions.preview?.(tpl.settings));
-        row2.addEventListener("pointerleave", () => b.actions.preview?.(null));
-        row2.addEventListener("click", () => {
-          b.actions.preview?.(null);
-          b.actions.applyToolSettings?.(tpl.settings);
-          pop.hide();
-          b.rebuild();
-        });
-        return row2;
-      };
-      if (builtins.length) {
-        el.appendChild(menuHeading(this.t(TEXT9.presets)));
-        for (const tpl of builtins) el.appendChild(item(tpl, false));
-      }
-      if (saved.length) {
-        el.appendChild(menuHeading(this.t(TEXT9.saved)));
-        for (const tpl of saved) el.appendChild(item(tpl, true));
-      }
-      if (builtins.length || saved.length) el.appendChild(separator());
-      if (b.actions.saveTemplate) el.appendChild(this.saveRow(b, fill2, refresh));
-      const reset = document.createElement("button");
-      reset.type = "button";
-      reset.className = "vela-dsp-mi";
-      reset.setAttribute("role", "menuitem");
-      reset.appendChild(menuText(this.t(TEXT9.resetToDefault)));
-      reset.addEventListener("click", () => {
-        b.actions.resetSettings();
-        pop.hide();
-        b.rebuild();
-      });
-      el.appendChild(reset);
-    };
-    fill2();
-    anchor.setAttribute("aria-expanded", "true");
-    this.menu = pop;
-    pop.show();
-  }
-  /** A style's name as the menu shows it: a built-in reads translated, a saved one as typed. */
-  templateName(tpl) {
-    return tpl.label ? this.t(tpl.label) : tpl.name;
-  }
-  /** "Save as style…": a menu row that turns into a name field. */
-  saveRow(b, refill, refresh) {
-    const wrap2 = document.createElement("div");
-    const start = document.createElement("button");
-    start.type = "button";
-    start.className = "vela-dsp-mi";
-    start.setAttribute("role", "menuitem");
-    start.appendChild(menuText(this.t(TEXT9.saveAsStyle)));
-    start.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const form = document.createElement("div");
-      form.className = "vela-dsp-mname";
-      const input = document.createElement("input");
-      input.type = "text";
-      input.placeholder = this.t(TEXT9.styleName);
-      input.maxLength = 60;
-      input.setAttribute("aria-label", this.t(TEXT9.styleName));
-      const save = button(this.t(TEXT9.save), true, () => commit());
-      save.style.height = "28px";
-      const commit = () => {
-        const name = input.value.trim();
-        if (!name) return;
-        b.actions.saveTemplate?.(name);
-        refill();
-        refresh();
-      };
-      input.addEventListener("keydown", (ev) => {
-        ev.stopPropagation();
-        if (ev.key === "Enter") commit();
-        if (ev.key === "Escape") refill();
-      });
-      form.append(input, save);
-      wrap2.replaceChildren(form);
-      input.focus();
-    });
-    wrap2.appendChild(start);
-    return wrap2;
   }
   // ── controls ──
   /** A fold: a one-line header saying what's set, opening to its rows. */
@@ -17193,15 +17219,15 @@ var DrawingSettingsPanel = class {
     const head = document.createElement("button");
     head.type = "button";
     head.className = "vela-dsp-fold-h";
-    const t9 = document.createElement("span");
-    t9.className = "vela-dsp-fold-t";
-    t9.textContent = title;
+    const t10 = document.createElement("span");
+    t10.className = "vela-dsp-fold-t";
+    t10.textContent = title;
     const s = document.createElement("span");
     s.className = "vela-dsp-fold-s";
     const chev = document.createElement("span");
     chev.className = "vela-dsp-chev";
     chev.innerHTML = CHEVRON;
-    head.append(t9, s, chev);
+    head.append(t10, s, chev);
     const content = document.createElement("div");
     content.className = "vela-dsp-fold-b";
     let built = false;
@@ -17349,7 +17375,7 @@ var DrawingSettingsPanel = class {
         value: unit,
         fill: false,
         theme: this.theme,
-        title: this.t(TEXT9.unit, { field: title }),
+        title: this.t(TEXT10.unit, { field: title }),
         onChange: (v) => pick(v)
       });
       wrap2.appendChild(sel.el);
@@ -17389,28 +17415,11 @@ function chips(...items) {
   el.append(...items);
   return el;
 }
-function menuHeading(text) {
-  const el = document.createElement("div");
-  el.className = "vela-dsp-mh";
-  el.textContent = text;
-  return el;
-}
-function separator() {
-  const el = document.createElement("div");
-  el.className = "vela-dsp-msep";
-  return el;
-}
 function button(label, primary, onClick) {
   return createButton({ text: label, variant: primary ? "default" : "outline", size: "sm", onClick }).el;
 }
-function menuText(text) {
-  const span = document.createElement("span");
-  span.className = "vela-dsp-mi-t";
-  span.textContent = text;
-  return span;
-}
 function sizeLabel(size) {
-  return TEXT_SIZE_OPTIONS.find((o) => o.value === (size ?? "normal"))?.label ?? TEXT9.normal;
+  return TEXT_SIZE_OPTIONS.find((o) => o.value === (size ?? "normal"))?.label ?? TEXT10.normal;
 }
 function readPath(d, path) {
   let cur = d;
@@ -17440,20 +17449,7 @@ function modeOf(showOn) {
   if (same(HIGHER)) return "higher";
   return "custom";
 }
-function matchesTemplate(d, s) {
-  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-  const style = d.style;
-  for (const [k, v] of Object.entries(s.style ?? {})) if (!same(style[k], v)) return false;
-  const text = d.text ?? {};
-  for (const [k, v] of Object.entries(s.text ?? {})) if (!same(text[k], v)) return false;
-  const props = d.serialize().props ?? {};
-  for (const [k, v] of Object.entries(s.props ?? {})) if (!same(props[k], v)) return false;
-  return Object.keys(s.style ?? {}).length + Object.keys(s.text ?? {}).length + Object.keys(s.props ?? {}).length > 0;
-}
-function templateColor(s) {
-  return s.style?.lineColor ?? s.style?.fillColor ?? s.text?.color;
-}
-var TEXT10 = {
+var TEXT11 = {
   icon: msg("drawing.bar.icon", "Icon"),
   iconSize: msg("drawing.bar.iconSize", "Icon size"),
   lowerTimeframe: msg("drawing.bar.lowerTimeframe", "Lower timeframe"),
@@ -17562,15 +17558,15 @@ function distinctValues(drawings, read) {
 }
 var BTN = 30;
 var ICON = 21;
-var STYLE_ID5 = "vela-drawing-popup-styles";
-var STYLE_REV2 = "4";
-function ensureStyles5() {
+var STYLE_ID6 = "vela-drawing-popup-styles";
+var STYLE_REV3 = "4";
+function ensureStyles6() {
   if (typeof document === "undefined") return;
-  const existing = document.getElementById(STYLE_ID5);
-  if (existing?.dataset.rev === STYLE_REV2) return;
+  const existing = document.getElementById(STYLE_ID6);
+  if (existing?.dataset.rev === STYLE_REV3) return;
   const s = existing ?? document.createElement("style");
-  s.id = STYLE_ID5;
-  s.dataset.rev = STYLE_REV2;
+  s.id = STYLE_ID6;
+  s.dataset.rev = STYLE_REV3;
   s.textContent = css`@layer vela.chrome {
 
 .vela-dpop-btn{background:transparent;color:${t.fg.muted};transition:background ${t.dur.fast} ease,color ${t.dur.fast} ease;}
@@ -17685,9 +17681,9 @@ var DrawingSettingsPopup = class {
     this.close(keepPanel);
     if (!drawing) return;
     this.current = drawings.length === 1 ? { drawing, actions, anchor } : null;
-    ensureStyles5();
+    ensureStyles6();
     this.onClose = onClose ?? null;
-    const t9 = this.theme;
+    const t10 = this.theme;
     const multi = drawings.length > 1;
     const schema = drawing.schema();
     const paths = sharedPaths(drawings);
@@ -17697,39 +17693,43 @@ var DrawingSettingsPopup = class {
     const textOnBar = multi || schema.textIsContent === true || !paths.has("text.value");
     const el = document.createElement("div");
     el.className = "vela-dpop";
-    el.style.cssText = `position:absolute;z-index:22;background:${t9.background};border:1px solid var(--vela-border);border-radius:var(--vela-radius-lg);box-shadow:var(--vela-shadow);color:${t9.textColor};font:var(--vela-font-size-md) ${t9.fontFamily};display:flex;flex-direction:column;pointer-events:auto;overflow:hidden;`;
-    applyChromeTokens(el, t9);
+    el.style.cssText = `position:absolute;z-index:22;background:${t10.background};border:1px solid var(--vela-border);border-radius:var(--vela-radius-lg);box-shadow:var(--vela-shadow);color:${t10.textColor};font:var(--vela-font-size-md) ${t10.fontFamily};display:flex;flex-direction:column;pointer-events:auto;overflow:hidden;`;
+    applyChromeTokens(el, t10);
     el.addEventListener("pointerdown", (e) => {
-      const t10 = e.target;
-      if (t10?.closest(".vela-select-trigger, .vela-color-field")) return;
+      const t11 = e.target;
+      if (t11?.closest(".vela-select-trigger, .vela-color-field")) return;
       closeOpenPopovers();
     });
     const bar = document.createElement("div");
     bar.style.cssText = "display:flex;align-items:center;gap:2px;padding:4px;";
     bar.appendChild(this.dragHandle());
+    if (!multi && actions.applyToolSettings) {
+      bar.appendChild(this.stylesButton(actions));
+      bar.appendChild(this.divider());
+    }
     if (paths.has("glyph")) {
       const cur = common((d) => d.glyph ?? GLYPH_OPTIONS[0]);
-      bar.appendChild(this.dropdown(this.t(TEXT10.icon), GLYPH_OPTIONS, cur, (g) => glyphIcon(g), (v) => actions.patch({ glyph: v })));
+      bar.appendChild(this.dropdown(this.t(TEXT11.icon), GLYPH_OPTIONS, cur, (g) => glyphIcon(g), (v) => actions.patch({ glyph: v })));
     }
     if (paths.has("size")) {
       const sz = common((d) => d.size ?? "normal");
-      bar.appendChild(this.dropdown(this.t(TEXT10.iconSize), STAMP_SIZE_OPTIONS, sz, (s) => stampSizeIcon(s), (v) => actions.patch({ size: v }), { label: (v) => this.sizeLabel(v) }));
+      bar.appendChild(this.dropdown(this.t(TEXT11.iconSize), STAMP_SIZE_OPTIONS, sz, (s) => stampSizeIcon(s), (v) => actions.patch({ size: v }), { label: (v) => this.sizeLabel(v) }));
     }
     if (paths.has("magnifier.timeframe") && every((d) => d instanceof Magnifier)) {
       const mag = (d) => d;
       const options = magnifierTimeframesBelow(this.chartBarMs());
       if (options.length > 0) {
         bar.appendChild(
-          this.dropdown(this.t(TEXT10.lowerTimeframe), options.map((o) => o.value), common((d) => mag(d).magnifier.timeframe), () => "", (v) => actions.patch({ "magnifier.timeframe": v }), {
+          this.dropdown(this.t(TEXT11.lowerTimeframe), options.map((o) => o.value), common((d) => mag(d).magnifier.timeframe), () => "", (v) => actions.patch({ "magnifier.timeframe": v }), {
             label: (v) => this.t(magnifierTimeframeLabel(String(v))),
             labelInTrigger: true
           })
         );
       }
-      bar.appendChild(swatch(this.t(TEXT10.upCandles), BUCKET_ICON, (d) => mag(d).magnifier.upColor || t9.upColor, "magnifier.upColor"));
-      bar.appendChild(swatch(this.t(TEXT10.downCandles), BUCKET_ICON, (d) => mag(d).magnifier.downColor || t9.downColor, "magnifier.downColor"));
+      bar.appendChild(swatch(this.t(TEXT11.upCandles), BUCKET_ICON, (d) => mag(d).magnifier.upColor || t10.upColor, "magnifier.upColor"));
+      bar.appendChild(swatch(this.t(TEXT11.downCandles), BUCKET_ICON, (d) => mag(d).magnifier.downColor || t10.downColor, "magnifier.downColor"));
     }
-    if (paths.has("style.lineColor")) bar.appendChild(swatch(this.t(TEXT10.lineColor), BRUSH_ICON, (d) => d.style.lineColor || (d instanceof Magnifier ? contrastColor(this.theme.background) : DEFAULT_DRAWING_COLOR), "style.lineColor"));
+    if (paths.has("style.lineColor")) bar.appendChild(swatch(this.t(TEXT11.lineColor), BRUSH_ICON, (d) => d.style.lineColor || (d instanceof Magnifier ? contrastColor(this.theme.background) : DEFAULT_DRAWING_COLOR), "style.lineColor"));
     if (paths.has("style.lineWidth")) {
       const widthField = (d) => d.schema().fields.find((f) => f.path === "style.lineWidth");
       const wf = widthField(drawing);
@@ -17739,54 +17739,54 @@ var DrawingSettingsPopup = class {
         return f?.kind === "number" && (f.min ?? 1) > 1;
       });
       if (markers && wf?.kind === "number") {
-        bar.appendChild(this.numberInput(this.t(TEXT10.lineWidth), width, wf.min ?? 1, wf.max ?? 60, wf.step ?? 1, (v) => actions.patch({ "style.lineWidth": v })));
+        bar.appendChild(this.numberInput(this.t(TEXT11.lineWidth), width, wf.min ?? 1, wf.max ?? 60, wf.step ?? 1, (v) => actions.patch({ "style.lineWidth": v })));
       } else {
-        bar.appendChild(this.dropdown(this.t(TEXT10.lineWidth), [1, 2, 3, 4], width, (w) => lineIcon(w, "solid"), (v) => actions.patch({ "style.lineWidth": v }), { label: (v) => `${v}px`, labelInTrigger: true }));
+        bar.appendChild(this.dropdown(this.t(TEXT11.lineWidth), [1, 2, 3, 4], width, (w) => lineIcon(w, "solid"), (v) => actions.patch({ "style.lineWidth": v }), { label: (v) => `${v}px`, labelInTrigger: true }));
       }
     }
-    if (paths.has("style.lineStyle")) bar.appendChild(this.dropdown(this.t(TEXT10.lineStyle), LINE_STYLE_OPTIONS.map((o) => o.value), common((d) => d.style.lineStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "style.lineStyle": v }), { label: (v) => this.styleLabel(v) }));
-    if (paths.has("style.fillColor")) bar.appendChild(swatch(this.t(TEXT10.fill), BUCKET_ICON, (d) => effectiveFillColor(d, this.theme) ?? d.style.fillColor ?? DEFAULT_DRAWING_COLOR, "style.fillColor"));
+    if (paths.has("style.lineStyle")) bar.appendChild(this.dropdown(this.t(TEXT11.lineStyle), LINE_STYLE_OPTIONS.map((o) => o.value), common((d) => d.style.lineStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "style.lineStyle": v }), { label: (v) => this.styleLabel(v) }));
+    if (paths.has("style.fillColor")) bar.appendChild(swatch(this.t(TEXT11.fill), BUCKET_ICON, (d) => effectiveFillColor(d, this.theme) ?? d.style.fillColor ?? DEFAULT_DRAWING_COLOR, "style.fillColor"));
     const isPosition = paths.has("riskPercent") && every((d) => d instanceof PositionTool);
     if (isPosition) {
       const pos = (d) => d;
-      bar.appendChild(swatch(this.t(TEXT10.profitZone), BUCKET_ICON, (d) => pos(d).profitColor, "profitColor"));
-      bar.appendChild(swatch(this.t(TEXT10.lossZone), BUCKET_ICON, (d) => pos(d).lossColor, "lossColor"));
+      bar.appendChild(swatch(this.t(TEXT11.profitZone), BUCKET_ICON, (d) => pos(d).profitColor, "profitColor"));
+      bar.appendChild(swatch(this.t(TEXT11.lossZone), BUCKET_ICON, (d) => pos(d).lossColor, "lossColor"));
     }
     const regOf = (d) => d.reg;
     if (paths.has("reg.midColor") && every((d) => regOf(d) != null)) {
       const reg = (d) => regOf(d);
       const styles = LINE_STYLE_OPTIONS.map((o) => o.value);
-      bar.appendChild(swatch(this.t(TEXT10.midlineColor), BRUSH_ICON, (d) => reg(d).midColor, "reg.midColor"));
-      bar.appendChild(this.dropdown(this.t(TEXT10.midlineStyle), styles, common((d) => reg(d).midStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.midStyle": v }), { label: (v) => this.styleLabel(v) }));
-      bar.appendChild(swatch(this.t(TEXT10.upperLineColor), BRUSH_ICON, (d) => reg(d).upperColor, "reg.upperColor"));
-      bar.appendChild(this.dropdown(this.t(TEXT10.upperLineStyle), styles, common((d) => reg(d).upperStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.upperStyle": v }), { label: (v) => this.styleLabel(v) }));
-      bar.appendChild(swatch(this.t(TEXT10.lowerLineColor), BRUSH_ICON, (d) => reg(d).lowerColor, "reg.lowerColor"));
-      bar.appendChild(this.dropdown(this.t(TEXT10.lowerLineStyle), styles, common((d) => reg(d).lowerStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.lowerStyle": v }), { label: (v) => this.styleLabel(v) }));
-      bar.appendChild(swatch(this.t(TEXT10.upperFill), BUCKET_ICON, (d) => reg(d).upperFill, "reg.upperFill"));
-      bar.appendChild(swatch(this.t(TEXT10.lowerFill), BUCKET_ICON, (d) => reg(d).lowerFill, "reg.lowerFill"));
-      bar.appendChild(this.toggle(this.t(TEXT10.showRSquared), R2_ICON, common((d) => reg(d).showR2), (v) => actions.patch({ "reg.showR2": v })));
+      bar.appendChild(swatch(this.t(TEXT11.midlineColor), BRUSH_ICON, (d) => reg(d).midColor, "reg.midColor"));
+      bar.appendChild(this.dropdown(this.t(TEXT11.midlineStyle), styles, common((d) => reg(d).midStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.midStyle": v }), { label: (v) => this.styleLabel(v) }));
+      bar.appendChild(swatch(this.t(TEXT11.upperLineColor), BRUSH_ICON, (d) => reg(d).upperColor, "reg.upperColor"));
+      bar.appendChild(this.dropdown(this.t(TEXT11.upperLineStyle), styles, common((d) => reg(d).upperStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.upperStyle": v }), { label: (v) => this.styleLabel(v) }));
+      bar.appendChild(swatch(this.t(TEXT11.lowerLineColor), BRUSH_ICON, (d) => reg(d).lowerColor, "reg.lowerColor"));
+      bar.appendChild(this.dropdown(this.t(TEXT11.lowerLineStyle), styles, common((d) => reg(d).lowerStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.lowerStyle": v }), { label: (v) => this.styleLabel(v) }));
+      bar.appendChild(swatch(this.t(TEXT11.upperFill), BUCKET_ICON, (d) => reg(d).upperFill, "reg.upperFill"));
+      bar.appendChild(swatch(this.t(TEXT11.lowerFill), BUCKET_ICON, (d) => reg(d).lowerFill, "reg.lowerFill"));
+      bar.appendChild(this.toggle(this.t(TEXT11.showRSquared), R2_ICON, common((d) => reg(d).showR2), (v) => actions.patch({ "reg.showR2": v })));
     }
     const vwapOf = (d) => d.vwap;
     if (paths.has("vwap.midColor") && every((d) => vwapOf(d) != null)) {
       const vwap2 = (d) => vwapOf(d);
       const styles = LINE_STYLE_OPTIONS.map((o) => o.value);
       const MULTS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
-      bar.appendChild(swatch(this.t(TEXT10.vwapColor), BRUSH_ICON, (d) => vwap2(d).midColor, "vwap.midColor"));
-      bar.appendChild(this.dropdown(this.t(TEXT10.vwapStyle), styles, common((d) => vwap2(d).midStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "vwap.midStyle": v }), { label: (v) => this.styleLabel(v) }));
+      bar.appendChild(swatch(this.t(TEXT11.vwapColor), BRUSH_ICON, (d) => vwap2(d).midColor, "vwap.midColor"));
+      bar.appendChild(this.dropdown(this.t(TEXT11.vwapStyle), styles, common((d) => vwap2(d).midStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "vwap.midStyle": v }), { label: (v) => this.styleLabel(v) }));
       bar.appendChild(
-        this.dropdown(this.t(TEXT10.bandMultiplier), MULTS, common((d) => vwap2(d).multiplier), () => BANDS_ICON, (v) => actions.patch({ "vwap.multiplier": v }), {
+        this.dropdown(this.t(TEXT11.bandMultiplier), MULTS, common((d) => vwap2(d).multiplier), () => BANDS_ICON, (v) => actions.patch({ "vwap.multiplier": v }), {
           label: (v) => `${v}σ`,
           labelInTrigger: true
         })
       );
-      bar.appendChild(swatch(this.t(TEXT10.upperBandColor), BRUSH_ICON, (d) => vwap2(d).upperColor, "vwap.upperColor"));
-      bar.appendChild(swatch(this.t(TEXT10.lowerBandColor), BRUSH_ICON, (d) => vwap2(d).lowerColor, "vwap.lowerColor"));
-      bar.appendChild(swatch(this.t(TEXT10.bandFill), BUCKET_ICON, (d) => vwap2(d).bandFill, "vwap.bandFill"));
+      bar.appendChild(swatch(this.t(TEXT11.upperBandColor), BRUSH_ICON, (d) => vwap2(d).upperColor, "vwap.upperColor"));
+      bar.appendChild(swatch(this.t(TEXT11.lowerBandColor), BRUSH_ICON, (d) => vwap2(d).lowerColor, "vwap.lowerColor"));
+      bar.appendChild(swatch(this.t(TEXT11.bandFill), BUCKET_ICON, (d) => vwap2(d).bandFill, "vwap.bandFill"));
     }
     if (paths.has("maxCurvature")) {
       const cur = common((d) => d.maxCurvature ?? 24);
       bar.appendChild(
-        this.dropdown(this.t(TEXT10.maxCurvature), DEDEKIND_CURVATURE_OPTIONS, cur, () => DEDEKIND_ICON, (v) => actions.patch({ maxCurvature: v }), {
+        this.dropdown(this.t(TEXT11.maxCurvature), DEDEKIND_CURVATURE_OPTIONS, cur, () => DEDEKIND_ICON, (v) => actions.patch({ maxCurvature: v }), {
           label: (v) => `n=${v}`,
           labelInTrigger: true
         })
@@ -17795,7 +17795,7 @@ var DrawingSettingsPopup = class {
     if (paths.has("mach")) {
       const cur = common((d) => d.mach ?? 2);
       bar.appendChild(
-        this.dropdown(this.t(TEXT10.machNumber), MACH_NUMBER_OPTIONS, cur, () => SUPERSONIC_ICON, (v) => actions.patch({ mach: v }), {
+        this.dropdown(this.t(TEXT11.machNumber), MACH_NUMBER_OPTIONS, cur, () => SUPERSONIC_ICON, (v) => actions.patch({ mach: v }), {
           label: (v) => `M=${v}`,
           labelInTrigger: true
         })
@@ -17804,26 +17804,26 @@ var DrawingSettingsPopup = class {
     if (paths.has("waveCount")) {
       const cur = common((d) => d.waveCount ?? 6);
       bar.appendChild(
-        this.dropdown(this.t(TEXT10.waves), MACH_WAVE_COUNT_OPTIONS, cur, () => SONIC_ICON, (v) => actions.patch({ waveCount: v }), {
+        this.dropdown(this.t(TEXT11.waves), MACH_WAVE_COUNT_OPTIONS, cur, () => SONIC_ICON, (v) => actions.patch({ waveCount: v }), {
           label: (v) => `${v}`,
           labelInTrigger: true
         })
       );
     }
     const flags = (d) => d;
-    if (paths.has("showPrice")) bar.appendChild(this.toggle(this.t(TEXT10.showPrice), PRICE_DELTA_ICON, common((d) => flags(d).showPrice !== false), (v) => actions.patch({ showPrice: v })));
-    if (paths.has("showDate")) bar.appendChild(this.toggle(this.t(TEXT10.showDate), DATE_DELTA_ICON, common((d) => flags(d).showDate !== false), (v) => actions.patch({ showDate: v })));
-    if (paths.has("text.color") && textOnBar) bar.appendChild(swatch(this.t(TEXT10.textColor), TYPE_ICON, (d) => d.text?.color || t9.textColor, "text.color"));
-    if (paths.has("text.size") && textOnBar) bar.appendChild(this.dropdown(this.t(TEXT10.textSize), TEXT_SIZE_OPTIONS.map((o) => o.value), common((d) => d.text?.size ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ "text.size": v }), { label: (v) => this.sizeLabel(v) }));
+    if (paths.has("showPrice")) bar.appendChild(this.toggle(this.t(TEXT11.showPrice), PRICE_DELTA_ICON, common((d) => flags(d).showPrice !== false), (v) => actions.patch({ showPrice: v })));
+    if (paths.has("showDate")) bar.appendChild(this.toggle(this.t(TEXT11.showDate), DATE_DELTA_ICON, common((d) => flags(d).showDate !== false), (v) => actions.patch({ showDate: v })));
+    if (paths.has("text.color") && textOnBar) bar.appendChild(swatch(this.t(TEXT11.textColor), TYPE_ICON, (d) => d.text?.color || t10.textColor, "text.color"));
+    if (paths.has("text.size") && textOnBar) bar.appendChild(this.dropdown(this.t(TEXT11.textSize), TEXT_SIZE_OPTIONS.map((o) => o.value), common((d) => d.text?.size ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ "text.size": v }), { label: (v) => this.sizeLabel(v) }));
     const textField = !multi && paths.has("text.value");
-    if (paths.has("text.bold") && !textField) bar.appendChild(this.toggle(this.t(TEXT10.bold), BOLD_ICON, common((d) => !!d.text?.bold), (v) => actions.patch({ "text.bold": v })));
-    if (paths.has("text.italic") && !textField) bar.appendChild(this.toggle(this.t(TEXT10.italic), ITALIC_ICON, common((d) => !!d.text?.italic), (v) => actions.patch({ "text.italic": v })));
-    if (textField) bar.appendChild(this.iconBtn(this.t(TEXT10.text), TYPE_ICON, () => this.toggleTextPanel(drawing, actions, !textOnBar)));
+    if (paths.has("text.bold") && !textField) bar.appendChild(this.toggle(this.t(TEXT11.bold), BOLD_ICON, common((d) => !!d.text?.bold), (v) => actions.patch({ "text.bold": v })));
+    if (paths.has("text.italic") && !textField) bar.appendChild(this.toggle(this.t(TEXT11.italic), ITALIC_ICON, common((d) => !!d.text?.italic), (v) => actions.patch({ "text.italic": v })));
+    if (textField) bar.appendChild(this.iconBtn(this.t(TEXT11.text), TYPE_ICON, () => this.toggleTextPanel(drawing, actions, !textOnBar)));
     if (every((d) => d instanceof FibRatios)) {
       const fib = (d) => d;
       const sizes = TEXT_SIZE_OPTIONS.map((o) => o.value);
-      bar.appendChild(this.dropdown(this.t(TEXT10.numbersSize), sizes, common((d) => fib(d).numbersSize ?? "small"), (s) => numbersSizeIcon(s), (v) => actions.patch({ numbersSize: v }), { label: (v) => this.sizeLabel(v) }));
-      bar.appendChild(this.dropdown(this.t(TEXT10.labelSize), sizes, common((d) => fib(d).labelsSize ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ labelsSize: v }), { label: (v) => this.sizeLabel(v) }));
+      bar.appendChild(this.dropdown(this.t(TEXT11.numbersSize), sizes, common((d) => fib(d).numbersSize ?? "small"), (s) => numbersSizeIcon(s), (v) => actions.patch({ numbersSize: v }), { label: (v) => this.sizeLabel(v) }));
+      bar.appendChild(this.dropdown(this.t(TEXT11.labelSize), sizes, common((d) => fib(d).labelsSize ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ labelsSize: v }), { label: (v) => this.sizeLabel(v) }));
     }
     for (const f of schema.fields) {
       if (!f.quick || !paths.has(f.path) || BAR_PATHS.has(f.path)) continue;
@@ -17842,9 +17842,9 @@ var DrawingSettingsPopup = class {
         bar.appendChild(b);
       }
     }
-    if (!multi) bar.appendChild(this.iconBtn(this.t(TEXT10.settings), GEAR_ICON, () => this.openPanel()));
-    bar.appendChild(this.toggle(this.t(TEXT10.lock), LOCK_ICON, common((d) => d.locked), (v) => actions.setLocked(v), UNLOCK_ICON));
-    const del = this.iconBtn(this.t(TEXT10.delete), TRASH_ICON, () => actions.remove());
+    if (!multi) bar.appendChild(this.iconBtn(this.t(TEXT11.settings), GEAR_ICON, () => this.openPanel()));
+    bar.appendChild(this.toggle(this.t(TEXT11.lock), LOCK_ICON, common((d) => d.locked), (v) => actions.setLocked(v), UNLOCK_ICON));
+    const del = this.iconBtn(this.t(TEXT11.delete), TRASH_ICON, () => actions.remove());
     del.style.color = "var(--vela-danger)";
     bar.appendChild(del);
     bar.appendChild(this.kebabButton(actions, multi));
@@ -17903,7 +17903,7 @@ var DrawingSettingsPopup = class {
       size: "sm",
       autoGrow: true,
       maxLines: 4,
-      placeholder: this.t(TEXT10.label),
+      placeholder: this.t(TEXT11.label),
       onChange: (v) => {
         actions.patch({ "text.value": v });
         this.reposition();
@@ -17927,13 +17927,13 @@ var DrawingSettingsPopup = class {
     tools.style.cssText = `display:flex;align-items:center;justify-content:flex-start;gap:0;transform:scale(0.8);transform-origin:left center;`;
     if (withColorAndSize) {
       tools.append(
-        this.colorButton(this.t(TEXT10.textColor), TYPE_ICON, text?.color || this.theme.textColor, (v) => actions.patch({ "text.color": v }), 14),
-        this.dropdown(this.t(TEXT10.textSize), TEXT_SIZE_OPTIONS.map((o) => o.value), text?.size ?? "normal", (s) => sizeIcon(s), (v) => actions.patch({ "text.size": v }), { label: (v) => this.sizeLabel(v) })
+        this.colorButton(this.t(TEXT11.textColor), TYPE_ICON, text?.color || this.theme.textColor, (v) => actions.patch({ "text.color": v }), 14),
+        this.dropdown(this.t(TEXT11.textSize), TEXT_SIZE_OPTIONS.map((o) => o.value), text?.size ?? "normal", (s) => sizeIcon(s), (v) => actions.patch({ "text.size": v }), { label: (v) => this.sizeLabel(v) })
       );
     }
     tools.append(
-      this.toggle(this.t(TEXT10.bold), BOLD_ICON, !!text?.bold, (v) => actions.patch({ "text.bold": v })),
-      this.toggle(this.t(TEXT10.italic), ITALIC_ICON, !!text?.italic, (v) => actions.patch({ "text.italic": v }))
+      this.toggle(this.t(TEXT11.bold), BOLD_ICON, !!text?.bold, (v) => actions.patch({ "text.bold": v })),
+      this.toggle(this.t(TEXT11.italic), ITALIC_ICON, !!text?.italic, (v) => actions.patch({ "text.italic": v }))
     );
     panel.append(ta.el, tools);
     this.el?.appendChild(panel);
@@ -18032,11 +18032,72 @@ var DrawingSettingsPopup = class {
     });
     return b;
   }
+  /** The bar's styles button: the looks saved for the drawing's tool, saving its current look
+   *  and going back to the tool's defaults. A pick rebuilds the bar so its controls show the
+   *  new look, where the bar stands. */
+  stylesButton(actions) {
+    const b = this.base(this.t(STYLE_MENU_TEXT.styles));
+    b.innerHTML = sized(BOOKMARK_ICON);
+    b.dataset.styles = "";
+    b.setAttribute("aria-label", this.t(STYLE_MENU_TEXT.styles));
+    b.setAttribute("aria-haspopup", "menu");
+    b.setAttribute("aria-expanded", "false");
+    b.addEventListener("pointerdown", (e) => e.stopPropagation());
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (this.menuOwner === b) {
+        this.closeMenu();
+        return;
+      }
+      this.closeMenu();
+      this.hideTip();
+      const drawing = actions.resolve();
+      const bar = this.el;
+      if (!drawing || !bar) return;
+      const at = { left: bar.style.left, top: bar.style.top };
+      const pop = openStyleMenu(b, {
+        host: this.host,
+        theme: this.theme,
+        t: (m, values) => this.t(m, values),
+        live: () => actions.resolve() ?? drawing,
+        actions,
+        align: "start",
+        focusFirst: e.detail === 0,
+        onApplied: (restoreFocus) => this.rebuildInPlace(bar, at, restoreFocus),
+        onSavedChange: () => this.panel.sync(),
+        onClose: () => {
+          if (this.menuPop === pop) {
+            this.menuPop = null;
+            this.menuOwner = null;
+          }
+        }
+      });
+      this.menuPop = pop;
+      this.menuOwner = b;
+    });
+    return b;
+  }
+  /** After a style change, show the bar for the drawing as it is now at `at`, where `was` stood:
+   *  rebuilt so its controls show the new look, unless the change already rebuilt it (a reset
+   *  reopens the bar). The keyboard stays on the styles button. */
+  rebuildInPlace(was, at, restoreFocus) {
+    const cur = this.current;
+    const drawing = cur?.actions.resolve();
+    if (!cur || !drawing) return;
+    const focused = restoreFocus || was.contains(document.activeElement);
+    if (this.el === was) this.open([drawing], cur.anchor, cur.actions, this.onClose ?? void 0);
+    const el = this.el;
+    if (!el) return;
+    el.style.left = at.left;
+    el.style.top = at.top;
+    this.reposition();
+    if (focused) el.querySelector("[data-styles]")?.focus();
+  }
   /** The trailing kebab overflow — duplicate, z-order actions, reset settings, then the
    *  host-contributed menu actions. Those act on one drawing, so a multi-selection has
    *  none, and they are read each time the menu opens. */
   kebabButton(actions, multi) {
-    const b = this.base(this.t(TEXT10.more));
+    const b = this.base(this.t(TEXT11.more));
     b.innerHTML = sized(KEBAB_ICON);
     b.addEventListener("pointerdown", (e) => e.stopPropagation());
     b.addEventListener("click", (e) => {
@@ -18046,10 +18107,10 @@ var DrawingSettingsPopup = class {
         return;
       }
       this.openActionMenu(b, [
-        { icon: CLONE_ICON, label: this.t(TEXT10.duplicate), onClick: () => actions.duplicate() },
-        { icon: FRONT_ICON, label: this.t(TEXT10.bringToFront), onClick: () => actions.reorder("front") },
-        { icon: BACK_ICON, label: this.t(TEXT10.sendToBack), onClick: () => actions.reorder("back") },
-        { icon: RESET_ICON, label: this.t(TEXT10.resetSettings), onClick: () => actions.resetSettings() },
+        { icon: CLONE_ICON, label: this.t(TEXT11.duplicate), onClick: () => actions.duplicate() },
+        { icon: FRONT_ICON, label: this.t(TEXT11.bringToFront), onClick: () => actions.reorder("front") },
+        { icon: BACK_ICON, label: this.t(TEXT11.sendToBack), onClick: () => actions.reorder("back") },
+        { icon: RESET_ICON, label: this.t(TEXT11.resetSettings), onClick: () => actions.resetSettings() },
         ...(multi ? [] : actions.extras?.() ?? []).filter((extra) => extra.menu).map((extra) => ({ icon: icon(extra.icon), label: extra.label, action: extra.id, onClick: () => extra.run() }))
       ]);
     });
@@ -18058,11 +18119,11 @@ var DrawingSettingsPopup = class {
   /** Host-anchored floating shell (stays inside the chart). Content is filled after
    *  construction so `fill` can close over the live `Popover` without hitting TDZ. */
   hostFloat(anchor, opts) {
-    const t9 = this.theme;
+    const t10 = this.theme;
     const pop = new Popover({
       trigger: anchor,
       host: this.host,
-      theme: t9,
+      theme: t10,
       position: "absolute",
       collisionBoundary: this.host,
       boundaryInset: 4,
@@ -18084,7 +18145,7 @@ var DrawingSettingsPopup = class {
       }
     });
     const el = pop.el;
-    el.style.background = t9.background;
+    el.style.background = t10.background;
     el.style.border = "1px solid var(--vela-border)";
     el.style.borderRadius = "var(--vela-radius-lg)";
     el.style.boxShadow = "var(--vela-shadow)";
@@ -18092,8 +18153,8 @@ var DrawingSettingsPopup = class {
     el.style.display = "flex";
     el.style.flexDirection = "column";
     el.style.gap = "1px";
-    el.style.color = t9.textColor;
-    el.style.font = `var(--vela-font-size-md) ${t9.fontFamily}`;
+    el.style.color = t10.textColor;
+    el.style.font = `var(--vela-font-size-md) ${t10.fontFamily}`;
     el.style.pointerEvents = "auto";
     opts.fill(el, pop);
     pop.show();
@@ -18106,7 +18167,7 @@ var DrawingSettingsPopup = class {
    * quick toolbar — the chip works without selecting the drawing first.
    */
   openMagnifierTimeframeMenu(rect, current, onPick) {
-    ensureStyles5();
+    ensureStyles6();
     closeOpenPopovers();
     const options = magnifierTimeframesBelow(this.chartBarMs());
     const anchor = document.createElement("div");
@@ -18120,7 +18181,7 @@ var DrawingSettingsPopup = class {
         if (options.length === 0) {
           const note = document.createElement("div");
           note.style.cssText = "padding:6px 10px;opacity:0.65;white-space:nowrap;";
-          note.textContent = this.t(TEXT10.noLowerTimeframeAvailable);
+          note.textContent = this.t(TEXT11.noLowerTimeframeAvailable);
           menu.appendChild(note);
           return;
         }
@@ -18182,10 +18243,10 @@ var DrawingSettingsPopup = class {
       this.hideTip();
       return;
     }
-    const t9 = this.theme;
+    const t10 = this.theme;
     if (!this.tipEl) {
       const tp = document.createElement("div");
-      tp.style.cssText = `position:absolute;z-index:27;pointer-events:none;white-space:nowrap;background:${t9.textColor};color:${t9.background};padding:3px 7px;border-radius:5px;font:var(--vela-font-size-sm) ${t9.fontFamily};box-shadow:var(--vela-shadow);`;
+      tp.style.cssText = `position:absolute;z-index:27;pointer-events:none;white-space:nowrap;background:${t10.textColor};color:${t10.background};padding:3px 7px;border-radius:5px;font:var(--vela-font-size-sm) ${t10.fontFamily};box-shadow:var(--vela-shadow);`;
       this.host.appendChild(tp);
       this.tipEl = tp;
     }
@@ -18439,7 +18500,7 @@ var DrawingSettingsPopup = class {
   /** A floating RGB picker + opacity slider anchored to a color swatch — emits `#RRGGBB(AA)`.
    *  `used` (a mixed swatch's colors) leads the picker as one-click unify shortcuts. */
   openColorPopover(anchor, color, used, onChange) {
-    const t9 = this.theme;
+    const t10 = this.theme;
     this.colorPop = this.hostFloat(anchor, {
       zIndex: 25,
       padding: "10px",
@@ -18448,7 +18509,7 @@ var DrawingSettingsPopup = class {
           const row2 = document.createElement("div");
           row2.style.cssText = "display:flex;align-items:center;gap:6px;padding-bottom:9px;border-bottom:1px solid var(--vela-border);";
           const lbl = document.createElement("span");
-          lbl.textContent = this.t(TEXT10.inUse);
+          lbl.textContent = this.t(TEXT11.inUse);
           lbl.style.cssText = "font:var(--vela-font-size-sm) inherit;opacity:0.7;margin-right:2px;";
           row2.appendChild(lbl);
           for (const c of used) {
@@ -18465,7 +18526,7 @@ var DrawingSettingsPopup = class {
           }
           el.appendChild(row2);
         }
-        el.appendChild(buildColorPicker(color, t9, onChange, { i18n: this.i18n?.() ?? null }));
+        el.appendChild(buildColorPicker(color, t10, onChange, { i18n: this.i18n?.() ?? null }));
       }
     });
     this.colorOwner = anchor;
@@ -18496,6 +18557,7 @@ var KEBAB_ICON = icon("kebab");
 var CLONE_ICON = icon("clone");
 var RESET_ICON = icon("reset");
 var GEAR_ICON = icon("gear");
+var BOOKMARK_ICON = icon("bookmark");
 var CHEVRON_ICON = icon("chevron-down");
 var R2_ICON = icon("r-squared");
 var BANDS_ICON = icon("bands");
@@ -18922,12 +18984,12 @@ var UserDrawingController = class {
     const candleY = proj.yOf(candle.price, paneId);
     let best = candle;
     let bestDist = snapped && candleY != null ? Math.hypot(proj.xOf(candle.time) - cx, candleY - cy) : Infinity;
-    for (const t9 of targets) {
-      const y = t9.price !== void 0 ? proj.yOf(t9.price, paneId) : cy;
+    for (const t10 of targets) {
+      const y = t10.price !== void 0 ? proj.yOf(t10.price, paneId) : cy;
       if (y == null) continue;
-      const dist = Math.hypot(t9.time !== void 0 ? proj.xOf(t9.time) - cx : 0, y - cy);
+      const dist = Math.hypot(t10.time !== void 0 ? proj.xOf(t10.time) - cx : 0, y - cy);
       if (!(dist <= SNAP_TARGET_PX) || !(dist < bestDist)) continue;
-      best = { time: t9.time ?? candle.time, price: t9.price ?? candle.price };
+      best = { time: t10.time ?? candle.time, price: t10.price ?? candle.price };
       bestDist = dist;
     }
     return best;
@@ -19044,9 +19106,9 @@ var UserDrawingController = class {
     this.render();
   }
   syncDrawings(docs) {
-    const prev2 = new Map(this.drawings.map((d) => [d.id, d]));
+    const prev = new Map(this.drawings.map((d) => [d.id, d]));
     this.drawings = docs.map((doc) => reviveDrawing(doc));
-    for (const d of this.drawings) d.mount({ prev: prev2.get(d.id) ?? null, invalidate: this.invalidate });
+    for (const d of this.drawings) d.mount({ prev: prev.get(d.id) ?? null, invalidate: this.invalidate });
     if (this.hoveredId && !this.drawings.some((d) => d.id === this.hoveredId)) this.setHover(null, null, 0, 0);
     if (this.textEditor && !this.editedDrawing(this.textEditor.id)) this.closeTextEditor();
     this.invalidateSlices();
@@ -19407,13 +19469,13 @@ var UserDrawingController = class {
     if (!d) return;
     this.closeTextEditor();
     const initial = d.text?.value ?? "";
-    const css11 = this.inlineEditorCss(d, initial);
-    if (!css11) return;
+    const css12 = this.inlineEditorCss(d, initial);
+    if (!css12) return;
     const ta = document.createElement("textarea");
     ta.value = initial;
     ta.placeholder = this.t(TEXT_PLACEHOLDER);
     ta.spellcheck = false;
-    ta.style.cssText = css11;
+    ta.style.cssText = css12;
     const sync = () => {
       this.editedDrawing(id)?.applySettings({ "text.value": ta.value });
       this.render();
@@ -19503,10 +19565,10 @@ var UserDrawingController = class {
   measureTextWidth(lines, font) {
     const ctx = this.ctx;
     if (!ctx) return 120;
-    const prev2 = ctx.font;
+    const prev = ctx.font;
     ctx.font = font;
     const w = Math.max(8, ...lines.map((l) => ctx.measureText(l).width));
-    ctx.font = prev2;
+    ctx.font = prev;
     return w;
   }
   /** Keep an open editor glued to its drawing (typing, panning, zooming all move the anchor). */
@@ -19514,8 +19576,8 @@ var UserDrawingController = class {
     const ed = this.textEditor;
     if (!ed) return;
     const d = this.editedDrawing(ed.id);
-    const css11 = d && this.inlineEditorCss(d, ed.el.value);
-    if (css11) ed.el.style.cssText = css11;
+    const css12 = d && this.inlineEditorCss(d, ed.el.value);
+    if (css12) ed.el.style.cssText = css12;
   }
   closeTextEditor() {
     const ed = this.textEditor;
@@ -20034,13 +20096,13 @@ function fontPxOf(size) {
   if (typeof size === "number") return size > 0 ? size : SIZE_PX2.auto;
   return SIZE_PX2[size] ?? SIZE_PX2.auto;
 }
-function tableHasContent(t9) {
-  return t9.cells.some((row2) => row2?.some((c) => c != null && !c.merged));
+function tableHasContent(t10) {
+  return t10.cells.some((row2) => row2?.some((c) => c != null && !c.merged));
 }
-function mergeRenderPlan(t9) {
+function mergeRenderPlan(t10) {
   const span = /* @__PURE__ */ new Map();
   const omit = /* @__PURE__ */ new Set();
-  for (const m of t9.merges) {
+  for (const m of t10.merges) {
     span.set(`${m.startRow}:${m.startCol}`, { cs: m.endCol - m.startCol + 1, rs: m.endRow - m.startRow + 1 });
     for (let r = m.startRow; r <= m.endRow; r += 1) {
       for (let c = m.startCol; c <= m.endCol; c += 1) {
@@ -20048,9 +20110,9 @@ function mergeRenderPlan(t9) {
       }
     }
   }
-  for (let r = 0; r < t9.rows; r += 1) {
-    for (let c = 0; c < t9.columns; c += 1) {
-      if (t9.cells[r]?.[c]?.merged && !span.has(`${r}:${c}`)) omit.add(`${r}:${c}`);
+  for (let r = 0; r < t10.rows; r += 1) {
+    for (let c = 0; c < t10.columns; c += 1) {
+      if (t10.cells[r]?.[c]?.merged && !span.has(`${r}:${c}`)) omit.add(`${r}:${c}`);
     }
   }
   for (const key of span.keys()) omit.delete(key);
@@ -20062,20 +20124,20 @@ var PAD_X = 6;
 var PAD_Y = 2;
 var MARGIN = 6;
 var LINE_HEIGHT = 1.2;
-function paintTable(ctx, t9, args, tips) {
-  if (!tableHasContent(t9)) return;
-  const layout = layoutTable(ctx, t9, args);
+function paintTable(ctx, t10, args, tips) {
+  if (!tableHasContent(t10)) return;
+  const layout = layoutTable(ctx, t10, args);
   if (!layout || layout.w <= 0 || layout.h <= 0) return;
-  const fw = t9.frameColor && t9.frameWidth > 0 ? t9.frameWidth : 0;
-  const { x, y } = anchorOrigin(t9.position, layout.w + 2 * fw, layout.h + 2 * fw, args);
+  const fw = t10.frameColor && t10.frameWidth > 0 ? t10.frameWidth : 0;
+  const { x, y } = anchorOrigin(t10.position, layout.w + 2 * fw, layout.h + 2 * fw, args);
   const x0 = x + fw;
   const y0 = y + fw;
-  if (t9.bgColor) {
-    ctx.fillStyle = t9.bgColor;
+  if (t10.bgColor) {
+    ctx.fillStyle = t10.bgColor;
     ctx.fillRect(x0, y0, layout.w, layout.h);
   }
-  if (fw > 0 && t9.frameColor) {
-    ctx.strokeStyle = t9.frameColor;
+  if (fw > 0 && t10.frameColor) {
+    ctx.strokeStyle = t10.frameColor;
     ctx.lineWidth = fw;
     ctx.strokeRect(x + fw / 2, y + fw / 2, layout.w + fw, layout.h + fw);
   }
@@ -20112,9 +20174,9 @@ function paintTable(ctx, t9, args, tips) {
   }
   ctx.textBaseline = prevBaseline;
   ctx.textAlign = prevAlign;
-  if (t9.borderColor && t9.borderWidth > 0) {
-    ctx.strokeStyle = t9.borderColor;
-    ctx.lineWidth = t9.borderWidth;
+  if (t10.borderColor && t10.borderWidth > 0) {
+    ctx.strokeStyle = t10.borderColor;
+    ctx.lineWidth = t10.borderWidth;
     const seen = /* @__PURE__ */ new Set();
     ctx.beginPath();
     const edge = (ax, ay, bx, by) => {
@@ -20137,18 +20199,18 @@ function paintTable(ctx, t9, args, tips) {
     ctx.stroke();
   }
 }
-function layoutTable(ctx, t9, args) {
-  const { span, omit } = mergeRenderPlan(t9);
-  const colW = new Array(t9.columns).fill(0);
-  const rowH = new Array(t9.rows).fill(0);
+function layoutTable(ctx, t10, args) {
+  const { span, omit } = mergeRenderPlan(t10);
+  const colW = new Array(t10.columns).fill(0);
+  const rowH = new Array(t10.rows).fill(0);
   const boxes = [];
-  for (let r = 0; r < t9.rows; r += 1) {
-    for (let c = 0; c < t9.columns; c += 1) {
+  for (let r = 0; r < t10.rows; r += 1) {
+    for (let c = 0; c < t10.columns; c += 1) {
       if (omit.has(`${r}:${c}`)) continue;
-      const cell = t9.cells[r]?.[c];
+      const cell = t10.cells[r]?.[c];
       if (cell == null) continue;
       const sp = span.get(`${r}:${c}`);
-      boxes.push({ cell, r, c, cs: Math.min(sp?.cs ?? 1, t9.columns - c), rs: Math.min(sp?.rs ?? 1, t9.rows - r) });
+      boxes.push({ cell, r, c, cs: Math.min(sp?.cs ?? 1, t10.columns - c), rs: Math.min(sp?.rs ?? 1, t10.rows - r) });
     }
   }
   if (boxes.length === 0) return null;
@@ -20251,7 +20313,7 @@ var IndicatorDrawingSlices = class {
       const boundaries = scene.seriesBoundaries(pane.id);
       for (const m of scene.orderedIndicatorsForPane(pane.id)) {
         const set = modelDrawingSet(m, false);
-        const tables = (m.tables ?? []).filter((t9) => !t9.overlay);
+        const tables = (m.tables ?? []).filter((t10) => !t10.overlay);
         if (drawingSetEmpty(set) && tables.length === 0) continue;
         const sc = scene.scaleFor(m, pane);
         const mp = sc === pane.scale ? pane : { ...pane, scale: sc };
@@ -20261,7 +20323,7 @@ var IndicatorDrawingSlices = class {
       if (pane.kind === "price") {
         for (const m of scene.indicators.values()) {
           const set = modelDrawingSet(m, true);
-          const tables = (m.tables ?? []).filter((t9) => t9.overlay === true);
+          const tables = (m.tables ?? []).filter((t10) => t10.overlay === true);
           if (drawingSetEmpty(set) && tables.length === 0) continue;
           add(pane.id, Infinity, { set, tables, pane, indexOffset: scene.offsetOf(m.id) });
         }
@@ -20307,7 +20369,7 @@ var IndicatorDrawingSlices = class {
       (price) => coords.priceToY(price, pane.scale, pane.bounds) - pane.bounds.top
     );
     paneTips.push(...this.drawScene.labelTipRegions());
-    for (const t9 of e.tables) paintTable(ctx, t9, { paneHeight: pane.bounds.height, plotWidth: dataW, theme }, paneTips);
+    for (const t10 of e.tables) paintTable(ctx, t10, { paneHeight: pane.bounds.height, plotWidth: dataW, theme }, paneTips);
     ctx.restore();
     for (const r of paneTips) {
       this.tips.push({ ...r, top: r.top + pane.bounds.top, bottom: r.bottom + pane.bounds.top });
@@ -20480,7 +20542,7 @@ var MARKS_CSS = css`@layer vela.chrome {
 .vela-marks-loading, .vela-marks-error { color: ${t.fg.muted}; font-style: italic; }
 
 }`;
-var TEXT11 = {
+var TEXT12 = {
   loading: msg("chart.marks.loading", "Loading…"),
   failed: msg("chart.marks.failed", "Couldn’t load this entry.")
 };
@@ -20599,7 +20661,7 @@ var MarkPopover = class {
       if (typeof content === "function") {
         const slot = doc.createElement("div");
         slot.className = "vela-marks-loading";
-        slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT11.loading);
+        slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT12.loading);
         section.appendChild(slot);
         pending.push({ el: section, resolve: () => this.resolveLazy(content, slot, gen) });
       } else if (content !== void 0) {
@@ -20629,7 +20691,7 @@ var MarkPopover = class {
       () => {
         if (gen !== this.generation) return;
         slot.className = "vela-marks-error";
-        slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT11.failed);
+        slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT12.failed);
       }
     );
   }
@@ -20844,8 +20906,8 @@ var BackdropRenderer = class {
         ctx.globalAlpha = gridAlpha;
         ctx.strokeStyle = horzColor;
         ctx.beginPath();
-        for (const t9 of this.axisTicks.ticksFor(scene, pane, coords)) {
-          const y = Math.round(coords.priceToY(t9.price, pane.scale, pane.bounds)) + 0.5;
+        for (const t10 of this.axisTicks.ticksFor(scene, pane, coords)) {
+          const y = Math.round(coords.priceToY(t10.price, pane.scale, pane.bounds)) + 0.5;
           if (y < pane.bounds.top || y > pane.bounds.top + pane.bounds.height) continue;
           ctx.moveTo(0, y);
           ctx.lineTo(dataW, y);
@@ -20934,7 +20996,7 @@ var VolumeRenderer = class {
 function stackLayers(entries, candleZ) {
   const keyed = entries.map((e) => ({
     id: e.id,
-    key: e.ownerZ ?? (e.placement === "below-data" ? -Infinity : candleZ)
+    key: e.ownerZ ?? (e.placement === "below-data" ? -Infinity : e.placement === "top" ? Infinity : candleZ)
   }));
   keyed.sort((a, b) => a.key - b.key);
   const below = [];
@@ -20991,15 +21053,15 @@ function loweredZ(stack, id) {
   const i = stack.findIndex((e) => e.id === id);
   if (i <= 0) return null;
   const below = stack[i - 1];
-  const prev2 = stack[i - 2];
-  return prev2 ? (prev2.z + below.z) / 2 : below.z - 1;
+  const prev = stack[i - 2];
+  return prev ? (prev.z + below.z) / 2 : below.z - 1;
 }
 
 // src/renderers/native/chrome/vela-logos.ts
 var VELA_MARK_SVG = '<svg viewBox="0 -142 161.66 148" aria-hidden="true"><g fill="currentColor"><path d="M0 -140L32.91 -140L77.52 -62.73L61.06 -34.24Z"/><path d="M161.66 -140L128.75 -140L84.14 -62.73L100.59 -34.24Z"/><path d="M80.83 -52.04L95.85 -26.02L80.83 0L65.81 -26.02Z"/></g></svg>';
 var VELA_LETTERS_SVG = '<svg viewBox="161.66 -142 310.57 148" aria-hidden="true"><g fill="currentColor"><path d="M226.3 1.17Q200.81 1.17 186.12 -12.99Q171.42 -27.15 171.42 -51.17Q171.42 -75.2 185.87 -89.6Q200.33 -104 224.25 -104Q247.4 -104 261.7 -90.58Q276.01 -77.15 276.3 -54.59Q276.3 -49.9 275.42 -45.02H200.81V-43.55Q201.2 -32.62 207.75 -26.42Q214.29 -20.21 225.03 -20.21Q233.72 -20.21 239.34 -23.93Q244.95 -27.64 246.81 -34.77H274.64Q272.1 -19.14 259.16 -8.98Q246.22 1.17 226.3 1.17ZM201.5 -63.38H247.88Q246.42 -72.75 240.27 -77.88Q234.12 -83.01 224.45 -83.01Q215.17 -83.01 208.92 -77.73Q202.67 -72.46 201.5 -63.38ZM287.54 0V-140.04H315.76V0ZM429.34 -23.83H432.56V0H418.11Q407.76 0 403.36 -4.44Q398.97 -8.89 399.16 -16.8Q387.83 1.17 365.57 1.17Q348.48 1.17 337.88 -6.74Q327.29 -14.65 327.29 -29Q327.29 -45.41 339.45 -54.3Q351.6 -63.18 374.55 -63.18H394.96V-68.16Q394.96 -75.2 390.08 -79.3Q385.2 -83.4 376.51 -83.4Q368.3 -83.4 363.03 -79.98Q357.76 -76.56 356.88 -70.8H329.73Q331.19 -85.84 344.08 -94.92Q356.97 -104 377.29 -104Q399.06 -104 410.88 -94.43Q422.7 -84.86 422.7 -66.6V-30.18Q422.7 -26.37 424.26 -25.1Q425.82 -23.83 429.34 -23.83ZM394.96 -42.38V-44.43H374.36Q365.47 -44.43 360.59 -40.92Q355.7 -37.4 355.7 -30.96Q355.7 -25.59 359.81 -22.41Q363.91 -19.24 370.94 -19.24Q381.97 -19.24 388.37 -25.54Q394.77 -31.84 394.96 -42.38Z"/><path fill-opacity="0.55" d="M437.44 -124.28H441.96V-113.41H445.34V-124.28H449.87V-127.4H437.44ZM451.43 -113.41H454.7V-123.29L458.97 -113.41H461.62L465.99 -123.29V-113.41H469.21V-127.4H464.53L460.42 -117.68L456.16 -127.4H451.43Z"/></g></svg>';
 var ATTRIBUTION_URL = "https://velacharts.dev/?utm_source=vela&utm_medium=attribution";
-var STYLE_ID6 = "vela-attribution-styles";
+var STYLE_ID7 = "vela-attribution-styles";
 var CSS = css`@layer vela.chrome {
 
 .vela-attribution {
@@ -21057,11 +21119,11 @@ var CSS = css`@layer vela.chrome {
 [data-layout='mobile'] .vela-attribution:hover .vela-attr-wordmark { transform: translateX(0); }
 
 }`;
-function ensureStyles6(doc) {
-  let s = doc.getElementById(STYLE_ID6);
+function ensureStyles7(doc) {
+  let s = doc.getElementById(STYLE_ID7);
   if (!s) {
     s = doc.createElement("style");
-    s.id = STYLE_ID6;
+    s.id = STYLE_ID7;
     doc.head.appendChild(s);
   }
   s.textContent = CSS;
@@ -21098,7 +21160,7 @@ function relabelAttributionMark(el, i18n) {
   el.setAttribute("aria-label", label);
 }
 function createAttributionMark(doc, background, i18n) {
-  ensureStyles6(doc);
+  ensureStyles7(doc);
   const a = doc.createElement("a");
   a.className = "vela-attribution";
   a.href = ATTRIBUTION_URL;
@@ -21145,13 +21207,13 @@ function tracePath(ctx, x, y, w, h, r) {
 }
 function canDrawUntainted(img) {
   try {
-    const probe2 = img.ownerDocument.createElement("canvas");
-    probe2.width = 1;
-    probe2.height = 1;
-    const ctx = probe2.getContext("2d");
+    const probe = img.ownerDocument.createElement("canvas");
+    probe.width = 1;
+    probe.height = 1;
+    const ctx = probe.getContext("2d");
     if (!ctx) return false;
     ctx.drawImage(img, 0, 0, 1, 1);
-    probe2.toDataURL();
+    probe.toDataURL();
     return true;
   } catch {
     return false;
@@ -21334,10 +21396,10 @@ function buildVpvrProfile(bars, i0, i1, rowCount, valueAreaFrac) {
   let maxTotal = 0;
   let poc = 0;
   for (let k = 0; k < n; k += 1) {
-    const t9 = rows[k].up + rows[k].down;
-    total += t9;
-    if (t9 > maxTotal) {
-      maxTotal = t9;
+    const t10 = rows[k].up + rows[k].down;
+    total += t10;
+    if (t10 > maxTotal) {
+      maxTotal = t10;
       poc = k;
     }
   }
@@ -21480,7 +21542,7 @@ function frameNow() {
 var PRICE_SCALE_K = 4e-3;
 var KEY_ZOOM_STEP = 0.2;
 var SEPARATOR_HIT_PX = 4;
-var TEXT12 = {
+var TEXT13 = {
   chartSettings: msg("chart.settingsButton", "Chart settings"),
   scrollToLatest: msg("chart.scrollToLatest.label", "Scroll to most recent bar"),
   scrollToLatestTitle: msg("chart.scrollToLatest.title", "Scroll to most recent bar (Alt+Shift+→)"),
@@ -22078,8 +22140,8 @@ var NativeRenderer = class {
       }
       case "previousClose": {
         const idx = this.hoverLogical ?? this.bars.length - 1;
-        const prev2 = this.bars[idx - 1];
-        return prev2 && Number.isFinite(prev2.close) ? prev2.close : null;
+        const prev = this.bars[idx - 1];
+        return prev && Number.isFinite(prev.close) ? prev.close : null;
       }
       case "tradeMarkers":
         return { ...this.scene.tradeMarkers, colors: { ...this.scene.tradeMarkers.colors } };
@@ -22206,26 +22268,26 @@ var NativeRenderer = class {
   getConfig() {
     const s = this.scene.style;
     const chartTypesBag = Object.fromEntries(Object.entries(s.chartTypes).map(([k, v]) => [k, { ...v }]));
-    const t9 = this.theme;
+    const t10 = this.theme;
     return {
       version: CHART_CONFIG_VERSION,
       chartTypes: chartTypesBag,
       layout: {
-        background: t9.background,
-        textColor: t9.textColor,
-        fontFamily: t9.fontFamily,
+        background: t10.background,
+        textColor: t10.textColor,
+        fontFamily: t10.fontFamily,
         fontSize: s.fontSize
       },
       grid: {
-        vertLines: { visible: s.gridVert.visible, color: s.gridVert.color ?? t9.gridColor },
-        horzLines: { visible: s.gridHorz.visible, color: s.gridHorz.color ?? t9.gridColor }
+        vertLines: { visible: s.gridVert.visible, color: s.gridVert.color ?? t10.gridColor },
+        horzLines: { visible: s.gridHorz.visible, color: s.gridHorz.color ?? t10.gridColor }
       },
       crosshair: {
-        color: s.crosshair.color ?? t9.textColor,
+        color: s.crosshair.color ?? t10.textColor,
         width: s.crosshair.width,
         style: s.crosshair.style,
         opacity: s.crosshair.opacity,
-        labelBackground: s.crosshair.labelBackground ?? t9.textColor
+        labelBackground: s.crosshair.labelBackground ?? t10.textColor
       },
       priceScale: {
         mode: this.scene.scaleMode,
@@ -22233,7 +22295,7 @@ var NativeRenderer = class {
         invert: this.scene.invertScale,
         priceOnly: this.scene.scalePriceOnly,
         freePan: this.freePanOn,
-        borderColor: s.borderColor ?? t9.borderColor,
+        borderColor: s.borderColor ?? t10.borderColor,
         labelsVisible: this.scene.showAxisLabels,
         currentPriceLine: this.scene.showPriceLine,
         priceLabel: this.scene.showPriceLabel,
@@ -22248,7 +22310,7 @@ var NativeRenderer = class {
         autoscale: this.animAutoscale.on,
         intro: this.intro.style !== false
       },
-      panes: { separatorColor: s.separatorColor ?? t9.borderColor },
+      panes: { separatorColor: s.separatorColor ?? t10.borderColor },
       margins: { ...s.margins },
       trades: {
         visible: this.scene.tradeMarkers.visible,
@@ -22311,7 +22373,7 @@ var NativeRenderer = class {
         return { upColor: s.columns.upColor ?? wash.upColor, downColor: s.columns.downColor ?? wash.downColor };
       })(),
       series: { style: this.chosenStyle, baseline: this.scene.baselineValue, spacing: this.coords.spacingScale },
-      sessions: { premarketColor: s.sessions.premarketColor, postmarketColor: s.sessions.postmarketColor, extendedColor: s.sessions.extendedColor }
+      sessions: { premarketColor: s.sessions.premarketColor, postmarketColor: s.sessions.postmarketColor, extendedColor: s.sessions.extendedColor, overnightColor: s.sessions.overnightColor }
     };
   }
   /**
@@ -22411,7 +22473,7 @@ var NativeRenderer = class {
       baselineLevel: next.baseline.baselineLevel
     };
     s.columns = { upColor: next.columns.upColor, downColor: next.columns.downColor };
-    s.sessions = { premarketColor: next.sessions.premarketColor, postmarketColor: next.sessions.postmarketColor, extendedColor: next.sessions.extendedColor };
+    s.sessions = { premarketColor: next.sessions.premarketColor, postmarketColor: next.sessions.postmarketColor, extendedColor: next.sessions.extendedColor, overnightColor: next.sessions.overnightColor };
     this.setPriceStyle(next.series.style);
     this.scene.candleOverride = candleOverrideFor(this.scene.priceStyle, s.chartTypes);
     this.scene.baselineValue = next.series.baseline;
@@ -22464,7 +22526,7 @@ var NativeRenderer = class {
   makeSettingsButton() {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.title = this.t(TEXT12.chartSettings);
+    btn.title = this.t(TEXT13.chartSettings);
     btn.innerHTML = iconAt("gear", 14);
     Object.assign(btn.style, {
       position: "absolute",
@@ -22559,8 +22621,8 @@ var NativeRenderer = class {
   makeScrollToRealtimeButton() {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.title = this.t(TEXT12.scrollToLatestTitle);
-    btn.setAttribute("aria-label", this.t(TEXT12.scrollToLatest));
+    btn.title = this.t(TEXT13.scrollToLatestTitle);
+    btn.setAttribute("aria-label", this.t(TEXT13.scrollToLatest));
     btn.innerHTML = this.scrollButtonIcon();
     Object.assign(btn.style, {
       position: "absolute",
@@ -22743,24 +22805,24 @@ var NativeRenderer = class {
   revealCandle(b, i, p, n, style) {
     const SPAN = 0.55;
     const local = Math.max(0, Math.min(1, (p - i / Math.max(1, n - 1) * SPAN) / (1 - SPAN)));
-    let t9;
+    let t10;
     if (style === "settle") {
       const c1 = 1.70158;
       const u = local - 1;
-      t9 = 1 + (c1 + 1) * u * u * u + c1 * u * u;
+      t10 = 1 + (c1 + 1) * u * u * u + c1 * u * u;
     } else {
       const u = 1 - local;
-      t9 = 1 - u * u * u;
+      t10 = 1 - u * u * u;
     }
     const o = b.open;
-    return { ...b, high: o + (b.high - o) * t9, low: o + (b.low - o) * t9, close: o + (b.close - o) * t9 };
+    return { ...b, high: o + (b.high - o) * t10, low: o + (b.low - o) * t10, close: o + (b.close - o) * t10 };
   }
   /** A theme's up and down colors are the series' defaults: on a theme switch, every series
    *  color still on the previous theme's moves to the next theme's, and a color a host or
    *  user chose stays. Colors left to inherit (`null`) keep inheriting. */
-  followThemeCandles(prev2, next) {
-    if (prev2.upColor === next.upColor && prev2.downColor === next.downColor) return;
-    const follow = themeColorFollower(prev2, next);
+  followThemeCandles(prev, next) {
+    if (prev.upColor === next.upColor && prev.downColor === next.downColor) return;
+    const follow = themeColorFollower(prev, next);
     const s = this.scene.style;
     this.candleUp = follow(this.candleUp);
     this.candleDown = follow(this.candleDown);
@@ -22774,7 +22836,7 @@ var NativeRenderer = class {
     s.bars = { upColor: follow(s.bars.upColor), downColor: follow(s.bars.downColor) };
     s.line = { ...s.line, color: follow(s.line.color) };
     s.area = { ...s.area, lineColor: follow(s.area.lineColor), topColor: follow(s.area.topColor) };
-    const followColumns = columnsColorFollower(prev2, next);
+    const followColumns = columnsColorFollower(prev, next);
     s.columns = { upColor: followColumns(s.columns.upColor), downColor: followColumns(s.columns.downColor) };
   }
   /** Theme with the configured candle up/down colors applied (candles, wicks,
@@ -23002,7 +23064,7 @@ var NativeRenderer = class {
         kind: p.kind,
         // A study pane is named after its master indicator ("Move to RSI"), not a
         // positional "Pane N" (which shifts as panes reorder and means little).
-        label: p.kind === "price" ? this.t(TEXT12.mainChart) : this.paneMasterTitle(p.id) ?? this.t(TEXT12.pane, { n: i }),
+        label: p.kind === "price" ? this.t(TEXT13.mainChart) : this.paneMasterTitle(p.id) ?? this.t(TEXT13.pane, { n: i }),
         top: p.bounds.top,
         height: p.bounds.height
       })),
@@ -23193,12 +23255,12 @@ var NativeRenderer = class {
   }
   /** Re-read the chrome text the renderer owns in the current language. */
   relabel() {
-    if (this.settingsButton) this.settingsButton.title = this.t(TEXT12.chartSettings);
+    if (this.settingsButton) this.settingsButton.title = this.t(TEXT13.chartSettings);
     if (this.scrollButton) {
-      this.scrollButton.title = this.t(TEXT12.scrollToLatestTitle);
-      this.scrollButton.setAttribute("aria-label", this.t(TEXT12.scrollToLatest));
+      this.scrollButton.title = this.t(TEXT13.scrollToLatestTitle);
+      this.scrollButton.setAttribute("aria-label", this.t(TEXT13.scrollToLatest));
     }
-    if (this.keyboardEnabled && this.dataCanvas?.hasAttribute("aria-label")) this.dataCanvas.setAttribute("aria-label", this.t(TEXT12.keyboardHelp));
+    if (this.keyboardEnabled && this.dataCanvas?.hasAttribute("aria-label")) this.dataCanvas.setAttribute("aria-label", this.t(TEXT13.keyboardHelp));
     this.paneControls?.refresh();
     this.axisScaleButtons?.relabel();
     if (this.attributionEl && this.attributionHtml === null) this.rebuildAttribution();
@@ -23547,7 +23609,8 @@ var NativeRenderer = class {
   mountIndicator(model) {
     this.scene.indicators.set(model.id, model);
     this.refreshAnchorOffset(model);
-    if (model.native && this.extLayers.some((l) => l.def.id === model.native.type)) this.scene.assignIndicatorZTop(model.id);
+    const ownedLayer = model.native ? this.extLayers.find((l) => l.def.id === model.native.type) : void 0;
+    if (ownedLayer && ownedLayer.def.placement !== "below-data") this.scene.assignIndicatorZTop(model.id);
     else this.scene.assignIndicatorZ(model.id);
     this.ensureInstanceLayer(model);
     if (model.legend !== false) {
@@ -23932,42 +23995,42 @@ var NativeRenderer = class {
     let moving = false;
     const tau = this.animAutoscale.tau;
     for (const pane of this.scene.panes.values()) {
-      const t9 = pane.scaleTarget;
+      const t10 = pane.scaleTarget;
       const s = pane.scale;
-      if (t9.log && s.min > 0 && t9.min > 0) {
-        const lt0 = Math.log(t9.min);
-        const lt1 = Math.log(t9.max);
+      if (t10.log && s.min > 0 && t10.min > 0) {
+        const lt0 = Math.log(t10.min);
+        const lt1 = Math.log(t10.max);
         const lspan = Math.max(1e-9, Math.abs(lt1 - lt0));
         const n0 = easeToward(Math.log(s.min), lt0, dtMs, tau);
         const n1 = easeToward(Math.log(s.max), lt1, dtMs, tau);
         if (Math.abs(n0 - lt0) <= lspan * 1e-3 && Math.abs(n1 - lt1) <= lspan * 1e-3) {
-          pane.scale = { min: t9.min, max: t9.max, log: true };
+          pane.scale = { min: t10.min, max: t10.max, log: true };
         } else {
           moving = true;
           pane.scale = { min: Math.exp(n0), max: Math.exp(n1), log: true };
         }
         continue;
       }
-      const span = Math.max(1e-9, Math.abs(t9.max - t9.min));
-      let nmin = easeToward(s.min, t9.min, dtMs, tau);
-      let nmax = easeToward(s.max, t9.max, dtMs, tau);
-      if (Math.abs(nmin - t9.min) <= span * 1e-3 && Math.abs(nmax - t9.max) <= span * 1e-3) {
-        nmin = t9.min;
-        nmax = t9.max;
+      const span = Math.max(1e-9, Math.abs(t10.max - t10.min));
+      let nmin = easeToward(s.min, t10.min, dtMs, tau);
+      let nmax = easeToward(s.max, t10.max, dtMs, tau);
+      if (Math.abs(nmin - t10.min) <= span * 1e-3 && Math.abs(nmax - t10.max) <= span * 1e-3) {
+        nmin = t10.min;
+        nmax = t10.max;
       } else {
         moving = true;
       }
-      pane.scale = { min: nmin, max: nmax, log: t9.log };
+      pane.scale = { min: nmin, max: nmax, log: t10.log };
     }
     for (const sl of this.scene.indicatorScales.values()) {
-      const t9 = sl.scaleTarget;
+      const t10 = sl.scaleTarget;
       const s = sl.scale;
-      const span = Math.max(1e-9, Math.abs(t9.max - t9.min));
-      let nmin = easeToward(s.min, t9.min, dtMs, tau);
-      let nmax = easeToward(s.max, t9.max, dtMs, tau);
-      if (Math.abs(nmin - t9.min) <= span * 1e-3 && Math.abs(nmax - t9.max) <= span * 1e-3) {
-        nmin = t9.min;
-        nmax = t9.max;
+      const span = Math.max(1e-9, Math.abs(t10.max - t10.min));
+      let nmin = easeToward(s.min, t10.min, dtMs, tau);
+      let nmax = easeToward(s.max, t10.max, dtMs, tau);
+      if (Math.abs(nmin - t10.min) <= span * 1e-3 && Math.abs(nmax - t10.max) <= span * 1e-3) {
+        nmin = t10.min;
+        nmax = t10.max;
       } else {
         moving = true;
       }
@@ -24353,7 +24416,7 @@ var NativeRenderer = class {
     if (enabled) {
       this.dataCanvas.tabIndex = 0;
       this.dataCanvas.setAttribute("role", "application");
-      this.dataCanvas.setAttribute("aria-label", this.t(TEXT12.keyboardHelp));
+      this.dataCanvas.setAttribute("aria-label", this.t(TEXT13.keyboardHelp));
       if (!this.liveRegion && this.wrapper) {
         this.liveRegion = document.createElement("div");
         this.liveRegion.setAttribute("aria-live", "polite");
@@ -24424,9 +24487,9 @@ var NativeRenderer = class {
     const ohlc = this.dataWindowOHLC(bar, pricePane);
     const parts = [];
     if (bar) parts.push(formatStamp(bar.time, displayZone(this.scene.timezone, this.coords.barInterval)));
-    if (ohlc) parts.push(this.t(TEXT12.barSummary, { open: ohlc.o, high: ohlc.h, low: ohlc.l, close: ohlc.c }));
+    if (ohlc) parts.push(this.t(TEXT13.barSummary, { open: ohlc.o, high: ohlc.h, low: ohlc.l, close: ohlc.c }));
     for (const group of this.dataWindowGroups(idx, pricePane)) {
-      for (const row2 of group.rows) parts.push(this.t(TEXT12.valueSummary, { name: row2.label, value: row2.value }));
+      for (const row2 of group.rows) parts.push(this.t(TEXT13.valueSummary, { name: row2.label, value: row2.value }));
     }
     this.liveRegion.textContent = parts.join(". ");
   }
@@ -24732,9 +24795,9 @@ var NativeRenderer = class {
    *  repaints the cursor overlay (Cursor tier) and NEVER re-emits onCrosshairMove. */
   setExternalCrosshair(time, price = null) {
     const next = time == null ? null : { time, price };
-    const prev2 = this.externalCross;
-    if (!next && !prev2) return;
-    if (next && prev2 && prev2.time === next.time && prev2.price === next.price) return;
+    const prev = this.externalCross;
+    if (!next && !prev) return;
+    if (next && prev && prev.time === next.time && prev.price === next.price) return;
     this.externalCross = next;
     this.scheduler.invalidate(1 /* Cursor */);
   }
@@ -25064,7 +25127,7 @@ var NativeRenderer = class {
         const owner = this.layerOwner(l);
         return {
           id: l.channel,
-          placement: l.def.placement === "below-data" ? "below-data" : "above-data",
+          placement: l.def.placement ?? "above-data",
           ownerZ: owner ? this.scene.zOf(owner.id) : null
         };
       }),
@@ -25459,9 +25522,9 @@ function slotsBefore(times, headTime) {
   let hi = times.length;
   while (lo < hi) {
     const mid = lo + hi >> 1;
-    const t9 = times[mid]?.time;
-    if (t9 === void 0) return slotsBeforeScan(times, headTime);
-    if (t9 < headTime) lo = mid + 1;
+    const t10 = times[mid]?.time;
+    if (t10 === void 0) return slotsBeforeScan(times, headTime);
+    if (t10 < headTime) lo = mid + 1;
     else hi = mid;
   }
   return lo;
@@ -25470,10 +25533,10 @@ function slotsBeforeScan(times, headTime) {
   let lastBefore = -1;
   let any = false;
   for (let i = 0; i < times.length; i += 1) {
-    const t9 = times[i]?.time;
-    if (t9 === void 0) continue;
+    const t10 = times[i]?.time;
+    if (t10 === void 0) continue;
     any = true;
-    if (t9 >= headTime) return t9 === headTime ? i : lastBefore + 1;
+    if (t10 >= headTime) return t10 === headTime ? i : lastBefore + 1;
     lastBefore = i;
   }
   return any ? times.length : null;
@@ -25547,7 +25610,8 @@ function sanitizeSessionZones(value) {
     }
     return out.sort((a, b) => a[0] - b[0]);
   };
-  return { pre: windows(v.pre), post: windows(v.post), extended: windows(v.extended) };
+  const overnight = windows(v.overnight);
+  return { pre: windows(v.pre), post: windows(v.post), extended: windows(v.extended), ...overnight.length > 0 ? { overnight } : {} };
 }
 function clamp013(v) {
   return Math.max(0, Math.min(1, v));
@@ -26304,6 +26368,15 @@ var EngineOrchestrator = class _EngineOrchestrator {
     }
     return engine;
   }
+  /**
+   * The session the chart's bars actually run on — what every consumer context carries:
+   * `all` on a symbol that declares no `session_all` is `extended` (the feed loaded that
+   * tape). Read from the feed's metadata, which the load that precedes any consumer warmed.
+   */
+  servedSession() {
+    const session = this.config.market.session;
+    return session === "all" ? effectiveSession(session, this.feed.symbolInfo?.(this.config.market)) : session;
+  }
   /** Market metadata for an execution (Vela owns the bars). */
   market() {
     return {
@@ -26311,7 +26384,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
       timeframe: this.config.market.timeframe ?? "60",
       symbolInfo: this.feed.symbolInfo?.(this.config.market),
       chartStyle: this.priceStyle,
-      session: this.config.market.session
+      session: this.servedSession()
     };
   }
   /**
@@ -26654,7 +26727,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
       else if (next.visibleRange) this.renderer.setVisibleRange(next.visibleRange);
       return;
     }
-    const prev2 = { symbol: m.symbol ?? "TEST", timeframe: m.timeframe ?? "60" };
+    const prev = { symbol: m.symbol ?? "TEST", timeframe: m.timeframe ?? "60" };
     if (next.symbol !== void 0 && next.symbol !== m.symbol) this.drawings.onSymbolChange();
     const sessionOnly = identityChanged && next.session !== void 0 && next.data === void 0 && (next.symbol === void 0 || next.symbol === m.symbol) && (next.timeframe === void 0 || next.timeframe === m.timeframe);
     const carried = sessionOnly && next.visibleRange === void 0 ? this.currentVisibleRange() : void 0;
@@ -26723,7 +26796,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
     if (depthOnly) this.releaseHeldNatives();
     if (!replayBack) this.startLive();
     if (identityChanged) {
-      this.events.emit("market:changed", { symbol: m.symbol ?? "TEST", timeframe: m.timeframe ?? "60", prev: prev2 });
+      this.events.emit("market:changed", { symbol: m.symbol ?? "TEST", timeframe: m.timeframe ?? "60", prev });
     }
     if (carry && !carryNow) this.resumeCarriedReplay(this.replayStart({ from: carryFrom }), carry);
   }
@@ -27078,7 +27151,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
    *  `count` ticks — default: one timed update's worth). */
   openFormingBar(ticks, count) {
     const bar = this.replayQueue.shift();
-    const volumeEach = ticks.every((t9) => t9.volume === void 0) ? (bar.volume ?? 0) / ticks.length : null;
+    const volumeEach = ticks.every((t10) => t10.volume === void 0) ? (bar.volume ?? 0) / ticks.length : null;
     const forming = { bar, ticks, next: 0, candle: null, volumeEach, batch: 1, delayMs: this.replayIntervalMs, origin: 0 };
     this.paceFormingBar(forming);
     this.replayForming = forming;
@@ -27100,15 +27173,15 @@ var EngineOrchestrator = class _EngineOrchestrator {
     let c = f.candle;
     const stop = Math.min(f.ticks.length, f.next + count);
     for (; f.next < stop; f.next += 1) {
-      const t9 = f.ticks[f.next];
-      const v = f.volumeEach ?? t9.volume ?? 0;
-      const hi = Math.max(t9.high ?? t9.price, t9.price);
-      const lo = Math.min(t9.low ?? t9.price, t9.price);
+      const t10 = f.ticks[f.next];
+      const v = f.volumeEach ?? t10.volume ?? 0;
+      const hi = Math.max(t10.high ?? t10.price, t10.price);
+      const lo = Math.min(t10.low ?? t10.price, t10.price);
       if (c) {
-        c = { ...c, high: Math.max(c.high, hi), low: Math.min(c.low, lo), close: t9.price, volume: (c.volume ?? 0) + v };
+        c = { ...c, high: Math.max(c.high, hi), low: Math.min(c.low, lo), close: t10.price, volume: (c.volume ?? 0) + v };
       } else {
-        const open = t9.open ?? t9.price;
-        c = { time: f.bar.time, open, high: Math.max(open, hi), low: Math.min(open, lo), close: t9.price, volume: v };
+        const open = t10.open ?? t10.price;
+        c = { time: f.bar.time, open, high: Math.max(open, hi), low: Math.min(open, lo), close: t10.price, volume: v };
       }
     }
     f.candle = c;
@@ -27303,21 +27376,21 @@ var EngineOrchestrator = class _EngineOrchestrator {
    * superseded by a symbol switch or a newer probe.
    */
   syncSymbolFacts({ refresh = false } = {}) {
-    const probe2 = ++this.factsProbe;
+    const probe = ++this.factsProbe;
     const symbol = this.qualifiedSymbol();
     this.renderer.setSymbolName?.(symbol ? parseSymbol(symbol).ticker : void 0);
     const known = this.feed.symbolInfo?.(this.config.market);
     this.applySymbolFacts(symbolFactsOf(known));
     if (!symbol || this.config.market.data?.length || known !== void 0 && !refresh) return;
     void this.dataControl.symbolInfo(symbol).catch(() => void 0).then((info) => {
-      if (this.factsProbe !== probe2 || this.qualifiedSymbol() !== symbol) return;
+      if (this.factsProbe !== probe || this.qualifiedSymbol() !== symbol) return;
       if (info !== void 0) this.applySymbolFacts(symbolFactsOf(info));
     });
   }
   applySymbolFacts(facts) {
-    const prev2 = this.facts;
-    const mintickChanged = prev2?.mintick !== facts?.mintick;
-    if (prev2 === facts || prev2 && facts && prev2.ohlc === facts.ohlc && prev2.volume === facts.volume && prev2.pipsize === facts.pipsize && !mintickChanged) return;
+    const prev = this.facts;
+    const mintickChanged = prev?.mintick !== facts?.mintick;
+    if (prev === facts || prev && facts && prev.ohlc === facts.ohlc && prev.volume === facts.volume && prev.pipsize === facts.pipsize && !mintickChanged) return;
     this.facts = facts;
     if (mintickChanged) this.renderer.setPricePrecision?.(facts?.mintick);
     this.renderer.setSymbolFacts?.(facts);
@@ -27377,7 +27450,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
       symbol: this.config.market.symbol ?? "TEST",
       timeframe: this.config.market.timeframe ?? "60",
       live: (this.config.live ?? false) && this.replayQueue === null,
-      session: this.config.market.session,
+      session: this.servedSession(),
       bars: () => this.bars,
       data: this.dataControl,
       pushData: (data) => {
@@ -27706,7 +27779,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
   /** The native types present on the chart, one entry per INSTANCE in registry order (a
    *  multi-instance type repeats) — SYNC (registry state; no support probe). */
   presentNativeIndicators() {
-    return this.registry.all().map((r) => r.native?.type).filter((t9) => !!t9);
+    return this.registry.all().map((r) => r.native?.type).filter((t10) => !!t10);
   }
   /**
    * The catalog of registered native-indicator types with their live state on THIS chart: each
@@ -28183,11 +28256,11 @@ var EngineOrchestrator = class _EngineOrchestrator {
         symbol: this.config.market.symbol ?? "TEST",
         timeframe: this.config.market.timeframe ?? "60",
         live: this.config.live && this.replayQueue === null,
-        session: this.config.market.session,
+        session: this.servedSession(),
         bars: () => this.bars,
         getVisibleRange: () => alive ? this.getVisibleRange() : null,
         data: this.dataControl,
-        fetchSeries: (symbol, timeframe, range) => this.fetchSeries(symbol, timeframe, { ...this.config.market.session ? { session: this.config.market.session } : {}, ...range }),
+        fetchSeries: (symbol, timeframe, range) => this.fetchSeries(symbol, timeframe, { ...this.servedSession() ? { session: this.servedSession() } : {}, ...range }),
         subscribeSeries: (symbol, timeframe, onBar) => {
           if (!alive || !this.config.live || this.replayQueue !== null) return () => {
           };
@@ -28195,7 +28268,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
           const cfg = {
             symbol: parsed.symbol,
             timeframe,
-            ...this.config.market.session ? { session: this.config.market.session } : {}
+            ...this.servedSession() ? { session: this.servedSession() } : {}
           };
           const rawOff = this.feed.subscribe(cfg, (bar) => {
             if (alive) onBar(bar);
@@ -28789,7 +28862,7 @@ function usableTicks(value) {
   if (!Array.isArray(value)) return [];
   const optional = (n) => n === void 0 || Number.isFinite(n);
   return value.filter(
-    (t9) => t9 != null && Number.isFinite(t9.price) && optional(t9.volume) && optional(t9.high) && optional(t9.low) && optional(t9.open)
+    (t10) => t10 != null && Number.isFinite(t10.price) && optional(t10.volume) && optional(t10.high) && optional(t10.low) && optional(t10.open)
   );
 }
 function yieldToPaint() {
@@ -28972,10 +29045,10 @@ function heikinAshiNext(raw, prevHa) {
 }
 function heikinAshiFull(raw) {
   const out = new Array(raw.length);
-  let prev2;
+  let prev;
   for (let i = 0; i < raw.length; i += 1) {
-    prev2 = heikinAshiNext(raw[i], prev2);
-    out[i] = prev2;
+    prev = heikinAshiNext(raw[i], prev);
+    out[i] = prev;
   }
   return out;
 }
@@ -29722,23 +29795,23 @@ function barsSinceLowest(v, len) {
 function recursive(v, len, alpha) {
   const out = new Array(v.length).fill(Number.NaN);
   let run = 0;
-  let prev2 = Number.NaN;
+  let prev = Number.NaN;
   for (let i = 0; i < v.length; i++) {
     const x = v[i];
     if (!Number.isFinite(x)) {
       run = 0;
-      prev2 = Number.NaN;
+      prev = Number.NaN;
       continue;
     }
     run += 1;
-    if (Number.isFinite(prev2)) {
-      prev2 = alpha * x + (1 - alpha) * prev2;
-      out[i] = prev2;
+    if (Number.isFinite(prev)) {
+      prev = alpha * x + (1 - alpha) * prev;
+      out[i] = prev;
     } else if (run >= len) {
       let s = 0;
       for (let k = i - len + 1; k <= i; k++) s += v[k];
-      prev2 = s / len;
-      out[i] = prev2;
+      prev = s / len;
+      out[i] = prev;
     }
   }
   return out;
@@ -29885,38 +29958,38 @@ function kama(v, len, fastAlpha = 2 / 3, slowAlpha = 2 / 31) {
   const direction = map(change(v, len), Math.abs);
   const volatility = sum(map(change(v), Math.abs), len);
   const out = new Array(v.length).fill(Number.NaN);
-  let prev2 = Number.NaN;
+  let prev = Number.NaN;
   for (let i = 0; i < v.length; i++) {
     const x = v[i];
     if (!Number.isFinite(x)) continue;
     const d = direction[i];
     const w = volatility[i];
     if (!Number.isFinite(d) || !Number.isFinite(w)) {
-      prev2 = Number.isFinite(prev2) ? prev2 : x;
-      out[i] = prev2;
+      prev = Number.isFinite(prev) ? prev : x;
+      out[i] = prev;
       continue;
     }
     const er = w === 0 ? 0 : d / w;
     const sc = (er * (fastAlpha - slowAlpha) + slowAlpha) ** 2;
-    prev2 = Number.isFinite(prev2) ? prev2 + sc * (x - prev2) : x;
-    out[i] = prev2;
+    prev = Number.isFinite(prev) ? prev + sc * (x - prev) : x;
+    out[i] = prev;
   }
   return out;
 }
 function mcginley(v, len) {
   const out = new Array(v.length).fill(Number.NaN);
-  let prev2 = Number.NaN;
+  let prev = Number.NaN;
   for (let i = 0; i < v.length; i++) {
     const x = v[i];
     if (!Number.isFinite(x)) continue;
-    if (!Number.isFinite(prev2)) {
-      prev2 = x;
+    if (!Number.isFinite(prev)) {
+      prev = x;
     } else {
-      const ratio = prev2 === 0 ? 0 : x / prev2;
+      const ratio = prev === 0 ? 0 : x / prev;
       const denom = len * ratio ** 4;
-      prev2 += denom === 0 ? 0 : (x - prev2) / denom;
+      prev += denom === 0 ? 0 : (x - prev) / denom;
     }
-    out[i] = prev2;
+    out[i] = prev;
   }
   return out;
 }
@@ -30066,9 +30139,9 @@ function logReturns(v) {
   const out = new Array(v.length).fill(Number.NaN);
   for (let i = 1; i < v.length; i++) {
     const cur = v[i];
-    const prev2 = v[i - 1];
-    if (Number.isFinite(cur) && Number.isFinite(prev2) && cur > 0 && prev2 > 0) {
-      out[i] = Math.log(cur / prev2);
+    const prev = v[i - 1];
+    if (Number.isFinite(cur) && Number.isFinite(prev) && cur > 0 && prev > 0) {
+      out[i] = Math.log(cur / prev);
     }
   }
   return out;
@@ -30093,8 +30166,8 @@ function alignBars(chartBars, extBars) {
   if (extBars.length === 0) return out;
   let j = -1;
   for (let i = 0; i < n; i++) {
-    const t9 = chartBars[i].time;
-    while (j + 1 < extBars.length && extBars[j + 1].time <= t9) j++;
+    const t10 = chartBars[i].time;
+    while (j + 1 < extBars.length && extBars[j + 1].time <= t10) j++;
     if (j >= 0) out[i] = extBars[j];
   }
   return out;
@@ -30219,8 +30292,8 @@ function baselineGradient(values, baseline, inkOf, valueTransparency = 50, baseT
 function momentumColumnColors(values, ink) {
   return values.map((x, i) => {
     if (!Number.isFinite(x)) return null;
-    const prev2 = i > 0 && Number.isFinite(values[i - 1]) ? values[i - 1] : x;
-    const rising = x > prev2;
+    const prev = i > 0 && Number.isFinite(values[i - 1]) ? values[i - 1] : x;
+    const rising = x > prev;
     if (x >= 0) return rising ? ink.growAbove : ink.fallAbove;
     return rising ? ink.growBelow : ink.fallBelow;
   });
@@ -30277,8 +30350,8 @@ function gradient(value, low, high, from, to) {
   const b = channels(to);
   if (!a || !b || !Number.isFinite(value) || !Number.isFinite(low) || !Number.isFinite(high)) return from;
   const span = high - low;
-  const t9 = span === 0 ? 0 : Math.max(0, Math.min(1, (value - low) / span));
-  const mix2 = (i) => Math.round(a[i] + (b[i] - a[i]) * t9).toString(16).padStart(2, "0");
+  const t10 = span === 0 ? 0 : Math.max(0, Math.min(1, (value - low) / span));
+  const mix2 = (i) => Math.round(a[i] + (b[i] - a[i]) * t10).toString(16).padStart(2, "0");
   return `#${mix2(0)}${mix2(1)}${mix2(2)}`;
 }
 
@@ -30319,9 +30392,9 @@ function movingAverageOf(kind, src, bars, len, opts = {}) {
 function slopeColors(values, bull, bear, flat) {
   return values.map((x, i) => {
     if (!Number.isFinite(x)) return null;
-    const prev2 = i > 0 ? values[i - 1] : Number.NaN;
-    if (!Number.isFinite(prev2)) return flat;
-    return x > prev2 ? bull : x < prev2 ? bear : flat;
+    const prev = i > 0 ? values[i - 1] : Number.NaN;
+    if (!Number.isFinite(prev)) return flat;
+    return x > prev ? bull : x < prev ? bear : flat;
   });
 }
 function directionInputs() {
@@ -30490,17 +30563,17 @@ var vidya = {
     const scale = str3(inputs, "scaler", MOMENTUM_SCALER) === VOLATILITY_SCALER ? volatility : momentum2;
     const alphaBase = 2 / (len + 1);
     const out = new Array(src.length).fill(Number.NaN);
-    let prev2 = Number.NaN;
+    let prev = Number.NaN;
     for (let i = 0; i < src.length; i++) {
       const x = src[i];
       if (!Number.isFinite(x)) continue;
       const k = scale[i];
-      if (!Number.isFinite(prev2) || !Number.isFinite(k)) prev2 = x;
+      if (!Number.isFinite(prev) || !Number.isFinite(k)) prev = x;
       else {
         const alpha = Math.min(alphaBase * k, 1);
-        prev2 = alpha * x + (1 - alpha) * prev2;
+        prev = alpha * x + (1 - alpha) * prev;
       }
-      out[i] = prev2;
+      out[i] = prev;
     }
     const neutral = str3(inputs, "neutralColor", NEUTRAL);
     if (!bool(inputs, "trendColor", true)) {
@@ -31227,8 +31300,8 @@ var gator = {
       let growing = false;
       return v.map((x, i) => {
         if (!Number.isFinite(x)) return null;
-        const prev2 = i > 0 ? v[i - 1] : Number.NaN;
-        if (Number.isFinite(prev2)) growing = x > prev2 ? true : x < prev2 ? false : growing;
+        const prev = i > 0 ? v[i - 1] : Number.NaN;
+        if (Number.isFinite(prev)) growing = x > prev ? true : x < prev ? false : growing;
         return growing ? grow : shrink;
       });
     };
@@ -31253,8 +31326,8 @@ function thresholdInputs(obDefault, osDefault, min = 0, max = 100, obTitle = msg
 function directionColors(values, rising, falling) {
   return values.map((x, i) => {
     if (!Number.isFinite(x)) return null;
-    const prev2 = i > 0 ? values[i - 1] : Number.NaN;
-    return Number.isFinite(prev2) && x > prev2 ? rising : falling;
+    const prev = i > 0 ? values[i - 1] : Number.NaN;
+    return Number.isFinite(prev) && x > prev ? rising : falling;
   });
 }
 var rsiSpec = {
@@ -31422,9 +31495,9 @@ var ppo = {
     if (bool(inputs, "showHistogram", true)) {
       const colors = hist.map((x, i) => {
         if (!Number.isFinite(x)) return null;
-        const prev2 = i > 0 && Number.isFinite(hist[i - 1]) ? hist[i - 1] : x;
+        const prev = i > 0 && Number.isFinite(hist[i - 1]) ? hist[i - 1] : x;
         const ink = x >= 0 ? bull : bear;
-        const expanding = x >= 0 ? x > prev2 : x < prev2;
+        const expanding = x >= 0 ? x > prev : x < prev;
         return transp(ink, expanding ? 40 : 70);
       });
       out.plots.unshift({ key: "hist", title: msg("indicator.ppo.plot.hist", "Histogram"), values: hist, kind: "columns", color: bull, colors, base: 0 });
@@ -31678,9 +31751,9 @@ var fisher = {
     const bear = str3(inputs, "bearColor", BEARISH);
     const inkOf = (i) => {
       const f = out[i];
-      const t9 = trigger[i];
-      if (!Number.isFinite(t9)) return neutral;
-      return f > t9 ? bull : f < t9 ? bear : neutral;
+      const t10 = trigger[i];
+      if (!Number.isFinite(t10)) return neutral;
+      return f > t10 ? bull : f < t10 ? bear : neutral;
     };
     return {
       plots: [
@@ -31781,8 +31854,8 @@ var smiErgodic = {
       const osc = sub(smi, signal);
       const colors = osc.map((x, i) => {
         if (!Number.isFinite(x)) return null;
-        const prev2 = i > 0 && Number.isFinite(osc[i - 1]) ? osc[i - 1] : x;
-        return x > prev2 ? grow : fall;
+        const prev = i > 0 && Number.isFinite(osc[i - 1]) ? osc[i - 1] : x;
+        return x > prev ? grow : fall;
       });
       return { plots: [{ key: "osc", title: msg("indicator.smiErgodic.plot.osc", "Oscillator"), values: osc, kind: "columns", color: grow, colors, base: 0 }], levels: zero };
     }
@@ -32193,8 +32266,8 @@ var ttmSqueeze = {
     const offInk = str3(inputs, "squeezeOffColor", NEUTRAL);
     const momColors = mom.map((x, i) => {
       if (!Number.isFinite(x)) return null;
-      const prev2 = i > 0 && Number.isFinite(mom[i - 1]) ? mom[i - 1] : x;
-      const rising = x > prev2;
+      const prev = i > 0 && Number.isFinite(mom[i - 1]) ? mom[i - 1] : x;
+      const rising = x > prev;
       return x >= 0 ? rising ? bull : transp(bull, 60) : rising ? transp(bear, 60) : bear;
     });
     const plots = [
@@ -32504,8 +32577,8 @@ var vortex = {
     const trSum = sum(trueRange(bars), len);
     return {
       plots: [
-        { key: "viPlus", title: msg("indicator.vortexIndicator.plot.viPlus", "VI+"), values: zip(sum(vmPlus, len), trSum, (v, t9) => t9 === 0 ? Number.NaN : v / t9), color: str3(inputs, "plusColor", BULLISH) },
-        { key: "viMinus", title: "VI-", displayTitle: msg("indicator.vortexIndicator.plot.viMinus", "VI−"), values: zip(sum(vmMinus, len), trSum, (v, t9) => t9 === 0 ? Number.NaN : v / t9), color: str3(inputs, "minusColor", BEARISH) }
+        { key: "viPlus", title: msg("indicator.vortexIndicator.plot.viPlus", "VI+"), values: zip(sum(vmPlus, len), trSum, (v, t10) => t10 === 0 ? Number.NaN : v / t10), color: str3(inputs, "plusColor", BULLISH) },
+        { key: "viMinus", title: "VI-", displayTitle: msg("indicator.vortexIndicator.plot.viMinus", "VI−"), values: zip(sum(vmMinus, len), trSum, (v, t10) => t10 === 0 ? Number.NaN : v / t10), color: str3(inputs, "minusColor", BEARISH) }
       ],
       levels: [{ key: "baseline", price: 1, color: str3(inputs, "baselineColor", NEUTRAL), lineStyle: "dotted", title: msg("indicator.vortexIndicator.level.baseline", "Baseline") }]
     };
@@ -32588,8 +32661,8 @@ var trendSpecs = [aroon, adx, vortex, trendStrength, chopZoneSpec];
 function expansionColors(values, calm, expanding) {
   return values.map((x, i) => {
     if (!Number.isFinite(x)) return null;
-    const prev2 = i > 0 && Number.isFinite(values[i - 1]) ? values[i - 1] : x;
-    return x > prev2 ? expanding : calm;
+    const prev = i > 0 && Number.isFinite(values[i - 1]) ? values[i - 1] : x;
+    return x > prev ? expanding : calm;
   });
 }
 function washedToZero(key, title, values, colors, fallback, valueTransparency, width = 1) {
@@ -32901,7 +32974,7 @@ var choppiness = {
     const len = num3(inputs, "length", 14);
     const trSum = sum(trueRange(bars), len);
     const span = zip(highest(highs(bars), len), lowest(lows(bars), len), (h, l) => h - l);
-    const values = zip(trSum, span, (t9, s) => s > 0 && t9 > 0 ? 100 * Math.log10(t9 / s) / Math.log10(len) : Number.NaN);
+    const values = zip(trSum, span, (t10, s) => s > 0 && t10 > 0 ? 100 * Math.log10(t10 / s) / Math.log10(len) : Number.NaN);
     return boundedOscillator({
       key: "chop",
       title: msg("indicator.choppinessIndex.plot.chop", "CHOP"),
@@ -32930,9 +33003,9 @@ function moneyFlowVolume(bars) {
 function slopeColors2(values, bull, bear, flat) {
   return values.map((x, i) => {
     if (!Number.isFinite(x)) return null;
-    const prev2 = i > 0 ? values[i - 1] : Number.NaN;
-    if (!Number.isFinite(prev2)) return flat;
-    return x > prev2 ? bull : x < prev2 ? bear : flat;
+    const prev = i > 0 ? values[i - 1] : Number.NaN;
+    if (!Number.isFinite(prev)) return flat;
+    return x > prev ? bull : x < prev ? bear : flat;
   });
 }
 function volumeIndex(bars, src, base, when) {
@@ -32941,9 +33014,9 @@ function volumeIndex(bars, src, base, when) {
   for (let i = 0; i < bars.length; i++) {
     const v = bars[i].volume;
     const pv = i > 0 ? bars[i - 1].volume : null;
-    const prev2 = i > 0 ? src[i - 1] : Number.NaN;
+    const prev = i > 0 ? src[i - 1] : Number.NaN;
     const active = v != null && pv != null && Number.isFinite(v) && Number.isFinite(pv) && when(v, pv);
-    if (active && Number.isFinite(prev2) && prev2 !== 0) index *= 1 + (src[i] - prev2) / prev2;
+    if (active && Number.isFinite(prev) && prev !== 0) index *= 1 + (src[i] - prev) / prev;
     out[i] = index;
   }
   return out;
@@ -33728,12 +33801,12 @@ var pivotPoints = {
       const fresh = key !== lastKey;
       lastKey = key;
       if (fresh) continue;
-      const prev2 = aggs.get(key - 1);
+      const prev = aggs.get(key - 1);
       const curr = aggs.get(key);
-      if (!prev2 || !curr) continue;
-      const range = prev2.high - prev2.low;
-      const traditional = (prev2.high + prev2.low + prev2.close) / 3;
-      const p = kind === PIVOT_WOODIE ? (prev2.high + prev2.low + 2 * curr.open) / 4 : traditional;
+      if (!prev || !curr) continue;
+      const range = prev.high - prev.low;
+      const traditional = (prev.high + prev.low + prev.close) / 3;
+      const p = kind === PIVOT_WOODIE ? (prev.high + prev.low + 2 * curr.open) / 4 : traditional;
       levels.p[i] = p;
       if (kind === PIVOT_FIBONACCI) {
         levels.r1[i] = traditional + 0.382 * range;
@@ -33744,22 +33817,22 @@ var pivotPoints = {
         levels.s3[i] = traditional - range;
       } else if (kind === PIVOT_CAMARILLA) {
         const cam = 1.1 * range;
-        levels.r1[i] = prev2.close + cam / 12;
-        levels.s1[i] = prev2.close - cam / 12;
-        levels.r2[i] = prev2.close + cam / 6;
-        levels.s2[i] = prev2.close - cam / 6;
-        levels.r3[i] = prev2.close + cam / 4;
-        levels.s3[i] = prev2.close - cam / 4;
-        levels.r4[i] = prev2.close + cam / 2;
-        levels.s4[i] = prev2.close - cam / 2;
+        levels.r1[i] = prev.close + cam / 12;
+        levels.s1[i] = prev.close - cam / 12;
+        levels.r2[i] = prev.close + cam / 6;
+        levels.s2[i] = prev.close - cam / 6;
+        levels.r3[i] = prev.close + cam / 4;
+        levels.s3[i] = prev.close - cam / 4;
+        levels.r4[i] = prev.close + cam / 2;
+        levels.s4[i] = prev.close - cam / 2;
       } else {
-        levels.r1[i] = 2 * p - prev2.low;
-        levels.s1[i] = 2 * p - prev2.high;
+        levels.r1[i] = 2 * p - prev.low;
+        levels.s1[i] = 2 * p - prev.high;
         levels.r2[i] = p + range;
         levels.s2[i] = p - range;
         if (kind !== PIVOT_WOODIE) {
-          levels.r3[i] = prev2.high + 2 * (p - prev2.low);
-          levels.s3[i] = prev2.low - 2 * (prev2.high - p);
+          levels.r3[i] = prev.high + 2 * (p - prev.low);
+          levels.s3[i] = prev.low - 2 * (prev.high - p);
         }
       }
     }
@@ -34913,4 +34986,4 @@ function resolveElement(container) {
   return element;
 }
 
-export { BUILTIN_PRICE_STYLES, BarStore, CANDLE_OVERRIDE_KEYS, CachingDataFeed, DARK_THEME, DataControl, DrawingToolbar, DrawingsControl, LEGEND_AT_TOP_ATTR, LIGHT_THEME, MarksControl, MultiProviderFeed, NativeRenderer, PRICE_STYLE_UNAVAILABLE, RendererControl, ReplayControl, TypedEventBus, Vela, applyAttributionMarkTheme, compareDescriptor, createAttributionMark, createCustomMark, defaultMemberOf, groupKeyOf, groupMembers, isGroupRow, normalizeSession, parseSymbol, priceStyleIds, priceStyleMessage, registerBuiltinChartTypes, registerTheme, registeredThemes, relabelAttributionMark, resolveTheme, sharedBarStore };
+export { BUILTIN_PRICE_STYLES, BarStore, CANDLE_OVERRIDE_KEYS, CachingDataFeed, DARK_THEME, DataControl, DrawingToolbar, DrawingsControl, LEGEND_AT_TOP_ATTR, LIGHT_THEME, MarksControl, MultiProviderFeed, NativeRenderer, PRICE_STYLE_UNAVAILABLE, RendererControl, ReplayControl, TypedEventBus, Vela, applyAttributionMarkTheme, compareDescriptor, createAttributionMark, createCustomMark, declaresAllSession, defaultMemberOf, effectiveSession, groupKeyOf, groupMembers, isGroupRow, normalizeSession, parseSymbol, priceStyleIds, priceStyleMessage, registerBuiltinChartTypes, registerTheme, registeredThemes, relabelAttributionMark, resolveTheme, sharedBarStore };

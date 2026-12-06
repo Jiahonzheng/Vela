@@ -53,13 +53,13 @@ function resolveTheme(theme) {
     return entry ? resolveTheme(entry.theme) : DARK_THEME;
   }
   if ("tokens" in theme) {
-    let t34 = resolved.get(theme);
-    if (!t34) resolved.set(theme, t34 = { ...theme.chart, ui: theme.settings });
-    return t34;
+    let t35 = resolved.get(theme);
+    if (!t35) resolved.set(theme, t35 = { ...theme.chart, ui: theme.settings });
+    return t35;
   }
   return theme;
 }
-var themeKey = (t34) => JSON.stringify([t34.background, t34.textColor, t34.gridColor, t34.borderColor, t34.upColor, t34.downColor, t34.fontFamily, t34.ui ?? null]);
+var themeKey = (t35) => JSON.stringify([t35.background, t35.textColor, t35.gridColor, t35.borderColor, t35.upColor, t35.downColor, t35.fontFamily, t35.ui ?? null]);
 function registeredThemeIdOf(theme) {
   const key = themeKey(theme);
   for (const entry of registry.values()) if (themeKey(resolveTheme(entry.theme)) === key) return entry.id;
@@ -106,6 +106,57 @@ var TypedEventBus = class {
   }
 };
 
+// src/core/options.ts
+var normalizeSession = (v) => v === "regular" || v === "extended" || v === "all" ? v : void 0;
+var declaresAllSession = (si) => typeof si?.["session_all"] === "string" && si["session_all"] !== "";
+function effectiveSession(session, si) {
+  return session === "all" && !declaresAllSession(si) ? "extended" : session;
+}
+var ZOOM_EASE_DEFAULT_MS = 70;
+var PAN_INERTIA_DEFAULT_MS = 110;
+var SCROLL_EASE_DEFAULT_MS = 130;
+var AUTOSCALE_EASE_DEFAULT_MS = 80;
+var LIVE_BAR_EASE_DEFAULT_MS = 90;
+var INTRO_DURATION_DEFAULT_MS = 650;
+var ANIMATION_EASE_MAX_MS = 1e3;
+var LIVE_BAR_EASE_MAX_MS = ANIMATION_EASE_MAX_MS;
+var INTRO_DURATION_MAX_MS = 5e3;
+function resolveEaseMs(value, defaultMs, maxMs = ANIMATION_EASE_MAX_MS) {
+  if (value === true) return defaultMs;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0;
+  return Math.min(value, maxMs);
+}
+function resolveLiveBarEaseMs(value) {
+  return resolveEaseMs(value, LIVE_BAR_EASE_DEFAULT_MS, LIVE_BAR_EASE_MAX_MS);
+}
+function resolveIntro(value) {
+  const off = { style: false, duration: 0 };
+  if (value === true) return { style: "settle", duration: INTRO_DURATION_DEFAULT_MS };
+  if (value === "settle" || value === "grow") return { style: value, duration: INTRO_DURATION_DEFAULT_MS };
+  if (value && typeof value === "object") {
+    const o = value;
+    const d = o.duration;
+    return {
+      style: o.style === "grow" ? "grow" : "settle",
+      duration: typeof d === "number" && Number.isFinite(d) && d > 0 ? Math.min(d, INTRO_DURATION_MAX_MS) : INTRO_DURATION_DEFAULT_MS
+    };
+  }
+  return off;
+}
+function resolveAnimations(animations) {
+  if (animations === false) return { animZoom: 0, animPan: 0, animScroll: 0, animAutoscale: 0, animLiveBar: 0, animIntro: { style: false, duration: 0 } };
+  const cfg = animations === true || animations == null ? {} : animations;
+  const animPan = resolveEaseMs(cfg.pan ?? true, PAN_INERTIA_DEFAULT_MS);
+  return {
+    animZoom: resolveEaseMs(cfg.zoom ?? true, ZOOM_EASE_DEFAULT_MS),
+    animPan,
+    animScroll: cfg.scroll === void 0 ? animPan > 0 ? SCROLL_EASE_DEFAULT_MS : 0 : resolveEaseMs(cfg.scroll, SCROLL_EASE_DEFAULT_MS),
+    animAutoscale: resolveEaseMs(cfg.autoscale ?? true, AUTOSCALE_EASE_DEFAULT_MS),
+    animLiveBar: resolveLiveBarEaseMs(cfg.liveBar),
+    animIntro: resolveIntro(cfg.intro ?? true)
+  };
+}
+
 // src/data/symbol-groups.ts
 function isGroupRow(d) {
   return d.group != null && d.ticker === d.group;
@@ -125,7 +176,7 @@ function defaultMemberOf(pool, groupRow) {
 
 // src/data/ProviderRegistry.ts
 var normName = (n) => n.trim().toLowerCase();
-var normTicker = (t34) => t34.trim().toUpperCase();
+var normTicker = (t35) => t35.trim().toUpperCase();
 function parseSymbol(raw) {
   const s = raw.trim();
   const m = /^(?:([A-Za-z0-9_.]+):)?(.+)$/.exec(s);
@@ -886,7 +937,7 @@ var MultiProviderFeed = class {
     const resolved3 = await this.registry.whenResolvable(rawSymbol(cfg), { default: this.primaryProvider });
     this.primaryProvider = resolved3.provider;
     this.prefetchSymbolInfo(resolved3);
-    return this.cache.load(canonical(cfg, resolved3));
+    return this.cache.load(canonical(cfg.session === "all" ? await this.onServedSession(cfg, resolved3) : cfg, resolved3));
   }
   /** Progressive twin of {@link load} — same resolution, the cache streams the batches. */
   async loadProgressive(cfg, onBatch, opts) {
@@ -894,7 +945,20 @@ var MultiProviderFeed = class {
     const resolved3 = await this.registry.whenResolvable(rawSymbol(cfg), { default: this.primaryProvider });
     this.primaryProvider = resolved3.provider;
     this.prefetchSymbolInfo(resolved3);
-    return this.cache.loadProgressive(canonical(cfg, resolved3), onBatch, opts);
+    return this.cache.loadProgressive(canonical(cfg.session === "all" ? await this.onServedSession(cfg, resolved3) : cfg, resolved3), onBatch, opts);
+  }
+  /**
+   * The config with the session its symbol actually serves (see `effectiveSession`): an
+   * `all` request on a symbol that declares no `session_all` runs — and caches — as
+   * `extended`. Only an `all` request waits on the symbol's metadata, and only when none
+   * is known yet; unknown or failed metadata counts as undeclared.
+   */
+  async onServedSession(cfg, resolved3) {
+    if (cfg.session !== "all") return cfg;
+    const known = this.symInfoCache.get(symKey(resolved3))?.info;
+    const info = known ?? await this.fetchSymbolInfo(resolved3).catch(() => void 0);
+    const session = effectiveSession(cfg.session, info);
+    return session === cfg.session ? cfg : { ...cfg, session };
   }
   /**
    * Synchronous per-symbol metadata for engines (Pine `syminfo.*`), served from the cache
@@ -914,7 +978,7 @@ var MultiProviderFeed = class {
     if (cfg.data && cfg.data.length > 0) return this.cache.loadRange(cfg, range);
     const resolved3 = this.registry.resolve(rawSymbol(cfg), { default: this.primaryProvider });
     if (!resolved3) return [];
-    return this.cache.loadRange(canonical(cfg, resolved3), range);
+    return this.cache.loadRange(canonical(cfg.session === "all" ? await this.onServedSession(cfg, resolved3) : cfg, resolved3), range);
   }
   /** Offline `data` has no source of ticks: the caller's bars are shown exactly as given,
    *  and live updates need a registered provider that implements `subscribe`. */
@@ -924,7 +988,8 @@ var MultiProviderFeed = class {
     const resolved3 = this.registry.resolve(rawSymbol(cfg), { default: this.primaryProvider });
     if (!resolved3) return () => {
     };
-    return this.cache.subscribe(canonical(cfg, resolved3), onBar);
+    const session = effectiveSession(cfg.session, this.symInfoCache.get(symKey(resolved3))?.info);
+    return this.cache.subscribe(canonical(session === cfg.session ? cfg : { ...cfg, session }, resolved3), onBar);
   }
 };
 function rawSymbol(cfg) {
@@ -1240,7 +1305,7 @@ function zoneOffsetMs(ms, timeZone) {
   if (!dtf) return 0;
   try {
     const parts = dtf.formatToParts(new Date(ms));
-    const get = (t34) => Number(parts.find((p) => p.type === t34)?.value);
+    const get = (t35) => Number(parts.find((p) => p.type === t35)?.value);
     const asUTC = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour") % 24, get("minute"), get("second"));
     return asUTC - ms;
   } catch {
@@ -1750,8 +1815,8 @@ function languageOf(tag) {
 }
 function fallbackChain(tag) {
   const out = [];
-  const add = (t34) => {
-    if (t34 && !out.includes(t34)) out.push(t34);
+  const add = (t35) => {
+    if (t35 && !out.includes(t35)) out.push(t35);
   };
   add(tag);
   const loc = parseLocale(tag);
@@ -2084,12 +2149,12 @@ function eventMatches(ev, c) {
   (c.key.length > 1 || /^[a-z0-9 ]$/.test(c.key) ? ev.shiftKey === c.shift : true) && chordKeyOf(ev) === c.key;
 }
 function isEditableTarget(ev) {
-  const t34 = ev.target;
-  if (!t34 || typeof t34 !== "object") return false;
-  const tag = (t34.tagName ?? "").toLowerCase();
+  const t35 = ev.target;
+  if (!t35 || typeof t35 !== "object") return false;
+  const tag = (t35.tagName ?? "").toLowerCase();
   if (tag === "input" || tag === "textarea" || tag === "select") return true;
-  if (t34.isContentEditable === true) return true;
-  return (typeof t34.getAttribute === "function" ? t34.getAttribute("role") : null) === "textbox";
+  if (t35.isContentEditable === true) return true;
+  return (typeof t35.getAttribute === "function" ? t35.getAttribute("role") : null) === "textbox";
 }
 function displayChord(spec, mac, i18n) {
   const c = parseChord(spec, mac);
@@ -2275,9 +2340,9 @@ var PRICE_STYLE_UNAVAILABLE = msg("chart.priceStyle.unavailable", "Not available
 function priceStyleMessage(id) {
   return chartType(id)?.label ?? PRICE_STYLE_LABELS[id] ?? id;
 }
-function injectChromeStyles(id, css36, root = document) {
+function injectChromeStyles(id, css37, root = document) {
   styles.injectLayerOrder(root);
-  return styles.injectStyles(id, css36, root);
+  return styles.injectStyles(id, css37, root);
 }
 var TEXT = {
   layout: msg("widget.layoutPicker.layout", "Layout"),
@@ -2430,8 +2495,8 @@ var LayoutPicker = class {
     /** Hover preview (1-based rows/cols), null = show current shape. */
     this.hover = null;
     this.onDocPointerDown = (e) => {
-      const t34 = e.target;
-      if (t34 && (this.layer.contains(t34) || this.opts.trigger.contains(t34))) return;
+      const t35 = e.target;
+      if (t35 && (this.layer.contains(t35) || this.opts.trigger.contains(t35))) return;
       this.close();
     };
     this.onDocKeydown = (e) => {
@@ -2735,7 +2800,7 @@ function legendCalloutsProviderFor(chart, context) {
     if (!handle) return [];
     const info = legendInfoOf(handle);
     const views = [];
-    const t34 = (m) => textOf(chart.i18n, m);
+    const t35 = (m) => textOf(chart.i18n, m);
     for (const d of legendCallouts()) {
       const spec = d.callout(info);
       if (!spec) continue;
@@ -2744,14 +2809,14 @@ function legendCalloutsProviderFor(chart, context) {
         icon: spec.icon,
         background: spec.background,
         ...spec.color !== void 0 ? { color: spec.color } : {},
-        tooltip: t34(spec.tooltip),
+        tooltip: t35(spec.tooltip),
         ...spec.content !== void 0 ? {
           content: {
-            ...spec.content.title !== void 0 ? { title: t34(spec.content.title) } : {},
+            ...spec.content.title !== void 0 ? { title: t35(spec.content.title) } : {},
             items: spec.content.items.map(
-              (item) => item.type === "text" ? { type: "text", text: t34(item.text) } : {
+              (item) => item.type === "text" ? { type: "text", text: t35(item.text) } : {
                 type: "button",
-                label: t34(item.label),
+                label: t35(item.label),
                 ...item.primary !== void 0 ? { primary: item.primary } : {},
                 ...item.close !== void 0 ? { close: item.close } : {},
                 run: () => item.run(context(), info)
@@ -2806,9 +2871,10 @@ var BASELINE_FILL_ALPHA = 0.25;
 var BASELINE_FILL_ALPHA_FAR = 0.05;
 var BASELINE_LEVEL_DEFAULT = 50;
 var COLUMNS_FILL_ALPHA = 0.5;
-var PREMARKET_SHADE = color.withAlpha(palette.WARNING, 0.08);
-var POSTMARKET_SHADE = color.withAlpha(palette.ACCENT, 0.08);
+var PREMARKET_SHADE = color.withAlpha(palette.SESSION_PRE, 0.08);
+var POSTMARKET_SHADE = color.withAlpha(palette.SESSION_POST, 0.08);
 var EXTENDED_SHADE = POSTMARKET_SHADE;
+var OVERNIGHT_SHADE = color.withAlpha(palette.SESSION_OVERNIGHT, 0.08);
 var DEFAULT_MARGINS = { top: 10, bottom: 10, right: 10 };
 function defaultChartStyle() {
   return {
@@ -2843,18 +2909,18 @@ function defaultChartStyle() {
       baselineLevel: BASELINE_LEVEL_DEFAULT
     },
     columns: { upColor: null, downColor: null },
-    sessions: { premarketColor: PREMARKET_SHADE, postmarketColor: POSTMARKET_SHADE, extendedColor: EXTENDED_SHADE }
+    sessions: { premarketColor: PREMARKET_SHADE, postmarketColor: POSTMARKET_SHADE, extendedColor: EXTENDED_SHADE, overnightColor: OVERNIGHT_SHADE }
   };
 }
 var LINE_STYLES = ["solid", "dashed", "dotted"];
 var BUILTIN_PRICE_STYLES = ["candles", "bars", "line", "linemarkers", "stepline", "area", "baseline", "columns", "heikinashi"];
 function basePaintingOf(style) {
-  for (const t34 of chartTypes()) if (t34.id === style) return t34.basePainting ?? "candles";
+  for (const t35 of chartTypes()) if (t35.id === style) return t35.basePainting ?? "candles";
   return "candles";
 }
 function hasOwnCandlePaint(style) {
   if (BUILTIN_PRICE_STYLES.includes(style)) return false;
-  for (const t34 of chartTypes()) if (t34.id === style) return (t34.basePainting ?? "candles") === "candles";
+  for (const t35 of chartTypes()) if (t35.id === style) return (t35.basePainting ?? "candles") === "candles";
   return false;
 }
 var CANDLE_OVERRIDE_KEYS = [
@@ -2903,7 +2969,7 @@ function effectiveCandlePaint(base, override, themeUp, themeDown) {
 }
 function priceStyleIds() {
   const out = [...BUILTIN_PRICE_STYLES];
-  for (const t34 of chartTypes()) if (!out.includes(t34.id)) out.push(t34.id);
+  for (const t35 of chartTypes()) if (!out.includes(t35.id)) out.push(t35.id);
   return out;
 }
 function sanitizeCrosshairOverride(value) {
@@ -2995,8 +3061,8 @@ function followThemeColors(config, prev2, next) {
 }
 function factoryResetConfig(factory, priceStyle = factory.series.style) {
   const bag = {};
-  for (const t34 of chartTypes()) {
-    const section = t34.settings;
+  for (const t35 of chartTypes()) {
+    const section = t35.settings;
     if (!section) continue;
     const defaults8 = {};
     const addRows = (rows) => {
@@ -3013,13 +3079,13 @@ function factoryResetConfig(factory, priceStyle = factory.series.style) {
       addRows(sub2.rows);
     }
     if (!section.instances) addRows(section.rows);
-    bag[t34.id] = defaults8;
+    bag[t35.id] = defaults8;
   }
-  for (const t34 of chartTypes()) {
-    if (!hasOwnCandlePaint(t34.id)) continue;
-    const defaults8 = bag[t34.id] ?? {};
+  for (const t35 of chartTypes()) {
+    if (!hasOwnCandlePaint(t35.id)) continue;
+    const defaults8 = bag[t35.id] ?? {};
     for (const key of CANDLE_OVERRIDE_KEYS) defaults8[key] = null;
-    bag[t34.id] = defaults8;
+    bag[t35.id] = defaults8;
   }
   for (const [typeId, vals] of Object.entries(factory.chartTypes)) {
     bag[typeId] = { ...bag[typeId] ?? {}, ...vals };
@@ -3178,7 +3244,8 @@ function mergeConfig(base, patch) {
     sessions: {
       premarketColor: isColor(sessions.premarketColor) ? sessions.premarketColor : base.sessions.premarketColor,
       postmarketColor: isColor(sessions.postmarketColor) ? sessions.postmarketColor : base.sessions.postmarketColor,
-      extendedColor: isColor(sessions.extendedColor) ? sessions.extendedColor : base.sessions.extendedColor
+      extendedColor: isColor(sessions.extendedColor) ? sessions.extendedColor : base.sessions.extendedColor,
+      overnightColor: isColor(sessions.overnightColor) ? sessions.overnightColor : base.sessions.overnightColor
     },
     stacking: {
       candles: isNum(stacking.candles) ? stacking.candles : base.stacking.candles,
@@ -3820,7 +3887,7 @@ var Topbar = class {
     this.actionsHost.replaceChildren();
     this.leftActionsHost.replaceChildren();
     for (const pin of this.pinned.values()) pin.host.replaceChildren();
-    for (const t34 of this.actionTooltips) t34.destroy();
+    for (const t35 of this.actionTooltips) t35.destroy();
     this.actionTooltips = [];
     const doc = this.actionsHost.ownerDocument;
     const flowLeft = this.comp.left.includes("actions");
@@ -3881,7 +3948,7 @@ var Topbar = class {
    * contributed panels on every `refreshActions()`), then pushes each pressed state.
    */
   setPanelButtons(buttons, onClick) {
-    for (const t34 of this.panelTooltips) t34.destroy();
+    for (const t35 of this.panelTooltips) t35.destroy();
     this.panelTooltips = [];
     this.panelBtns.clear();
     this.panelsHost.replaceChildren();
@@ -3905,7 +3972,7 @@ var Topbar = class {
     this.tfMenu.destroy();
     this.styleMenu.destroy();
     this.layoutPicker?.destroy();
-    for (const t34 of [...this.tooltips, ...this.panelTooltips, ...this.actionTooltips]) t34.destroy();
+    for (const t35 of [...this.tooltips, ...this.panelTooltips, ...this.actionTooltips]) t35.destroy();
     this.el.remove();
   }
   /** One icon-only tool button with its kit tooltip, parked in `sink` for disposal. */
@@ -4263,7 +4330,7 @@ function normalizeTimezone(zone) {
 }
 function timezoneMenuRows(current, i18n) {
   const active = normalizeTimezone(current);
-  const [utc, ...zones] = TIMEZONES.map((t34) => ({ value: t34.value, label: tzMenuLabel(t34.value, textOf(i18n, t34.name), i18n), checked: t34.value === active }));
+  const [utc, ...zones] = TIMEZONES.map((t35) => ({ value: t35.value, label: tzMenuLabel(t35.value, textOf(i18n, t35.name), i18n), checked: t35.value === active }));
   return [utc, { value: EXCHANGE_TIMEZONE, label: textOf(i18n, EXCHANGE_LABEL), checked: isExchangeTimezone(current) }, ...zones];
 }
 var EXCHANGE_LABEL = msg("timezone.exchange", "Exchange");
@@ -4353,23 +4420,23 @@ var CSS3 = css.css`@layer vela.chrome {
     cursor: pointer;
 }
 .vela-bb-tz:hover { background: ${t.t.hover}; }
-.vela-bb-session { display: inline-flex; border: 1px solid ${t.t.border.strong}; border-radius: ${t.t.radius.sm}; overflow: hidden; margin-inline-start: 6px; }
-.vela-bb-session-btn {
+/* Between the time zone and the session dropdown; shown and hidden with the latter. */
+.vela-bb-sep { width: 1px; height: 16px; margin: 0 4px; flex: none; background: ${t.t.border.strong}; }
+.vela-bb-session {
     all: unset;
     box-sizing: border-box;
-    height: 24px;
+    height: 26px;
     display: inline-flex;
     align-items: center;
+    gap: 4px;
     padding: 0 8px;
-    color: ${t.t.fg.muted};
-    font-size: 11px;
+    border-radius: ${t.t.radius.sm};
     font-weight: 600;
+    color: ${t.t.fg.bright};
     cursor: pointer;
 }
-.vela-bb-session-btn:disabled { cursor: not-allowed; opacity: 0.55; }
-.vela-bb-session-btn:not(:disabled):hover { background: ${t.t.hover}; color: ${t.t.fg.bright}; }
-.vela-bb-session-btn.is-active { color: ${t.t.fg}; background: ${t.t.surface.elev}; }
-.vela-bb-session-btn.is-active:disabled { opacity: 0.8; }
+.vela-bb-session:hover { background: ${t.t.hover}; }
+.vela-bb-session-caret { display: inline-flex; color: ${t.t.fg.muted}; font-size: 10px; }
 .vela-bb-settings {
     all: unset;
     box-sizing: border-box;
@@ -4390,10 +4457,17 @@ var CSS3 = css.css`@layer vela.chrome {
 var TEXT3 = {
   timeZone: msg("widget.bottombar.timeZone", "Time zone"),
   session: msg("widget.bottombar.session", "Session — regular (RTH) vs extended (ETH) hours"),
+  sessionAll: msg("widget.bottombar.sessionAll", "Session — regular (RTH), extended (ETH) or all (ALL) hours"),
   regular: msg("widget.bottombar.regular", "RTH"),
   extended: msg("widget.bottombar.extended", "ETH"),
+  all: msg("widget.bottombar.all", "ALL"),
+  regularHours: msg("widget.bottombar.session.regular", "Regular trading hours"),
+  extendedHours: msg("widget.bottombar.session.extended", "Extended trading hours"),
+  allHours: msg("widget.bottombar.session.all", "All hours"),
   chartSettings: msg("widget.bottombar.chartSettings", "Chart settings")
 };
+var SESSION_SHORT = { regular: TEXT3.regular, extended: TEXT3.extended, all: TEXT3.all };
+var SESSION_LONG = { regular: TEXT3.regularHours, extended: TEXT3.extendedHours, all: TEXT3.allHours };
 var RANGE_LABELS = {
   "1D": msg("widget.bottombar.range.1d", "1D"),
   "7D": msg("widget.bottombar.range.7d", "7D"),
@@ -4412,8 +4486,10 @@ var Bottombar = class {
   constructor(host, opts) {
     this.settingsTip = null;
     this.rangeButtons = /* @__PURE__ */ new Map();
-    this.sessionButtons = /* @__PURE__ */ new Map();
-    this.sessionEl = null;
+    /** The session the dropdown shows as picked. */
+    this.sessionShown = "regular";
+    /** Whether the all-hours choice is offered (see {@link setSession}). */
+    this.sessionAll = false;
     this.i18n = opts.i18n ?? null;
     this.timezone = opts.timezone;
     this.exchangeTimezone = opts.exchangeTimezone;
@@ -4442,24 +4518,21 @@ var Bottombar = class {
     this.tzLabelEl = doc.createElement("span");
     this.tzLabelEl.textContent = tzButtonLabel(this.displayZone);
     this.tzButton.append(this.clockEl, this.tzLabelEl);
-    const session = doc.createElement("span");
+    const session = doc.createElement("button");
     session.className = "vela-bb-session";
-    this.sessionEl = session;
     session.style.display = "none";
-    session.title = this.t(TEXT3.session);
-    for (const [key, label] of [["regular", TEXT3.regular], ["extended", TEXT3.extended]]) {
-      const b = doc.createElement("button");
-      b.className = "vela-bb-session-btn" + (key === "regular" ? " is-active" : "");
-      b.textContent = this.t(label);
-      b.disabled = true;
-      b.addEventListener("click", () => {
-        if (b.disabled) return;
-        this.setSession({ session: key, enabled: true });
-        opts.onSession?.(key);
-      });
-      this.sessionButtons.set(key, b);
-      session.appendChild(b);
-    }
+    session.setAttribute("aria-label", this.t(TEXT3.session));
+    this.sessionButton = session;
+    this.sessionLabelEl = doc.createElement("span");
+    this.sessionLabelEl.textContent = this.t(SESSION_SHORT.regular);
+    const caret = doc.createElement("span");
+    caret.className = "vela-bb-session-caret";
+    caret.appendChild(icons.iconEl("chevron-down", doc));
+    session.append(this.sessionLabelEl, caret);
+    this.sessionSep = doc.createElement("span");
+    this.sessionSep.className = "vela-bb-sep";
+    this.sessionSep.setAttribute("aria-hidden", "true");
+    this.sessionSep.style.display = "none";
     const settingsBtn = doc.createElement("button");
     this.settingsBtn = settingsBtn;
     settingsBtn.className = "vela-bb-settings";
@@ -4467,7 +4540,7 @@ var Bottombar = class {
     settingsBtn.setAttribute("aria-label", this.t(TEXT3.chartSettings));
     if (opts.onSettingsClick) settingsBtn.addEventListener("click", opts.onSettingsClick);
     this.settingsTip = new tooltip.Tooltip(settingsBtn, { content: this.t(TEXT3.chartSettings), triggerId: "vela-bb-settings", host });
-    this.el.append(spacer, this.tzButton, session, settingsBtn);
+    this.el.append(spacer, this.tzButton, this.sessionSep, session, settingsBtn);
     host.appendChild(this.el);
     this.tzMenu = new dropdownMenu.DropdownMenu({
       trigger: this.tzButton,
@@ -4479,6 +4552,19 @@ var Bottombar = class {
       onSelect: (zone) => {
         this.setTimezone(zone, this.exchangeTimezone);
         opts.onTimezone(zone);
+      }
+    });
+    this.sessionMenu = new dropdownMenu.DropdownMenu({
+      trigger: this.sessionButton,
+      triggerId: "vela-bb-session",
+      host,
+      side: "top",
+      align: "end",
+      items: this.sessionItems(),
+      onSelect: (id) => {
+        const picked = id;
+        this.setSession({ session: picked, enabled: true, all: this.sessionAll });
+        opts.onSession?.(picked);
       }
     });
     this.tick();
@@ -4512,20 +4598,36 @@ var Bottombar = class {
   }
   /**
    * Reflect the ACTIVE chart's session posture. `enabled: false` (a continuous
-   * market, or metadata not landed yet) HIDES the toggle entirely — RTH/ETH is
-   * meaningless there. Enabled, the chips appear and the active one tracks the
-   * chart's current session.
+   * market, or metadata not landed yet) HIDES the dropdown entirely — a session is
+   * meaningless there. Enabled, its trigger reads the chart's current session and its
+   * menu lists the regular and the extended sessions. `all: true` (the symbol declares
+   * an all-hours tape) adds the all-hours row; without it an `all` session reads as
+   * the extended tape it shows.
    */
   setSession(state) {
-    if (this.sessionEl) this.sessionEl.style.display = state.enabled ? "" : "none";
-    for (const [key, b] of this.sessionButtons) {
-      b.disabled = !state.enabled;
-      b.classList.toggle("is-active", key === (state.enabled ? state.session : "regular"));
-    }
+    const all = state.enabled && state.all === true;
+    const shown = !state.enabled ? "regular" : state.session === "all" && !all ? "extended" : state.session;
+    this.sessionButton.style.display = state.enabled ? "" : "none";
+    this.sessionSep.style.display = state.enabled ? "" : "none";
+    if (all === this.sessionAll && shown === this.sessionShown) return;
+    this.sessionAll = all;
+    this.sessionShown = shown;
+    this.renderSession();
+  }
+  /** The trigger's label and the menu's rows, from the picked session and what the symbol offers. */
+  renderSession() {
+    this.sessionButton.setAttribute("aria-label", this.t(this.sessionAll ? TEXT3.sessionAll : TEXT3.session));
+    this.sessionLabelEl.textContent = this.t(SESSION_SHORT[this.sessionShown]);
+    this.sessionMenu.setItems(this.sessionItems());
+  }
+  sessionItems() {
+    const offered = this.sessionAll ? ["regular", "extended", "all"] : ["regular", "extended"];
+    return offered.map((id) => ({ id, label: this.t(SESSION_LONG[id]), hint: this.t(SESSION_SHORT[id]), checked: id === this.sessionShown }));
   }
   destroy() {
     this.unsubClock();
     this.tzMenu.destroy();
+    this.sessionMenu.destroy();
     this.settingsTip?.destroy();
     this.el.remove();
   }
@@ -4539,9 +4641,7 @@ var Bottombar = class {
   relocalize() {
     for (const [id, b] of this.rangeButtons) b.textContent = this.t(RANGE_LABELS[id] ?? id);
     this.tzButton.setAttribute("aria-label", this.t(TEXT3.timeZone));
-    if (this.sessionEl) this.sessionEl.title = this.t(TEXT3.session);
-    this.sessionButtons.get("regular").textContent = this.t(TEXT3.regular);
-    this.sessionButtons.get("extended").textContent = this.t(TEXT3.extended);
+    this.renderSession();
     this.settingsBtn.setAttribute("aria-label", this.t(TEXT3.chartSettings));
     this.settingsTip?.setContent(this.t(TEXT3.chartSettings));
     this.tzMenu.setItems(this.tzItems());
@@ -4905,9 +5005,9 @@ function distToSegment(px, py, ax, ay, bx, by) {
   const dy = by - ay;
   const len2 = dx * dx + dy * dy;
   if (len2 <= 1e-9) return Math.hypot(px - ax, py - ay);
-  let t34 = ((px - ax) * dx + (py - ay) * dy) / len2;
-  t34 = t34 < 0 ? 0 : t34 > 1 ? 1 : t34;
-  return Math.hypot(px - (ax + t34 * dx), py - (ay + t34 * dy));
+  let t35 = ((px - ax) * dx + (py - ay) * dy) / len2;
+  t35 = t35 < 0 ? 0 : t35 > 1 ? 1 : t35;
+  return Math.hypot(px - (ax + t35 * dx), py - (ay + t35 * dy));
 }
 function distToPolyline(px, py, pts) {
   let best = Infinity;
@@ -5732,14 +5832,14 @@ var CalloutBase = class extends Drawing {
   }
   /** The target tip + box-center pixels (drives the painter, hit-test, and the tip handle). */
   points(proj) {
-    const t34 = this.anchors[0];
+    const t35 = this.anchors[0];
     const c = this.anchors[1];
-    if (!t34 || !c) return null;
-    const ty = proj.yOf(t34.price, this.paneId);
+    if (!t35 || !c) return null;
+    const ty = proj.yOf(t35.price, this.paneId);
     const cy = proj.yOf(c.price, this.paneId);
     if (ty == null || cy == null) return null;
     return [
-      [proj.xOf(t34.time), ty],
+      [proj.xOf(t35.time), ty],
       [proj.xOf(c.time), cy]
     ];
   }
@@ -5760,11 +5860,11 @@ var CalloutBase = class extends Drawing {
   }
   /** A body drag moves only the box; the pointer tip stays pinned at its target. */
   translateBody(dt, dp, orig) {
-    const t34 = orig[0];
+    const t35 = orig[0];
     const b = orig[1];
-    if (!t34 || !b) return orig.map((o) => ({ time: o.time + dt, price: o.price + dp }));
+    if (!t35 || !b) return orig.map((o) => ({ time: o.time + dt, price: o.price + dp }));
     return [
-      { time: t34.time, price: t34.price },
+      { time: t35.time, price: t35.price },
       { time: b.time + dt, price: b.price + dp }
     ];
   }
@@ -6489,9 +6589,9 @@ function growValueArea(rows, poc, valueAreaFrac) {
   let total = 0;
   let maxTotal = 0;
   for (let k = 0; k < n; k += 1) {
-    const t34 = rows[k].up + rows[k].down;
-    total += t34;
-    if (t34 > maxTotal) maxTotal = t34;
+    const t35 = rows[k].up + rows[k].down;
+    total += t35;
+    if (t35 > maxTotal) maxTotal = t35;
   }
   const target = total * Math.min(1, Math.max(0, valueAreaFrac));
   let vaFrom = poc;
@@ -6525,9 +6625,9 @@ function findPoc(rows) {
   let maxTotal = 0;
   let poc = 0;
   for (let k = 0; k < rows.length; k += 1) {
-    const t34 = rows[k].up + rows[k].down;
-    if (t34 > maxTotal) {
-      maxTotal = t34;
+    const t35 = rows[k].up + rows[k].down;
+    if (t35 > maxTotal) {
+      maxTotal = t35;
       poc = k;
     }
   }
@@ -7066,8 +7166,8 @@ var Ellipse = class extends Drawing {
   perimeter(o) {
     const pts = [];
     for (let i = 0; i <= PERIM_SAMPLES; i += 1) {
-      const t34 = i / PERIM_SAMPLES * Math.PI * 2;
-      pts.push([o.cx + o.rx * Math.cos(t34), o.cy + o.ry * Math.sin(t34)]);
+      const t35 = i / PERIM_SAMPLES * Math.PI * 2;
+      pts.push([o.cx + o.rx * Math.cos(t35), o.cy + o.ry * Math.sin(t35)]);
     }
     return pts;
   }
@@ -7411,9 +7511,9 @@ var Arc = class extends SegmentDrawing {
     const h = Math.abs(off);
     const pts = [];
     for (let i = 0; i <= ARC_SAMPLES; i += 1) {
-      const t34 = i / ARC_SAMPLES * Math.PI;
-      const c = Math.cos(t34);
-      const s = Math.sin(t34);
+      const t35 = i / ARC_SAMPLES * Math.PI;
+      const c = Math.cos(t35);
+      const s = Math.sin(t35);
       pts.push([Mx + c * hx + s * h * nx, My + c * hy + s * h * ny]);
     }
     const segments = [];
@@ -7457,9 +7557,9 @@ var Curve = class extends SegmentDrawing {
     }
     const pts = [];
     for (let i = 0; i <= CURVE_SAMPLES; i += 1) {
-      const t34 = i / CURVE_SAMPLES;
-      const u = 1 - t34;
-      pts.push([u * u * P0[0] + 2 * u * t34 * C[0] + t34 * t34 * P2[0], u * u * P0[1] + 2 * u * t34 * C[1] + t34 * t34 * P2[1]]);
+      const t35 = i / CURVE_SAMPLES;
+      const u = 1 - t35;
+      pts.push([u * u * P0[0] + 2 * u * t35 * C[0] + t35 * t35 * P2[0], u * u * P0[1] + 2 * u * t35 * C[1] + t35 * t35 * P2[1]]);
     }
     const segments = [];
     for (let i = 1; i < pts.length; i += 1) segments.push([pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]]);
@@ -8879,9 +8979,9 @@ var DedekindTessellation = class extends Drawing {
       if (ks.length === 0) continue;
       const tLo = Math.floor(xMin) - 1;
       const tHi = Math.ceil(xMax) + 1;
-      for (let t34 = tLo; t34 <= tHi; t34 += 1) {
+      for (let t35 = tLo; t35 <= tHi; t35 += 1) {
         for (const k of ks) {
-          const c = k / n + t34;
+          const c = k / n + t35;
           if (c + r < xMin || c - r > xMax) continue;
           const cx = left + (c - x0) * unitPx;
           if (cx + rPx < left - 1 || cx - rPx > right + 1) continue;
@@ -9777,8 +9877,41 @@ var POSITION_TEXT = {
   target: msg("drawing.position.targetLabel", "Target +{percent}%"),
   targetAt: msg("drawing.position.targetLabelAt", "Target +{percent}%  @ {price}"),
   stop: msg("drawing.position.stopLabel", "Stop −{percent}%"),
-  stopAt: msg("drawing.position.stopLabelAt", "Stop −{percent}%  @ {price}")
+  stopAt: msg("drawing.position.stopLabelAt", "Stop −{percent}%  @ {price}"),
+  /** Appended to the header once price has filled the entry; `sign` is `+` or `−`. */
+  open: msg("drawing.position.state.open", "{header}  ·  Open {sign}{percent}%"),
+  targetHit: msg("drawing.position.state.targetHit", "{header}  ·  Target hit +{percent}%"),
+  stopped: msg("drawing.position.state.stopped", "{header}  ·  Stopped −{percent}%")
 };
+function computePositionTrade(bars, entry, stop, target) {
+  if (!((target - entry) * (entry - stop) > 0)) return { status: "pending" };
+  const long = target > entry;
+  const hitsTarget = (b) => long ? b.high >= target : b.low <= target;
+  const hitsStop = (b) => long ? b.low <= stop : b.high >= stop;
+  const closesPastTarget = (b) => long ? b.close >= target : b.close <= target;
+  let fill2 = -1;
+  for (let i = 0; i < bars.length; i += 1) {
+    const b = bars[i];
+    const prev2 = i > 0 ? bars[i - 1].close : null;
+    const touched = b.low <= entry && b.high >= entry;
+    const gapped = prev2 !== null && (prev2 - entry) * (b.open - entry) < 0;
+    if (touched || gapped) {
+      fill2 = i;
+      break;
+    }
+  }
+  if (fill2 < 0) return { status: "pending" };
+  const fillTime = bars[fill2].time;
+  for (let i = fill2; i < bars.length; i += 1) {
+    const b = bars[i];
+    const stopHit = hitsStop(b);
+    const targetHit = i === fill2 ? closesPastTarget(b) : hitsTarget(b);
+    if (stopHit) return { status: "closed", fillTime, exitTime: b.time, exitPrice: stop, outcome: "stop" };
+    if (targetHit) return { status: "closed", fillTime, exitTime: b.time, exitPrice: target, outcome: "target" };
+  }
+  const last = bars[bars.length - 1];
+  return { status: "open", fillTime, lastTime: last.time, lastPrice: last.close };
+}
 var DIRECTION_OPTIONS = [
   { value: "long", label: msg("drawing.position.option.long", "Long") },
   { value: "short", label: msg("drawing.position.option.short", "Short") }
@@ -9787,6 +9920,8 @@ var _PositionTool = class _PositionTool extends Drawing {
   constructor(init) {
     super(init);
     this.type = "position";
+    /** Last replay, keyed by the bars fingerprint + the levels + the time span. */
+    this.tradeCache = null;
     if (this.riskPercent === void 0) this.riskPercent = _PositionTool.DEFAULT_RISK_PERCENT;
     if (this.accountBalance === void 0) this.accountBalance = _PositionTool.DEFAULT_ACCOUNT_BALANCE;
     if (this.showText === void 0) this.showText = true;
@@ -9797,6 +9932,31 @@ var _PositionTool = class _PositionTool extends Drawing {
     if (this.showStopLabel === void 0) this.showStopLabel = true;
     if (this.profitColor === void 0) this.profitColor = _PositionTool.DEFAULT_PROFIT_COLOR;
     if (this.lossColor === void 0) this.lossColor = _PositionTool.DEFAULT_LOSS_COLOR;
+    if (this.showProgress === void 0) this.showProgress = true;
+  }
+  /**
+   * The trade's state against the chart's bars inside the box (from the bar that holds
+   * the entry anchor through the box's right edge). `pending` while placing, when the
+   * renderer exposes no bars, or when progress is switched off. Cached on the bars
+   * fingerprint so a paint with unchanged bars doesn't rescan the series.
+   */
+  trade(proj) {
+    const pending = { status: "pending" };
+    const entry = this.anchors[0];
+    const stop = this.anchors[1];
+    const target = this.anchors[2];
+    if (!this.showProgress || !entry || !stop || !target || !proj.barsInRange) return pending;
+    const end = Math.max(entry.time, stop.time, target.time);
+    const from = proj.barMs ? entry.time - proj.barMs + 1 : entry.time;
+    const key = proj.barsKey === void 0 ? null : `${proj.barsKey}#${from}|${end}|${entry.price}|${stop.price}|${target.price}`;
+    if (key !== null && this.tradeCache?.key === key) return this.tradeCache.trade;
+    const raw = proj.barsInRange(from, end);
+    let start = 0;
+    while (start + 1 < raw.length && raw[start + 1].time <= entry.time) start += 1;
+    const bars = start > 0 ? raw.slice(start) : raw;
+    const trade = computePositionTrade(bars, entry.price, stop.price, target.price);
+    if (key !== null) this.tradeCache = { key, trade };
+    return trade;
   }
   /** `'LONG'` or `'SHORT'`, computed from geometry so it flips live as the drag crosses the
    *  entry (target above entry → long; below → short). */
@@ -9888,13 +10048,13 @@ var _PositionTool = class _PositionTool extends Drawing {
     const ex = proj.xOf(e.time);
     const ey = proj.yOf(e.price, this.paneId);
     if (ey == null) return;
-    const t34 = this.anchors[1];
-    const ty = t34 ? proj.yOf(t34.price, this.paneId) : null;
+    const t35 = this.anchors[1];
+    const ty = t35 ? proj.yOf(t35.price, this.paneId) : null;
     let targetPx;
     let endPx;
-    if (t34 && ty != null && Math.abs(ty - ey) >= _PositionTool.MIN_DRAG_PX) {
+    if (t35 && ty != null && Math.abs(ty - ey) >= _PositionTool.MIN_DRAG_PX) {
       targetPx = ty;
-      endPx = ex + Math.max(Math.abs(proj.xOf(t34.time) - ex), _PositionTool.MIN_WIDTH_PX);
+      endPx = ex + Math.max(Math.abs(proj.xOf(t35.time) - ex), _PositionTool.MIN_WIDTH_PX);
     } else {
       targetPx = ey - _PositionTool.DEFAULT_RISK_PX * _PositionTool.DEFAULT_RR;
       endPx = ex + _PositionTool.DEFAULT_WIDTH_PX;
@@ -9973,10 +10133,24 @@ var _PositionTool = class _PositionTool extends Drawing {
   // ── painted label lines (each respects its own toggle; the painter checks showText) ──
   /** `DIR · R:R x.xx` — the always-on header when text is shown, in `i18n`'s language
    *  (English without one). */
-  headerLabel(i18n) {
-    return textOf(i18n, POSITION_TEXT.header, {
+  headerLabel(i18n, trade) {
+    const header = textOf(i18n, POSITION_TEXT.header, {
       direction: this.directionLabel() === "LONG" ? "long" : "short",
       ratio: localizeNumberText(this.rr().toFixed(2), i18n)
+    });
+    const p = this.prices();
+    if (!trade || trade.status === "pending" || !p || p.entry === 0) return header;
+    if (trade.status === "closed") {
+      const percent = localizeNumberText((trade.outcome === "target" ? this.rewardPct() : this.riskPct()).toFixed(2), i18n);
+      return textOf(i18n, trade.outcome === "target" ? POSITION_TEXT.targetHit : POSITION_TEXT.stopped, { header, percent });
+    }
+    const side = p.target >= p.entry ? 1 : -1;
+    const change2 = (trade.lastPrice - p.entry) / p.entry * 100 * side;
+    const rounded = Math.round(change2 * 100) / 100;
+    return textOf(i18n, POSITION_TEXT.open, {
+      header,
+      sign: rounded < 0 ? "−" : "+",
+      percent: localizeNumberText(Math.abs(rounded).toFixed(2), i18n)
     });
   }
   /** `Loss … · Size …` — the painter hides it when showLossSize is off. */
@@ -10080,6 +10254,7 @@ var _PositionTool = class _PositionTool extends Drawing {
         { path: "showTargetLabel", label: msg("drawing.position.showTargetLabel", "Show target label"), kind: "boolean", group: "behavior" },
         { path: "showStopLabel", label: msg("drawing.position.showStopLabel", "Show stop label"), kind: "boolean", group: "behavior" },
         { path: "showPrices", label: msg("drawing.position.showPrices", "Show level prices"), kind: "boolean", group: "behavior" },
+        { path: "showProgress", label: msg("drawing.position.showProgress", "Show trade progress"), kind: "boolean", group: "behavior" },
         { path: "profitColor", label: msg("drawing.position.profitColor", "Profit zone"), kind: "color", group: "fill" },
         { path: "lossColor", label: msg("drawing.position.lossColor", "Loss zone"), kind: "color", group: "fill" },
         ...LINE_FIELDS.filter((f) => f.path !== "style.lineColor"),
@@ -10099,7 +10274,8 @@ var _PositionTool = class _PositionTool extends Drawing {
       showTargetLabel: this.showTargetLabel,
       showStopLabel: this.showStopLabel,
       profitColor: this.profitColor,
-      lossColor: this.lossColor
+      lossColor: this.lossColor,
+      showProgress: this.showProgress
     };
   }
   readProps(props) {
@@ -10117,6 +10293,7 @@ var _PositionTool = class _PositionTool extends Drawing {
     if (typeof props.showStopLabel === "boolean") this.showStopLabel = props.showStopLabel;
     if (typeof props.profitColor === "string") this.profitColor = props.profitColor;
     if (typeof props.lossColor === "string") this.lossColor = props.lossColor;
+    if (typeof props.showProgress === "boolean") this.showProgress = props.showProgress;
   }
 };
 /** Default reward:risk used to derive the stop from the placed (or default) target. */
@@ -11527,28 +11704,28 @@ function groupTokenIndex(pane, groupId, memberSlot) {
   return at;
 }
 function placeTokens(tokens, dragged, at) {
-  const isDragged = (t34) => dragged.some((d) => sameToken(d, t34));
+  const isDragged = (t35) => dragged.some((d) => sameToken(d, t35));
   let adjusted = at;
-  tokens.forEach((t34, i) => {
-    if (i < at && isDragged(t34)) adjusted -= 1;
+  tokens.forEach((t35, i) => {
+    if (i < at && isDragged(t35)) adjusted -= 1;
   });
-  const rest = tokens.filter((t34) => !isDragged(t34));
+  const rest = tokens.filter((t35) => !isDragged(t35));
   rest.splice(Math.max(0, Math.min(adjusted, rest.length)), 0, ...dragged);
   return rest;
 }
 function tokensEqual(a, b) {
-  return a.length === b.length && a.every((t34, i) => sameToken(t34, b[i]));
+  return a.length === b.length && a.every((t35, i) => sameToken(t35, b[i]));
 }
 function stackWrites(tokens) {
   const n = tokens.length;
   let candleZ = null;
   const series = [];
   const drawings = [];
-  tokens.forEach((t34, i) => {
+  tokens.forEach((t35, i) => {
     const z = n - i;
-    if (t34.kind === "price") candleZ = z;
-    else if (t34.kind === "indicator") series.push({ id: t34.id, z });
-    else drawings.push({ id: t34.id, z });
+    if (t35.kind === "price") candleZ = z;
+    else if (t35.kind === "indicator") series.push({ id: t35.id, z });
+    else drawings.push({ id: t35.id, z });
   });
   return { candleZ, series, drawings };
 }
@@ -12847,11 +13024,11 @@ var ObjectTree = class extends SidePanel {
     name.title = label;
     el.append(icon2, name);
     if (tag) {
-      const t34 = doc.createElement("span");
-      t34.className = "vela-ot-tag";
-      t34.textContent = tag;
-      t34.title = this.t(TEXT6.ownScaleHint);
-      el.appendChild(t34);
+      const t35 = doc.createElement("span");
+      t35.className = "vela-ot-tag";
+      t35.textContent = tag;
+      t35.title = this.t(TEXT6.ownScaleHint);
+      el.appendChild(t35);
     }
     const acts = doc.createElement("span");
     acts.className = "vela-ot-acts";
@@ -13129,7 +13306,7 @@ var ObjectTree = class extends SidePanel {
       this.groups = drop.kind === "intoGroup" ? assignToGroup(this.groups, drop.groupId, [drag.id]) : removeFromGroups(this.groups, [drag.id]);
     }
     const live = new Map(chart.drawings.all().map((d) => [d.id, d]));
-    const draggedIds = new Set(dragged.flatMap((t34) => t34.kind === "drawing" ? [t34.id] : []));
+    const draggedIds = new Set(dragged.flatMap((t35) => t35.kind === "drawing" ? [t35.id] : []));
     const repaned = [...draggedIds].some((id) => live.get(id)?.paneId !== drop.paneId);
     if (tokensEqual(tokens, placed) && !repaned) return;
     this.writeStack(pass, drop.paneId, placed, draggedIds);
@@ -13453,14 +13630,14 @@ var CSS6 = css.css`@layer vela.chrome {
 var REFRESH_EVENTS2 = ["bar", "context:changed", "indicator:added", "indicator:removed", "indicator:visibility", "indicator:moved", "pane:changed", "market:changed", "history:complete"];
 var EM_DASH = "—";
 function dataWindowSections(readout, i18n) {
-  const t34 = (m) => textOf(i18n, m);
+  const t35 = (m) => textOf(i18n, m);
   const sections = [];
   if (readout.date || readout.time) {
     sections.push({
-      title: t34(TEXT7.timeSection),
+      title: t35(TEXT7.timeSection),
       lines: [
-        { label: t34(TEXT7.date), value: readout.date || EM_DASH, color: "" },
-        { label: t34(TEXT7.time), value: readout.time || EM_DASH, color: "" }
+        { label: t35(TEXT7.date), value: readout.date || EM_DASH, color: "" },
+        { label: t35(TEXT7.time), value: readout.time || EM_DASH, color: "" }
       ]
     });
   }
@@ -13468,13 +13645,13 @@ function dataWindowSections(readout, i18n) {
   if (ohlc) {
     const color = ohlc.up ? "var(--vela-up)" : "var(--vela-down)";
     const lines = [
-      { label: t34(TEXT7.open), value: ohlc.o, color },
-      { label: t34(TEXT7.high), value: ohlc.h, color },
-      { label: t34(TEXT7.low), value: ohlc.l, color },
-      { label: t34(TEXT7.close), value: ohlc.c, color }
+      { label: t35(TEXT7.open), value: ohlc.o, color },
+      { label: t35(TEXT7.high), value: ohlc.h, color },
+      { label: t35(TEXT7.low), value: ohlc.l, color },
+      { label: t35(TEXT7.close), value: ohlc.c, color }
     ];
-    if (ohlc.vol !== void 0) lines.push({ label: t34(TEXT7.volume), value: ohlc.vol, color });
-    sections.push({ title: t34(TEXT7.priceSection), lines });
+    if (ohlc.vol !== void 0) lines.push({ label: t35(TEXT7.volume), value: ohlc.vol, color });
+    sections.push({ title: t35(TEXT7.priceSection), lines });
   }
   for (const group of readout.groups) {
     sections.push({ title: group.name, lines: group.rows.map((r) => ({ label: r.label, value: r.value, color: r.color })) });
@@ -13603,7 +13780,7 @@ var PanelDock = class {
       try {
         const header = {
           slot: panel.headerSlot,
-          setTitle: (t34) => panel.setTitle(t34),
+          setTitle: (t35) => panel.setTitle(t35),
           get maximized() {
             return panel.maximized;
           },
@@ -13767,8 +13944,8 @@ var TOP_TICKERS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEU
 function parseQuery(raw, venues) {
   const m = raw.match(/^\s*([^\s:]+)\s*[:\s]\s*(.*)$/);
   if (m) {
-    const t34 = m[1].toLowerCase();
-    const scope = venues.includes(t34) ? t34 : onlyOne(venues.filter((v) => v.startsWith(t34)));
+    const t35 = m[1].toLowerCase();
+    const scope = venues.includes(t35) ? t35 : onlyOne(venues.filter((v) => v.startsWith(t35)));
     if (scope) return { scope, term: m[2].trim() };
   }
   return { scope: null, term: raw.trim() };
@@ -13786,7 +13963,7 @@ function filterSymbols(list, query, limit = 100, top = TOP_TICKERS) {
     if (scope) return [...pool].sort((a, b) => a.ticker.localeCompare(b.ticker)).slice(0, limit);
     if (top === false) return pool.slice(0, limit);
     const byTicker = new Map(pool.map((s) => [s.ticker.toUpperCase(), s]));
-    const pinned = top.map((t34) => byTicker.get(t34)).filter((s) => s !== void 0);
+    const pinned = top.map((t35) => byTicker.get(t35)).filter((s) => s !== void 0);
     const rest = pool.filter((s) => !top.includes(s.ticker.toUpperCase()));
     return [...pinned, ...rest].slice(0, limit);
   }
@@ -13796,9 +13973,9 @@ function filterSymbols(list, query, limit = 100, top = TOP_TICKERS) {
   const desc = [];
   const venue = [];
   for (const s of pool) {
-    const t34 = s.ticker.toUpperCase();
-    if (t34.startsWith(q)) prefix.push(s);
-    else if (t34.includes(q)) substr.push(s);
+    const t35 = s.ticker.toUpperCase();
+    if (t35.startsWith(q)) prefix.push(s);
+    else if (t35.includes(q)) substr.push(s);
     else if ((s.description ?? "").toUpperCase().includes(q)) desc.push(s);
     else if (!scope && (venueOf(s)?.toLowerCase().includes(qLower) || s.provider?.toLowerCase().includes(qLower))) venue.push(s);
     if (prefix.length >= limit) break;
@@ -14251,13 +14428,13 @@ var SymbolPicker = class {
     const av = tickerIconEl(doc, baseOf(s), s.ticker, "vela-sp-avatar", this.opts.iconFor?.(s));
     const main = doc.createElement("span");
     main.className = "vela-sp-main";
-    const t34 = doc.createElement("span");
-    t34.className = "vela-sp-ticker";
-    t34.textContent = s.ticker;
+    const t35 = doc.createElement("span");
+    t35.className = "vela-sp-ticker";
+    t35.textContent = s.ticker;
     const d = doc.createElement("span");
     d.className = "vela-sp-desc";
     d.textContent = s.description ?? (s.type ?? "");
-    main.append(t34, d);
+    main.append(t35, d);
     row2.append(av, main);
     if (isGroupRow(s)) {
       row2.dataset.group = "1";
@@ -15201,8 +15378,8 @@ var ShortcutsHelp = class {
   refresh() {
     const doc = this.list.ownerDocument;
     const i18n = this.i18n();
-    const t34 = (m) => i18n.t(m);
-    this.dialog.titleEl.textContent = t34(TEXT12.title);
+    const t35 = (m) => i18n.t(m);
+    this.dialog.titleEl.textContent = t35(TEXT12.title);
     this.dialog.setI18n(i18n);
     this.list.replaceChildren();
     const addCategory = (text) => {
@@ -15238,13 +15415,13 @@ var ShortcutsHelp = class {
       addCategory(category);
       for (const b of bindings) addRow(b.label, b.display);
     }
-    addCategory(t34(TEXT12.mouse));
-    addRow(t34(TEXT12.scroll), [t34(TEXT12.scrollKeys)]);
-    addRow(t34(TEXT12.measure), [t34(TEXT12.measureKeys)]);
-    addRow(t34(TEXT12.erase), [t34(TEXT12.eraseKeys)]);
+    addCategory(t35(TEXT12.mouse));
+    addRow(t35(TEXT12.scroll), [t35(TEXT12.scrollKeys)]);
+    addRow(t35(TEXT12.measure), [t35(TEXT12.measureKeys)]);
+    addRow(t35(TEXT12.erase), [t35(TEXT12.eraseKeys)]);
     const s = doc.createElement("div");
     s.className = "vela-sh-static";
-    s.textContent = t34(this.symbolMenuFromKey ? TEXT12.typing : TEXT12.typingTimeframe);
+    s.textContent = t35(this.symbolMenuFromKey ? TEXT12.typing : TEXT12.typingTimeframe);
     this.list.appendChild(s);
   }
 };
@@ -15615,7 +15792,7 @@ var Sidebar = class {
   }
   /** Redraw from the dock's panels and the registered sidebar actions. */
   render() {
-    for (const t34 of this.tooltips) t34.destroy();
+    for (const t35 of this.tooltips) t35.destroy();
     this.tooltips = [];
     this.buttons.clear();
     const entries2 = [
@@ -15634,7 +15811,7 @@ var Sidebar = class {
     this.render();
   }
   destroy() {
-    for (const t34 of this.tooltips) t34.destroy();
+    for (const t35 of this.tooltips) t35.destroy();
     this.tooltips = [];
     this.el.remove();
   }
@@ -16282,7 +16459,7 @@ var DrawingsDrawer = class {
     if (query) {
       let any = false;
       for (const group2 of this.definition.groups) {
-        const hits = group2.tools.filter((t34) => lower(this.t(t34.label)).includes(query) || sourceText(t34.label).toLowerCase().includes(query));
+        const hits = group2.tools.filter((t35) => lower(this.t(t35.label)).includes(query) || sourceText(t35.label).toLowerCase().includes(query));
         if (hits.length === 0) continue;
         any = true;
         section(this.t(group2.label));
@@ -16757,35 +16934,35 @@ function invertWrite(next, pane) {
   return mainScale(pane) ? ["invertScale", next] : ["invertScale", { pane: pane.id, value: next }];
 }
 function priceAxisItems(s, i18n) {
-  const t34 = (m) => textOf(i18n, m);
+  const t35 = (m) => textOf(i18n, m);
   return [
-    { id: "auto", label: t34(TEXT19.auto), checked: s.auto },
-    ...s.priceOnly === void 0 ? [] : [{ id: "price-only", label: t34(TEXT19.priceOnly), checked: s.priceOnly }],
-    { id: "invert", label: t34(TEXT19.invert), checked: s.invert },
+    { id: "auto", label: t35(TEXT19.auto), checked: s.auto },
+    ...s.priceOnly === void 0 ? [] : [{ id: "price-only", label: t35(TEXT19.priceOnly), checked: s.priceOnly }],
+    { id: "invert", label: t35(TEXT19.invert), checked: s.invert },
     ...SCALE_CHOICES.map(([choice, label], i) => ({
       id: `scale:${choice}`,
-      label: t34(label),
+      label: t35(label),
       checked: s.choice === choice,
       separatorBefore: i === 0
     })),
     {
       id: "labels",
-      label: t34(TEXT19.labels),
+      label: t35(TEXT19.labels),
       separatorBefore: true,
       submenu: [
-        { id: "toggle:axisLabels", label: t34(TEXT19.axisLabels), checked: s.axisLabels },
-        { id: "toggle:priceLabel", label: t34(TEXT19.priceLabel), checked: s.priceLabel },
-        { id: "toggle:countdown", label: t34(TEXT19.countdown), checked: s.countdown },
-        { id: "toggle:indicatorValueLabels", label: t34(TEXT19.indicatorValueLabels), checked: s.indicatorValueLabels },
-        { id: "toggle:indicatorNameLabels", label: t34(TEXT19.indicatorNameLabels), checked: s.indicatorNameLabels }
+        { id: "toggle:axisLabels", label: t35(TEXT19.axisLabels), checked: s.axisLabels },
+        { id: "toggle:priceLabel", label: t35(TEXT19.priceLabel), checked: s.priceLabel },
+        { id: "toggle:countdown", label: t35(TEXT19.countdown), checked: s.countdown },
+        { id: "toggle:indicatorValueLabels", label: t35(TEXT19.indicatorValueLabels), checked: s.indicatorValueLabels },
+        { id: "toggle:indicatorNameLabels", label: t35(TEXT19.indicatorNameLabels), checked: s.indicatorNameLabels }
       ]
     },
     {
       id: "levels",
-      label: t34(TEXT19.levels),
-      submenu: [{ id: "toggle:currentPriceLine", label: t34(TEXT19.priceLine), checked: s.priceLine }]
+      label: t35(TEXT19.levels),
+      submenu: [{ id: "toggle:currentPriceLine", label: t35(TEXT19.priceLine), checked: s.priceLine }]
     },
-    settingsItem("price-axis", t34(TEXT19.moreSettings))
+    settingsItem("price-axis", t35(TEXT19.moreSettings))
   ];
 }
 function timeAxisItems(timezone, i18n) {
@@ -16799,12 +16976,12 @@ function timeAxisItems(timezone, i18n) {
   ];
 }
 function bodyItems(counts, i18n) {
-  const t34 = (m) => textOf(i18n, m);
+  const t35 = (m) => textOf(i18n, m);
   return [
-    { id: "reset-view", label: t34(TEXT19.resetView), icon: "reset" },
-    { id: "remove-drawings", label: t34(TEXT19.removeDrawings), icon: "eraser", disabled: counts.drawings === 0, separatorBefore: true },
-    { id: "remove-indicators", label: t34(TEXT19.removeIndicators), icon: "indicators", disabled: counts.indicators === 0 },
-    settingsItem("body", t34(TEXT19.settings), "gear")
+    { id: "reset-view", label: t35(TEXT19.resetView), icon: "reset" },
+    { id: "remove-drawings", label: t35(TEXT19.removeDrawings), icon: "eraser", disabled: counts.drawings === 0, separatorBefore: true },
+    { id: "remove-indicators", label: t35(TEXT19.removeIndicators), icon: "indicators", disabled: counts.indicators === 0 },
+    settingsItem("body", t35(TEXT19.settings), "gear")
   ];
 }
 var DRAWING_ACTION_PREFIX = "drawing-action:";
@@ -17121,24 +17298,6 @@ function sanitizeToolTemplates(raw) {
     if (name && settings) byName.set(name, { name, settings });
   }
   return [...byName.values()];
-}
-var LINE_TOOLS = /* @__PURE__ */ new Set(["trendline", "ray", "extendedline", "hline", "hray", "vline", "crossline", "infoline", "trendangle"]);
-var AREA_TOOLS = /* @__PURE__ */ new Set(["box", "rotatedrect", "ellipse", "circle", "triangle", "parallelchannel", "disjointchannel", "flattopbottom"]);
-function builtinToolTemplates(type) {
-  if (LINE_TOOLS.has(type)) {
-    return [
-      { name: "Support", label: msg("drawing.template.support", "Support"), settings: { style: { lineColor: palette.BULLISH, lineWidth: 2, lineStyle: "solid" } } },
-      { name: "Resistance", label: msg("drawing.template.resistance", "Resistance"), settings: { style: { lineColor: palette.BEARISH, lineWidth: 2, lineStyle: "solid" } } },
-      { name: "Projection", label: msg("drawing.template.projection", "Projection"), settings: { style: { lineColor: palette.NEUTRAL, lineWidth: 1, lineStyle: "dashed" } } }
-    ];
-  }
-  if (AREA_TOOLS.has(type)) {
-    return [
-      { name: "Demand", label: msg("drawing.template.demand", "Demand"), settings: { style: { lineColor: palette.BULLISH, fillColor: `${palette.BULLISH}26` } } },
-      { name: "Supply", label: msg("drawing.template.supply", "Supply"), settings: { style: { lineColor: palette.BEARISH, fillColor: `${palette.BEARISH}26` } } }
-    ];
-  }
-  return [];
 }
 
 // src/core/drawings/effectiveColor.ts
@@ -17510,7 +17669,7 @@ function toolsByRegistryGroup(allowed) {
 }
 function resolveSection(source, byGroup, toolMap) {
   if ("registryGroup" in source) return byGroup.get(source.registryGroup) ?? [];
-  return source.types.map((type) => toolMap.get(type)).filter((t34) => t34 != null);
+  return source.types.map((type) => toolMap.get(type)).filter((t35) => t35 != null);
 }
 var SECTION_OF_GROUP = {
   fibonacci: ["fibonacci-gann", 0],
@@ -17595,18 +17754,18 @@ function groupTools(tools) {
 function resolveGroups(groups) {
   const out = [];
   for (const g of groups) {
-    const source = hostGroup(g.id, g.tools.map(toolFor).filter((t34) => t34 != null), g.label);
+    const source = hostGroup(g.id, g.tools.map(toolFor).filter((t35) => t35 != null), g.label);
     if (source) out.push(source);
   }
   return { groups: out };
 }
 function resolveToolbar(source, i18n) {
   const tools = /* @__PURE__ */ new Map();
-  const tool = (t34) => {
-    let out = tools.get(t34);
+  const tool = (t35) => {
+    let out = tools.get(t35);
     if (!out) {
-      out = { type: t34.type, label: textOf(i18n, t34.label), icon: t34.icon };
-      tools.set(t34, out);
+      out = { type: t35.type, label: textOf(i18n, t35.label), icon: t35.icon };
+      tools.set(t35, out);
     }
     return out;
   };
@@ -17706,10 +17865,10 @@ var DrawingController = class {
     this.port?.setToolbar(buildToolbar(this.toolbarOption, this.i18n()).definition);
     if (this.activeTool && !getDrawingType(this.activeTool)) this.setTool(null);
     this.store.refreshTypes();
-    const known = [...this.favs].filter((t34) => getDrawingType(t34) != null);
-    const waiting = [...this.pendingFavs].filter((t34) => getDrawingType(t34) != null);
-    for (const t34 of this.favs) if (!getDrawingType(t34)) this.pendingFavs.add(t34);
-    for (const t34 of waiting) this.pendingFavs.delete(t34);
+    const known = [...this.favs].filter((t35) => getDrawingType(t35) != null);
+    const waiting = [...this.pendingFavs].filter((t35) => getDrawingType(t35) != null);
+    for (const t35 of this.favs) if (!getDrawingType(t35)) this.pendingFavs.add(t35);
+    for (const t35 of waiting) this.pendingFavs.delete(t35);
     if (waiting.length > 0 || known.length !== this.favs.size) {
       this.favs = /* @__PURE__ */ new Set([...known, ...waiting]);
       this.pushFavorites();
@@ -17786,10 +17945,10 @@ var DrawingController = class {
   /** Replace the whole favorite set (bulk restore) — unknown types are left out, and
    *  starred if their type is registered later (a plugin that loads after the restore). */
   setFavorites(types) {
-    const next = types.filter((t34) => getDrawingType(t34) != null);
+    const next = types.filter((t35) => getDrawingType(t35) != null);
     this.pendingFavs.clear();
-    for (const t34 of types) if (!getDrawingType(t34)) this.pendingFavs.add(t34);
-    if (next.length === this.favs.size && next.every((t34) => this.favs.has(t34))) return;
+    for (const t35 of types) if (!getDrawingType(t35)) this.pendingFavs.add(t35);
+    if (next.length === this.favs.size && next.every((t35) => this.favs.has(t35))) return;
     this.favs = new Set(next);
     this.pushFavorites();
   }
@@ -17825,9 +17984,9 @@ var DrawingController = class {
    *  start from the factory defaults again. */
   resetToolDefaults(type) {
     const types = type ? this.defaults.has(type) ? [type] : [] : [...this.defaults.keys()];
-    for (const t34 of types) {
-      this.defaults.delete(t34);
-      this.events.emit("drawing:defaults", { type: t34 });
+    for (const t35 of types) {
+      this.defaults.delete(t35);
+      this.events.emit("drawing:defaults", { type: t35 });
     }
   }
   /** Every tool's saved looks, by type (plain JSON — persist it as-is). */
@@ -17846,7 +18005,7 @@ var DrawingController = class {
       if (list.length > 0) next.set(type, list);
     }
     const changed2 = [.../* @__PURE__ */ new Set([...this.templates.keys(), ...next.keys()])].filter(
-      (t34) => JSON.stringify(this.templates.get(t34) ?? []) !== JSON.stringify(next.get(t34) ?? [])
+      (t35) => JSON.stringify(this.templates.get(t35) ?? []) !== JSON.stringify(next.get(t35) ?? [])
     );
     if (changed2.length === 0) return;
     this.templates = next;
@@ -17858,7 +18017,7 @@ var DrawingController = class {
     if (!getDrawingType(type)) return;
     const [entry] = sanitizeToolTemplates([{ name, settings }]);
     if (!entry) return;
-    const list = (this.templates.get(type) ?? []).filter((t34) => t34.name !== entry.name);
+    const list = (this.templates.get(type) ?? []).filter((t35) => t35.name !== entry.name);
     this.templates.set(type, [...list, clonePlain(entry)]);
     this.pushTemplates();
     this.events.emit("drawing:templates", { type });
@@ -17866,8 +18025,8 @@ var DrawingController = class {
   /** Delete a tool's saved look by name. */
   removeToolTemplate(type, name) {
     const list = this.templates.get(type);
-    if (!list?.some((t34) => t34.name === name)) return;
-    const rest = list.filter((t34) => t34.name !== name);
+    if (!list?.some((t35) => t35.name === name)) return;
+    const rest = list.filter((t35) => t35.name !== name);
     if (rest.length > 0) this.templates.set(type, rest);
     else this.templates.delete(type);
     this.pushTemplates();
@@ -18723,12 +18882,12 @@ var DrawingToolbar = class {
    *  hover/active state without per-frame JS — and so a workspace can dock the bar outside a
    *  chart container and still resolve them. */
   styleRoot() {
-    const t34 = this.theme;
-    applyChromeTokens(this.root, t34);
+    const t35 = this.theme;
+    applyChromeTokens(this.root, t35);
     const width = this.collapsed ? TOOLBAR_COLLAPSED_WIDTH : this.width;
     this.root.dataset.collapsed = this.collapsed ? "1" : "";
     const placement = this.dock === "absolute" ? `position:absolute;left:0;top:0;height:100%;width:${width}px;z-index:21;` : `position:relative;height:100%;width:${width}px;flex:none;`;
-    this.root.style.cssText = placement + `display:${this.visible ? "flex" : "none"};flex-direction:column;gap:4px;padding:6px 0;box-sizing:border-box;background:${t34.background};border-right:1px solid ${this.borderColor};color:var(--vela-fg-muted);pointer-events:auto;overflow-y:auto;overflow-x:hidden;`;
+    this.root.style.cssText = placement + `display:${this.visible ? "flex" : "none"};flex-direction:column;gap:4px;padding:6px 0;box-sizing:border-box;background:${t35.background};border-right:1px solid ${this.borderColor};color:var(--vela-fg-muted);pointer-events:auto;overflow-y:auto;overflow-x:hidden;`;
   }
   setDefinition(def) {
     this.closeFlyout();
@@ -18765,7 +18924,7 @@ var DrawingToolbar = class {
   setActiveTool(type) {
     this.active = type;
     if (type) {
-      const group = this.def.groups.find((g) => g.tools.some((t34) => t34.type === type));
+      const group = this.def.groups.find((g) => g.tools.some((t35) => t35.type === type));
       if (group) {
         this.lastUsed.set(group.id, type);
         this.paintGroupIcon(group);
@@ -18919,7 +19078,7 @@ var DrawingToolbar = class {
    *  listed, else its first. */
   toolOf(group) {
     const type = this.lastUsed.get(group.id);
-    return group.tools.find((t34) => t34.type === type) ?? group.tools[0];
+    return group.tools.find((t35) => t35.type === type) ?? group.tools[0];
   }
   /** Clicking the chevron toggles the group's flyout (same group → close; another → switch). */
   onArrowClick(group) {
@@ -19020,7 +19179,7 @@ var DrawingToolbar = class {
   /** Create the positioned flyout panel anchored to a cell, register it as open, and start the
    *  outside-dismiss. Callers fill it with items. */
   beginFlyout(ownerId, cell) {
-    const t34 = this.theme;
+    const t35 = this.theme;
     const back = this.exitingFlyouts.get(ownerId);
     if (back) {
       this.exitingFlyouts.delete(ownerId);
@@ -19030,7 +19189,7 @@ var DrawingToolbar = class {
     const fly = back?.fly ?? document.createElement("div");
     fly.className = "vela-dtb-flyout";
     fly.style.cssText = `position:absolute;z-index:23;display:flex;flex-direction:column;gap:2px;padding:4px;border-radius:var(--vela-radius-md);background:var(--vela-surface);border:1px solid ${this.borderOverride ?? "var(--vela-border-strong)"};box-shadow:var(--vela-shadow);pointer-events:auto;overflow-y:auto;overscroll-behavior:contain;`;
-    applyChromeTokens(fly, t34);
+    applyChromeTokens(fly, t35);
     this.host.appendChild(fly);
     const r = cell.getBoundingClientRect();
     const rootR = this.root.getBoundingClientRect();
@@ -19120,10 +19279,10 @@ var DrawingToolbar = class {
     surfaceEvents.announceSurface(fly, true, "menu", cell);
   }
   flyoutHeader(text) {
-    const t34 = this.theme;
+    const t35 = this.theme;
     const header = document.createElement("div");
     header.textContent = upperCase(text, this.i18n?.().locale);
-    header.style.cssText = `padding:6px 12px 2px 8px;font:var(--vela-font-size-sm) ${t34.fontFamily};font-weight:600;letter-spacing:0.04em;color:var(--vela-fg-muted);user-select:none;`;
+    header.style.cssText = `padding:6px 12px 2px 8px;font:var(--vela-font-size-sm) ${t35.fontFamily};font-weight:600;letter-spacing:0.04em;color:var(--vela-fg-muted);user-select:none;`;
     return header;
   }
   flyoutSeparator() {
@@ -19135,14 +19294,14 @@ var DrawingToolbar = class {
    *  selected entry, an optional shortcut hint, and — at the far right — the favorite star (tool
    *  rows). Hover tint is CSS (`.vela-dtb-item:hover`), so navigating the menu stays smooth. */
   makeFlyoutItem(opts) {
-    const t34 = this.theme;
+    const t35 = this.theme;
     const item = document.createElement("button");
     item.type = "button";
     item.className = "vela-dtb-item";
     item.setAttribute("aria-label", opts.label);
     const badged = opts.badge === true || !!opts.icon;
     const box = badged ? "gap:10px;padding:4px 10px 4px 6px;" : "gap:8px;padding:5px 10px 5px 8px;";
-    item.style.cssText = `display:flex;align-items:center;${box}cursor:pointer;color:${t34.textColor};border-radius:var(--vela-radius-sm);font:13px ${t34.fontFamily};white-space:nowrap;min-width:148px;`;
+    item.style.cssText = `display:flex;align-items:center;${box}cursor:pointer;color:${t35.textColor};border-radius:var(--vela-radius-sm);font:13px ${t35.fontFamily};white-space:nowrap;min-width:148px;`;
     if (opts.selected) item.dataset.selected = "1";
     if (opts.action) item.dataset.action = opts.action;
     if (badged) {
@@ -19163,7 +19322,7 @@ var DrawingToolbar = class {
       const hint = document.createElement("span");
       hint.className = "vela-dtb-hint";
       hint.textContent = opts.shortcut;
-      hint.style.cssText = `flex:none;font:var(--vela-font-size-md) ${t34.fontFamily};color:var(--vela-fg-muted);`;
+      hint.style.cssText = `flex:none;font:var(--vela-font-size-md) ${t35.fontFamily};color:var(--vela-fg-muted);`;
       item.appendChild(hint);
     }
     if (opts.favorite) {
@@ -19218,7 +19377,7 @@ var DrawingToolbar = class {
   /** Reconcile active tints from state (armed group / open flyout / cursor / modes). Active is a
    *  `data-active` attribute the stylesheet paints — no inline background, so hover never sticks. */
   highlight() {
-    const activeGroup = this.active ? this.def.groups.find((g) => g.tools.some((t34) => t34.type === this.active)) : null;
+    const activeGroup = this.active ? this.def.groups.find((g) => g.tools.some((t35) => t35.type === this.active)) : null;
     for (const [id, cell] of this.groupCells) {
       const on = id === activeGroup?.id;
       cell.dataset.active = on ? "1" : "";
@@ -19602,7 +19761,7 @@ function sanitizeCell(raw) {
   if (typeof c.timeframe === "string") out.timeframe = c.timeframe;
   if (typeof c.priceStyle === "string") out.priceStyle = c.priceStyle;
   if (typeof c.bars === "number" && Number.isFinite(c.bars) && c.bars > 0) out.bars = c.bars;
-  if (c.session === "regular" || c.session === "extended") out.session = c.session;
+  if (c.session === "regular" || c.session === "extended" || c.session === "all") out.session = c.session;
   if (typeof c.watermark === "boolean") out.watermark = c.watermark;
   if (typeof c.replayWatermark === "boolean") out.replayWatermark = c.replayWatermark;
   if (typeof c.indicatorTitles === "boolean") out.indicatorTitles = c.indicatorTitles;
@@ -19687,10 +19846,10 @@ function sanitizeTrackSizes(raw) {
   const out = {};
   for (const [layoutId, ts] of Object.entries(raw)) {
     if (ts == null || typeof ts !== "object") continue;
-    const t34 = ts;
+    const t35 = ts;
     const entry = {};
     for (const axis of ["cols", "rows"]) {
-      const arr = t34[axis];
+      const arr = t35[axis];
       if (Array.isArray(arr) && arr.length > 0 && arr.every((w) => typeof w === "number" && Number.isFinite(w) && w > 0)) {
         entry[axis] = arr;
       }
@@ -19840,53 +19999,6 @@ function localStorageAdapter(storageKey) {
       } catch {
       }
     }
-  };
-}
-
-// src/core/options.ts
-var normalizeSession = (v) => v === "regular" || v === "extended" ? v : void 0;
-var ZOOM_EASE_DEFAULT_MS = 70;
-var PAN_INERTIA_DEFAULT_MS = 110;
-var SCROLL_EASE_DEFAULT_MS = 130;
-var AUTOSCALE_EASE_DEFAULT_MS = 80;
-var LIVE_BAR_EASE_DEFAULT_MS = 90;
-var INTRO_DURATION_DEFAULT_MS = 650;
-var ANIMATION_EASE_MAX_MS = 1e3;
-var LIVE_BAR_EASE_MAX_MS = ANIMATION_EASE_MAX_MS;
-var INTRO_DURATION_MAX_MS = 5e3;
-function resolveEaseMs(value, defaultMs, maxMs = ANIMATION_EASE_MAX_MS) {
-  if (value === true) return defaultMs;
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0;
-  return Math.min(value, maxMs);
-}
-function resolveLiveBarEaseMs(value) {
-  return resolveEaseMs(value, LIVE_BAR_EASE_DEFAULT_MS, LIVE_BAR_EASE_MAX_MS);
-}
-function resolveIntro(value) {
-  const off = { style: false, duration: 0 };
-  if (value === true) return { style: "settle", duration: INTRO_DURATION_DEFAULT_MS };
-  if (value === "settle" || value === "grow") return { style: value, duration: INTRO_DURATION_DEFAULT_MS };
-  if (value && typeof value === "object") {
-    const o = value;
-    const d = o.duration;
-    return {
-      style: o.style === "grow" ? "grow" : "settle",
-      duration: typeof d === "number" && Number.isFinite(d) && d > 0 ? Math.min(d, INTRO_DURATION_MAX_MS) : INTRO_DURATION_DEFAULT_MS
-    };
-  }
-  return off;
-}
-function resolveAnimations(animations) {
-  if (animations === false) return { animZoom: 0, animPan: 0, animScroll: 0, animAutoscale: 0, animLiveBar: 0, animIntro: { style: false, duration: 0 } };
-  const cfg = animations === true || animations == null ? {} : animations;
-  const animPan = resolveEaseMs(cfg.pan ?? true, PAN_INERTIA_DEFAULT_MS);
-  return {
-    animZoom: resolveEaseMs(cfg.zoom ?? true, ZOOM_EASE_DEFAULT_MS),
-    animPan,
-    animScroll: cfg.scroll === void 0 ? animPan > 0 ? SCROLL_EASE_DEFAULT_MS : 0 : resolveEaseMs(cfg.scroll, SCROLL_EASE_DEFAULT_MS),
-    animAutoscale: resolveEaseMs(cfg.autoscale ?? true, AUTOSCALE_EASE_DEFAULT_MS),
-    animLiveBar: resolveLiveBarEaseMs(cfg.liveBar),
-    animIntro: resolveIntro(cfg.intro ?? true)
   };
 }
 
@@ -20719,6 +20831,15 @@ var EngineOrchestrator = class _EngineOrchestrator {
     }
     return engine;
   }
+  /**
+   * The session the chart's bars actually run on — what every consumer context carries:
+   * `all` on a symbol that declares no `session_all` is `extended` (the feed loaded that
+   * tape). Read from the feed's metadata, which the load that precedes any consumer warmed.
+   */
+  servedSession() {
+    const session = this.config.market.session;
+    return session === "all" ? effectiveSession(session, this.feed.symbolInfo?.(this.config.market)) : session;
+  }
   /** Market metadata for an execution (Vela owns the bars). */
   market() {
     return {
@@ -20726,7 +20847,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
       timeframe: this.config.market.timeframe ?? "60",
       symbolInfo: this.feed.symbolInfo?.(this.config.market),
       chartStyle: this.priceStyle,
-      session: this.config.market.session
+      session: this.servedSession()
     };
   }
   /**
@@ -21493,7 +21614,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
    *  `count` ticks — default: one timed update's worth). */
   openFormingBar(ticks, count) {
     const bar = this.replayQueue.shift();
-    const volumeEach = ticks.every((t34) => t34.volume === void 0) ? (bar.volume ?? 0) / ticks.length : null;
+    const volumeEach = ticks.every((t35) => t35.volume === void 0) ? (bar.volume ?? 0) / ticks.length : null;
     const forming = { bar, ticks, next: 0, candle: null, volumeEach, batch: 1, delayMs: this.replayIntervalMs, origin: 0 };
     this.paceFormingBar(forming);
     this.replayForming = forming;
@@ -21515,15 +21636,15 @@ var EngineOrchestrator = class _EngineOrchestrator {
     let c = f.candle;
     const stop = Math.min(f.ticks.length, f.next + count);
     for (; f.next < stop; f.next += 1) {
-      const t34 = f.ticks[f.next];
-      const v = f.volumeEach ?? t34.volume ?? 0;
-      const hi = Math.max(t34.high ?? t34.price, t34.price);
-      const lo = Math.min(t34.low ?? t34.price, t34.price);
+      const t35 = f.ticks[f.next];
+      const v = f.volumeEach ?? t35.volume ?? 0;
+      const hi = Math.max(t35.high ?? t35.price, t35.price);
+      const lo = Math.min(t35.low ?? t35.price, t35.price);
       if (c) {
-        c = { ...c, high: Math.max(c.high, hi), low: Math.min(c.low, lo), close: t34.price, volume: (c.volume ?? 0) + v };
+        c = { ...c, high: Math.max(c.high, hi), low: Math.min(c.low, lo), close: t35.price, volume: (c.volume ?? 0) + v };
       } else {
-        const open = t34.open ?? t34.price;
-        c = { time: f.bar.time, open, high: Math.max(open, hi), low: Math.min(open, lo), close: t34.price, volume: v };
+        const open = t35.open ?? t35.price;
+        c = { time: f.bar.time, open, high: Math.max(open, hi), low: Math.min(open, lo), close: t35.price, volume: v };
       }
     }
     f.candle = c;
@@ -21792,7 +21913,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
       symbol: this.config.market.symbol ?? "TEST",
       timeframe: this.config.market.timeframe ?? "60",
       live: (this.config.live ?? false) && this.replayQueue === null,
-      session: this.config.market.session,
+      session: this.servedSession(),
       bars: () => this.bars,
       data: this.dataControl,
       pushData: (data) => {
@@ -22121,7 +22242,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
   /** The native types present on the chart, one entry per INSTANCE in registry order (a
    *  multi-instance type repeats) — SYNC (registry state; no support probe). */
   presentNativeIndicators() {
-    return this.registry.all().map((r) => r.native?.type).filter((t34) => !!t34);
+    return this.registry.all().map((r) => r.native?.type).filter((t35) => !!t35);
   }
   /**
    * The catalog of registered native-indicator types with their live state on THIS chart: each
@@ -22598,11 +22719,11 @@ var EngineOrchestrator = class _EngineOrchestrator {
         symbol: this.config.market.symbol ?? "TEST",
         timeframe: this.config.market.timeframe ?? "60",
         live: this.config.live && this.replayQueue === null,
-        session: this.config.market.session,
+        session: this.servedSession(),
         bars: () => this.bars,
         getVisibleRange: () => alive ? this.getVisibleRange() : null,
         data: this.dataControl,
-        fetchSeries: (symbol, timeframe, range) => this.fetchSeries(symbol, timeframe, { ...this.config.market.session ? { session: this.config.market.session } : {}, ...range }),
+        fetchSeries: (symbol, timeframe, range) => this.fetchSeries(symbol, timeframe, { ...this.servedSession() ? { session: this.servedSession() } : {}, ...range }),
         subscribeSeries: (symbol, timeframe, onBar) => {
           if (!alive || !this.config.live || this.replayQueue !== null) return () => {
           };
@@ -22610,7 +22731,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
           const cfg = {
             symbol: parsed2.symbol,
             timeframe,
-            ...this.config.market.session ? { session: this.config.market.session } : {}
+            ...this.servedSession() ? { session: this.servedSession() } : {}
           };
           const rawOff = this.feed.subscribe(cfg, (bar) => {
             if (alive) onBar(bar);
@@ -23204,7 +23325,7 @@ function usableTicks(value) {
   if (!Array.isArray(value)) return [];
   const optional = (n) => n === void 0 || Number.isFinite(n);
   return value.filter(
-    (t34) => t34 != null && Number.isFinite(t34.price) && optional(t34.volume) && optional(t34.high) && optional(t34.low) && optional(t34.open)
+    (t35) => t35 != null && Number.isFinite(t35.price) && optional(t35.volume) && optional(t35.high) && optional(t35.low) && optional(t35.open)
   );
 }
 function yieldToPaint() {
@@ -24263,9 +24384,9 @@ var ALLOWED_ATTRS = {
 };
 var BLOCKED_SCHEMES = /* @__PURE__ */ new Set(["javascript", "vbscript", "data", "file", "blob"]);
 function tagDisposition(tag) {
-  const t34 = tag.toLowerCase();
-  if (DROPPED_TAGS.has(t34)) return "drop";
-  return ALLOWED_TAGS.has(t34) ? "keep" : "unwrap";
+  const t35 = tag.toLowerCase();
+  if (DROPPED_TAGS.has(t35)) return "drop";
+  return ALLOWED_TAGS.has(t35) ? "keep" : "unwrap";
 }
 function attributeAllowed(tag, name) {
   const n = name.toLowerCase();
@@ -24399,7 +24520,7 @@ var IndicatorInputsDialog = class {
     this.snapshot = { ...row2.values };
     this.propSnapshot = { ...row2.propValues };
     ensureDialogStyles();
-    const t34 = this.host.theme();
+    const t35 = this.host.theme();
     const host = this.host.dialogHost() ?? this.host.container;
     const i18n = this.i18n;
     const ui = new dialog.Dialog({
@@ -24430,7 +24551,7 @@ var IndicatorInputsDialog = class {
         if (!open && this.uiDialog === ui) this.close();
       }
     });
-    applyChromeTokens(ui.panel, t34);
+    applyChromeTokens(ui.panel, t35);
     ui.panel.style.colorScheme = this.isDarkTheme() ? "dark" : "light";
     this.dialogTips.push(attachChromeTooltip(ui.panel.querySelector(".vela-dialog-close"), {
       host: this.host.container,
@@ -24444,7 +24565,7 @@ var IndicatorInputsDialog = class {
         delete d.tab;
         return d;
       });
-      const existing = tabDefs.find((t35) => t35.name === PROPS_TAB);
+      const existing = tabDefs.find((t36) => t36.name === PROPS_TAB);
       if (existing) existing.inputs.push(...propDecls);
       else tabDefs.push({ name: PROPS_TAB, inputs: propDecls });
     }
@@ -25186,8 +25307,8 @@ function hugWidest(control, labels2, mobile) {
   return wrap2;
 }
 function nameOf(inp, i18n) {
-  const t34 = inp.display?.title ? textOf(i18n, inp.display.title) : inp.title;
-  return t34.length > 0 ? t34.charAt(0).toUpperCase() + t34.slice(1) : "";
+  const t35 = inp.display?.title ? textOf(i18n, inp.display.title) : inp.title;
+  return t35.length > 0 ? t35.charAt(0).toUpperCase() + t35.slice(1) : "";
 }
 var INPUT_DIALOG_GAP_PX = field.FIELD_GAP_PX;
 function inputDialogBodyStyle(mobile) {
@@ -25321,8 +25442,8 @@ var TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => {
   return { value: v, label: v };
 });
 function normalizeTimeInput(raw) {
-  const t34 = raw.trim();
-  const m = /^(\d{1,2}):(\d{2})$/.exec(t34) ?? /^(\d{2})(\d{2})$/.exec(t34);
+  const t35 = raw.trim();
+  const m = /^(\d{1,2}):(\d{2})$/.exec(t35) ?? /^(\d{2})(\d{2})$/.exec(t35);
   if (!m) return null;
   const hh = Number(m[1]);
   const mm = Number(m[2]);
@@ -27007,17 +27128,17 @@ var probe = null;
 var CAP = 8192;
 var cache = /* @__PURE__ */ new Map();
 var prev = /* @__PURE__ */ new Map();
-function parseColor(css36) {
-  if (!css36) return FALLBACK;
-  let v = cache.get(css36);
+function parseColor(css37) {
+  if (!css37) return FALLBACK;
+  let v = cache.get(css37);
   if (v) return v;
-  v = prev.get(css36);
+  v = prev.get(css37);
   if (v) {
-    cache.set(css36, v);
+    cache.set(css37, v);
     return v;
   }
-  v = readBack(css36);
-  cache.set(css36, v);
+  v = readBack(css37);
+  cache.set(css37, v);
   if (cache.size >= CAP) {
     prev = cache;
     cache = /* @__PURE__ */ new Map();
@@ -27043,7 +27164,7 @@ function readableText(bg, over = "#000000") {
 function linearize(c) {
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
-function readBack(css36) {
+function readBack(css37) {
   if (!probe) {
     const c = document.createElement("canvas");
     c.width = 1;
@@ -27053,7 +27174,7 @@ function readBack(css36) {
   if (!probe) return FALLBACK;
   probe.clearRect(0, 0, 1, 1);
   probe.fillStyle = "#000";
-  probe.fillStyle = css36;
+  probe.fillStyle = css37;
   probe.fillRect(0, 0, 1, 1);
   const d = probe.getImageData(0, 0, 1, 1).data;
   return [d[0] / 255, d[1] / 255, d[2] / 255, d[3] / 255];
@@ -27837,15 +27958,15 @@ var WebGL2Backend = class {
     const sideFill = (y) => {
       const above = y <= baseY;
       const region = above ? baseY - top : bottom - baseY;
-      const t34 = region > 0 ? clamp01(Math.abs(y - baseY) / region) : 0;
-      return lerpColor(above ? topFill2 : bottomFill2, above ? topFill : bottomFill, t34);
+      const t35 = region > 0 ? clamp01(Math.abs(y - baseY) / region) : 0;
+      return lerpColor(above ? topFill2 : bottomFill2, above ? topFill : bottomFill, t35);
     };
     for (let k = 1; k < pts.length; k += 1) {
       const a = pts[k - 1];
       const c = pts[k];
       if (a.y <= baseY !== c.y <= baseY && c.y !== a.y) {
-        const t34 = (baseY - a.y) / (c.y - a.y);
-        const xCross = a.x + (c.x - a.x) * t34;
+        const t35 = (baseY - a.y) / (c.y - a.y);
+        const xCross = a.x + (c.x - a.x) * t35;
         b.tri(a.x, a.y, sideFill(a.y), xCross, baseY, farFill(a.y), a.x, baseY, farFill(a.y));
         b.tri(xCross, baseY, farFill(c.y), c.x, c.y, sideFill(c.y), c.x, baseY, farFill(c.y));
       } else {
@@ -27859,8 +27980,8 @@ var WebGL2Backend = class {
       const aUp = a.y <= baseY;
       const cUp = c.y <= baseY;
       if (aUp !== cUp && c.y !== a.y) {
-        const t34 = (baseY - a.y) / (c.y - a.y);
-        const xCross = a.x + (c.x - a.x) * t34;
+        const t35 = (baseY - a.y) / (c.y - a.y);
+        const xCross = a.x + (c.x - a.x) * t35;
         b.seg(a.x, a.y, xCross, baseY, bs.width, aUp ? topLine : bottomLine);
         b.seg(xCross, baseY, c.x, c.y, bs.width, cUp ? topLine : bottomLine);
       } else {
@@ -28133,14 +28254,14 @@ function compile(gl, type, src) {
   return sh;
 }
 var ZERO = [0, 0, 0, 0];
-function clamp01(t34) {
-  return t34 < 0 ? 0 : t34 > 1 ? 1 : t34;
+function clamp01(t35) {
+  return t35 < 0 ? 0 : t35 > 1 ? 1 : t35;
 }
-function lerpColor(a, b, t34) {
-  return [a[0] + (b[0] - a[0]) * t34, a[1] + (b[1] - a[1]) * t34, a[2] + (b[2] - a[2]) * t34, a[3] + (b[3] - a[3]) * t34];
+function lerpColor(a, b, t35) {
+  return [a[0] + (b[0] - a[0]) * t35, a[1] + (b[1] - a[1]) * t35, a[2] + (b[2] - a[2]) * t35, a[3] + (b[3] - a[3]) * t35];
 }
-function fadeAlpha(c, t34) {
-  const k = 1 - t34;
+function fadeAlpha(c, t35) {
+  const k = 1 - t35;
   return [c[0] * k, c[1] * k, c[2] * k, c[3] * k];
 }
 function findPoints(model, seriesId) {
@@ -28327,23 +28448,23 @@ var CoordinateSystem = class {
   priceToY(price, scale, bounds) {
     if (scale.log && scale.min > 0 && scale.max > scale.min && price > 0) {
       const lo = Math.log(scale.min);
-      const t35 = (Math.log(price) - lo) / (Math.log(scale.max) - lo);
-      return bounds.top + bounds.height * (scale.invert ? t35 : 1 - t35);
+      const t36 = (Math.log(price) - lo) / (Math.log(scale.max) - lo);
+      return bounds.top + bounds.height * (scale.invert ? t36 : 1 - t36);
     }
     const span = scale.max - scale.min;
     if (span <= 0) return bounds.top + bounds.height / 2;
-    const t34 = (price - scale.min) / span;
-    return bounds.top + bounds.height * (scale.invert ? t34 : 1 - t34);
+    const t35 = (price - scale.min) / span;
+    return bounds.top + bounds.height * (scale.invert ? t35 : 1 - t35);
   }
   yToPrice(y, scale, bounds) {
     if (bounds.height <= 0) return scale.min;
     const u = (y - bounds.top) / bounds.height;
-    const t34 = scale.invert ? u : 1 - u;
+    const t35 = scale.invert ? u : 1 - u;
     if (scale.log && scale.min > 0 && scale.max > scale.min) {
       const lo = Math.log(scale.min);
-      return Math.exp(lo + t34 * (Math.log(scale.max) - lo));
+      return Math.exp(lo + t35 * (Math.log(scale.max) - lo));
     }
-    return scale.min + (scale.max - scale.min) * t34;
+    return scale.min + (scale.max - scale.min) * t35;
   }
   // ── visible ranges ──
   visibleLogicalRange() {
@@ -28421,9 +28542,9 @@ var Animator = class {
     this.last = 0;
     this.stopped = false;
     this.loop = () => {
-      const t34 = this.now();
-      const dt = t34 - this.last;
-      this.last = t34;
+      const t35 = this.now();
+      const dt = t35 - this.last;
+      this.last = t35;
       const more = this.tick(Math.min(dt, 64));
       this.handle = more && !this.stopped ? this.raf(this.loop) : null;
     };
@@ -28631,6 +28752,7 @@ var InputController = class {
         e.preventDefault();
       }
       if (e.pointerType === "touch") {
+        if (this.touches.has(e.pointerId) || e.isPrimary === true && this.touches.size > 0) this.dropTouches(e);
         if (this.touches.size === 1 && this.dragging && (this.region === "data" || this.region === "crosshair")) {
           this.touches.set(e.pointerId, { x, y });
           this.beginPinch(e);
@@ -28806,10 +28928,20 @@ var InputController = class {
       if (e.pointerType === "touch") this.touches.delete(e.pointerId);
       this.cancelLongPress();
       if (!this.dragging) return;
-      if (this.region === "drawing" && !Number.isNaN(this.cursorX)) this.deps.drawingsPointerUp?.(this.cursorX, this.cursorY, this.snapMode(e));
-      if (this.region === "separator") this.deps.endPaneResize?.();
-      if (this.region === "crosshair" || e.pointerType === "touch") this.deps.onPointerMove(null, null);
-      this.endGesture(e);
+      this.abandonGesture(e, e.pointerType === "touch");
+    };
+    /** The chart lost a finger's capture without its lift (another element took it, or the
+     *  platform dropped the contact): its pointerup will never reach the chart. A capture
+     *  handed from a child to the chart bubbles here too, with the child as its target. */
+    this.onLostCapture = (e) => {
+      if (e.pointerType !== "touch" || e.target !== this.el || !this.touches.has(e.pointerId)) return;
+      this.onCancel(e);
+    };
+    this.onVisibility = () => {
+      const doc = this.el?.ownerDocument;
+      if (!doc || doc.visibilityState !== "hidden" || this.touches.size === 0) return;
+      const pointerId = this.touches.keys().next().value;
+      this.dropTouches({ pointerId, pointerType: "touch", ctrlKey: false, metaKey: false });
     };
     this.onLeave = () => {
       this.cursorX = NaN;
@@ -28855,6 +28987,7 @@ var InputController = class {
     el.addEventListener("pointerup", this.onUp);
     el.addEventListener("pointerleave", this.onLeave);
     el.addEventListener("pointercancel", this.onCancel);
+    el.addEventListener("lostpointercapture", this.onLostCapture);
     el.addEventListener("dblclick", this.onDblClick);
     el.addEventListener("wheel", this.onWheel, { passive: false });
     el.addEventListener("mousedown", this.onMiddleGuard);
@@ -28864,6 +28997,7 @@ var InputController = class {
     win?.addEventListener("keydown", this.onModifier);
     win?.addEventListener("keyup", this.onModifier);
     win?.addEventListener("contextmenu", this.onTouchContextMenu, true);
+    el.ownerDocument?.addEventListener?.("visibilitychange", this.onVisibility);
   }
   detach() {
     const el = this.el;
@@ -28872,11 +29006,13 @@ var InputController = class {
     win?.removeEventListener("keydown", this.onModifier);
     win?.removeEventListener("keyup", this.onModifier);
     win?.removeEventListener("contextmenu", this.onTouchContextMenu, true);
+    el.ownerDocument?.removeEventListener?.("visibilitychange", this.onVisibility);
     el.removeEventListener("pointerdown", this.onDown);
     el.removeEventListener("pointermove", this.onMove);
     el.removeEventListener("pointerup", this.onUp);
     el.removeEventListener("pointerleave", this.onLeave);
     el.removeEventListener("pointercancel", this.onCancel);
+    el.removeEventListener("lostpointercapture", this.onLostCapture);
     el.removeEventListener("dblclick", this.onDblClick);
     el.removeEventListener("wheel", this.onWheel);
     el.removeEventListener("mousedown", this.onMiddleGuard);
@@ -28930,6 +29066,7 @@ var InputController = class {
   }
   /** Two fingers down: freeze the view and re-base the gesture as an anchored pinch. */
   beginPinch(e) {
+    if (this.touches.size < 2) return;
     this.cancelLongPress();
     if (this.region === "crosshair") this.deps.onPointerMove(null, null);
     const coords = this.deps.getCoords();
@@ -28970,14 +29107,14 @@ var InputController = class {
   }
   /** Pair clean taps into a double-tap — the touch equivalent of dblclick (same
    *  routing: axis taps reset that axis' view, a plot tap toggles pane maximize). */
-  registerTap(t34, x, y) {
-    const paired = this.lastTapT > 0 && t34 - this.lastTapT <= DOUBLE_TAP_MS && Math.hypot(x - this.lastTapX, y - this.lastTapY) <= DOUBLE_TAP_SLOP;
+  registerTap(t35, x, y) {
+    const paired = this.lastTapT > 0 && t35 - this.lastTapT <= DOUBLE_TAP_MS && Math.hypot(x - this.lastTapX, y - this.lastTapY) <= DOUBLE_TAP_SLOP;
     if (paired) {
       this.lastTapT = 0;
       this.doubleActivate(this.lastTapX, this.lastTapY);
       return;
     }
-    this.lastTapT = t34;
+    this.lastTapT = t35;
     this.lastTapX = x;
     this.lastTapY = y;
   }
@@ -28988,6 +29125,19 @@ var InputController = class {
       this.el?.releasePointerCapture(e.pointerId);
     } catch {
     }
+  }
+  /** Drop the gesture in flight where it is: no click, no fling, no stuck `dragging`. */
+  abandonGesture(e, touch) {
+    if (this.region === "drawing" && !Number.isNaN(this.cursorX)) this.deps.drawingsPointerUp?.(this.cursorX, this.cursorY, this.snapMode(e));
+    if (this.region === "separator") this.deps.endPaneResize?.();
+    if (this.region === "crosshair" || touch) this.deps.onPointerMove(null, null);
+    this.endGesture(e);
+  }
+  /** Forget every touch contact and end the touch gesture they drove. */
+  dropTouches(e) {
+    this.touches.clear();
+    this.cancelLongPress();
+    if (this.dragging) this.abandonGesture(e, true);
   }
   /** Shared double-click / double-tap routing, by the region under the point. */
   doubleActivate(x, y) {
@@ -29407,6 +29557,7 @@ var SceneGraph = class {
     for (const [from, to] of this.sessionZones.pre) out.push({ from, to, color: this.style.sessions.premarketColor });
     for (const [from, to] of this.sessionZones.post) out.push({ from, to, color: this.style.sessions.postmarketColor });
     for (const [from, to] of this.sessionZones.extended) out.push({ from, to, color: this.style.sessions.extendedColor });
+    for (const [from, to] of this.sessionZones.overnight ?? []) out.push({ from, to, color: this.style.sessions.overnightColor });
     return out;
   }
   indicatorsForPane(paneId) {
@@ -29492,12 +29643,12 @@ var SceneGraph = class {
    *  height — matching `CoordinateSystem.yToPrice`. */
   baselinePriceFor(scale) {
     if (this.baselineValue != null) return this.baselineValue;
-    const t34 = this.style.baseline.baselineLevel / 100;
+    const t35 = this.style.baseline.baselineLevel / 100;
     if (scale.log && scale.min > 0 && scale.max > scale.min) {
       const lo = Math.log(scale.min);
-      return Math.exp(lo + t34 * (Math.log(scale.max) - lo));
+      return Math.exp(lo + t35 * (Math.log(scale.max) - lo));
     }
-    return scale.min + (scale.max - scale.min) * t34;
+    return scale.min + (scale.max - scale.min) * t35;
   }
   /** Assign a default z on mount: the current bottom of the stack, so a new indicator
    *  paints behind the candles and behind every indicator already there — the price stays
@@ -29975,8 +30126,8 @@ var Canvas2dBackend = class {
       const aUp = a.y <= baseY;
       const cUp = c.y <= baseY;
       if (aUp !== cUp && c.y !== a.y) {
-        const t34 = (baseY - a.y) / (c.y - a.y);
-        const xCross = a.x + (c.x - a.x) * t34;
+        const t35 = (baseY - a.y) / (c.y - a.y);
+        const xCross = a.x + (c.x - a.x) * t35;
         seg(a.x, a.y, xCross, baseY, aUp ? topLine : bottomLine);
         seg(xCross, baseY, c.x, c.y, cUp ? topLine : bottomLine);
       } else {
@@ -30423,16 +30574,16 @@ function hslToRgb(h, s, l) {
   const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
   const p = 2 * l - q;
   const channel = (t0) => {
-    const t34 = t0 < 0 ? t0 + 1 : t0 > 1 ? t0 - 1 : t0;
-    if (t34 < 1 / 6) return p + (q - p) * 6 * t34;
-    if (t34 < 1 / 2) return q;
-    if (t34 < 2 / 3) return p + (q - p) * (2 / 3 - t34) * 6;
+    const t35 = t0 < 0 ? t0 + 1 : t0 > 1 ? t0 - 1 : t0;
+    if (t35 < 1 / 6) return p + (q - p) * 6 * t35;
+    if (t35 < 1 / 2) return q;
+    if (t35 < 2 / 3) return p + (q - p) * (2 / 3 - t35) * 6;
     return p;
   };
   return [channel(hue + 1 / 3), channel(hue), channel(hue - 1 / 3)];
 }
-function cssRgba(css36) {
-  const s = css36.trim().toLowerCase();
+function cssRgba(css37) {
+  const s = css37.trim().toLowerCase();
   if (s === "transparent") return [0, 0, 0, 0];
   const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(s);
   if (hex) {
@@ -30445,7 +30596,7 @@ function cssRgba(css36) {
   if (rgb) return [clamp012(+rgb[1] / 255), clamp012(+rgb[2] / 255), clamp012(+rgb[3] / 255), alphaOf(rgb[4])];
   const hsl = /^hsla?\(\s*(-?[\d.]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%\s*(?:,\s*([\d.]+%?)\s*)?\)$/.exec(s);
   if (hsl) return [...hslToRgb(+hsl[1], clamp012(+hsl[2] / 100), clamp012(+hsl[3] / 100)), alphaOf(hsl[4])];
-  return parseColor(css36);
+  return parseColor(css37);
 }
 function rgbaCss(color, alpha) {
   const byte = (v) => Math.round(clamp012(v) * 255);
@@ -30931,7 +31082,7 @@ var DrawingSceneRenderer = class {
     return cached;
   }
   wrapText(ctx, font, text, maxWidth) {
-    return wrapTextLines(text, maxWidth, (t34) => this.measure(ctx, font, t34));
+    return wrapTextLines(text, maxWidth, (t35) => this.measure(ctx, font, t35));
   }
   drawBoxText(ctx, bx, left, top, w, h) {
     const text = bx.text;
@@ -31465,13 +31616,13 @@ function timeTickCandidates(fromMs, toMs, target, offsetMs, notBeforeMs, isInCom
   const clockUnit = step < MIN2 ? "second" : step < HOUR2 ? "minute" : "hour";
   const out = [];
   for (let zt = first; zt <= zTo; zt += step) {
-    const t34 = zt - offsetMs;
+    const t35 = zt - offsetMs;
     const d = new Date(zt);
     let unit;
     let major = false;
     if (step < DAY2) {
       major = d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
-      if (zt % DAY2 !== 0 && isInCompressedGap?.(t34)) continue;
+      if (zt % DAY2 !== 0 && isInCompressedGap?.(t35)) continue;
       unit = major ? "day" : clockUnit;
     } else if (step < YEAR) {
       major = d.getUTCDate() === 1;
@@ -31480,7 +31631,7 @@ function timeTickCandidates(fromMs, toMs, target, offsetMs, notBeforeMs, isInCom
       unit = "year";
       major = true;
     }
-    out.push({ time: t34, unit, major });
+    out.push({ time: t35, unit, major });
   }
   return out;
 }
@@ -31588,9 +31739,9 @@ var PriceAxisTickSource = class {
       return defaults8;
     }
     const ticks = [];
-    for (const t34 of out) {
-      if (!t34 || typeof t34 !== "object") continue;
-      const { price, label, major } = t34;
+    for (const t35 of out) {
+      if (!t35 || typeof t35 !== "object") continue;
+      const { price, label, major } = t35;
       if (typeof price !== "number" || !Number.isFinite(price) || typeof label !== "string") continue;
       ticks.push(typeof major === "boolean" ? { price, label, major } : { price, label });
     }
@@ -31967,9 +32118,9 @@ function taggedPlots(m, index) {
     if (!isLineLikeSeries(s) || !seriesShownOn(s, "priceScale")) continue;
     const p = s.points[index];
     if (!p || p.value === null || !Number.isFinite(p.value)) continue;
-    const css36 = p.color ?? s.style.color;
-    if (!css36) continue;
-    const [r, g, b, a] = cssRgba(css36);
+    const css37 = p.color ?? s.style.color;
+    if (!css37) continue;
+    const [r, g, b, a] = cssRgba(css37);
     if (!(a > 0)) continue;
     out.push({ series: s, value: p.value, color: [r, g, b, 1] });
   }
@@ -32184,14 +32335,14 @@ var ChromeRenderer = class {
     const alpha = ctx.globalAlpha;
     for (const pane of panes) {
       if (pane.collapsed) continue;
-      for (const t34 of this.axisTicks.ticksFor(scene, pane, coords)) {
-        const y = coords.priceToY(t34.price, pane.scale, pane.bounds);
+      for (const t35 of this.axisTicks.ticksFor(scene, pane, coords)) {
+        const y = coords.priceToY(t35.price, pane.scale, pane.bounds);
         if (y < pane.bounds.top + 6 || y > pane.bounds.top + pane.bounds.height - 4) continue;
-        if (t34.major === true) ctx.font = majorFont;
-        else if (t34.major === false) ctx.globalAlpha = alpha * MINOR_LABEL_ALPHA;
-        ctx.fillText(t34.label, dataW + 6, y);
-        if (t34.major === true) ctx.font = font;
-        else if (t34.major === false) ctx.globalAlpha = alpha;
+        if (t35.major === true) ctx.font = majorFont;
+        else if (t35.major === false) ctx.globalAlpha = alpha * MINOR_LABEL_ALPHA;
+        ctx.fillText(t35.label, dataW + 6, y);
+        if (t35.major === true) ctx.font = font;
+        else if (t35.major === false) ctx.globalAlpha = alpha;
       }
       if (pane.axisBands) {
         for (const b of pane.axisBands) {
@@ -32234,10 +32385,10 @@ var ChromeRenderer = class {
         const sc = scene.indicatorScales.get(model.id)?.scale;
         if (!sc) return;
         const x = axisColumnX(dataW, k + 1);
-        for (const t34 of paneAxisTicks(sc, pane.bounds.height, void 0, scene.priceMintick, void 0, scene.format)) {
-          const y = coords.priceToY(t34.price, sc, pane.bounds);
+        for (const t35 of paneAxisTicks(sc, pane.bounds.height, void 0, scene.priceMintick, void 0, scene.format)) {
+          const y = coords.priceToY(t35.price, sc, pane.bounds);
           if (y < pane.bounds.top + 6 || y > pane.bounds.top + pane.bounds.height - 4) continue;
-          ctx.fillText(t34.label, x + 5, y);
+          ctx.fillText(t35.label, x + 5, y);
         }
       });
     }
@@ -32295,13 +32446,13 @@ var ChromeRenderer = class {
       }
       if (tags.length === 0) continue;
       const priceChip = pane === pricePane ? this.priceChipSlot(scene, coords, pane) : null;
-      const anyEdgeNames = showNames || tags.some((t34) => t34.solidPill && t34.column === 0);
+      const anyEdgeNames = showNames || tags.some((t35) => t35.solidPill && t35.column === 0);
       const groups = /* @__PURE__ */ new Map();
-      for (const t34 of tags) {
-        const key = anyEdgeNames ? 0 : t34.column;
+      for (const t35 of tags) {
+        const key = anyEdgeNames ? 0 : t35.column;
         const group = groups.get(key);
-        if (group) group.push(t34);
-        else groups.set(key, [t34]);
+        if (group) group.push(t35);
+        else groups.set(key, [t35]);
       }
       ctx.save();
       ctx.beginPath();
@@ -32310,37 +32461,37 @@ var ChromeRenderer = class {
       ctx.textBaseline = "middle";
       ctx.textAlign = "center";
       for (const [key, group] of groups) {
-        const slots2 = group.map((t34) => t34.slot);
+        const slots2 = group.map((t35) => t35.slot);
         if (priceChip && key === 0) slots2.push(priceChip);
         const tops = spreadAxisTags(slots2, top, bottom);
-        group.forEach((t34, i) => {
+        group.forEach((t35, i) => {
           const chipTop = tops[i];
           if (chipTop < top || chipTop + TAG_H > bottom) return;
           const y = chipTop + TAG_H / 2;
-          const fill2 = rgbaCss(t34.color, 1);
-          if (showValues || t34.solidPill) {
-            const x = axisColumnX(dataW, t34.column) + 1;
-            const w = ctx.measureText(t34.text).width + TAG_PAD;
+          const fill2 = rgbaCss(t35.color, 1);
+          if (showValues || t35.solidPill) {
+            const x = axisColumnX(dataW, t35.column) + 1;
+            const w = ctx.measureText(t35.text).width + TAG_PAD;
             ctx.fillStyle = fill2;
             ctx.fillRect(x, chipTop, w, TAG_H);
             ctx.fillStyle = tagTextColor(fill2, theme.background);
-            ctx.fillText(t34.text, x + w / 2, y);
+            ctx.fillText(t35.text, x + w / 2, y);
           }
-          if (t34.solidPill && t34.column === 0 && t34.name) {
-            const name = fitText(ctx, t34.name, nameMaxW);
+          if (t35.solidPill && t35.column === 0 && t35.name) {
+            const name = fitText(ctx, t35.name, nameMaxW);
             drawAxisNameTag(ctx, name, dataW, y, fill2, tagTextColor(fill2, theme.background));
             ctx.textAlign = "center";
-          } else if (showNames && t34.name) {
-            const name = fitText(ctx, t34.name, nameMaxW);
+          } else if (showNames && t35.name) {
+            const name = fitText(ctx, t35.name, nameMaxW);
             const w = ctx.measureText(name).width + TAG_PAD;
             const x = dataW - w - 2;
-            const chip = blend(background, t34.color, NAME_TINT);
+            const chip = blend(background, t35.color, NAME_TINT);
             ctx.fillStyle = rgbaCss(chip, 1);
             ctx.fillRect(x, chipTop, w, TAG_H);
-            ctx.strokeStyle = rgbaCss(t34.color, NAME_BORDER_ALPHA);
+            ctx.strokeStyle = rgbaCss(t35.color, NAME_BORDER_ALPHA);
             ctx.lineWidth = 1;
             ctx.strokeRect(x + 0.5, chipTop + 0.5, w - 1, TAG_H - 1);
-            ctx.fillStyle = rgbaCss(readableInk(t34.color, chip), 1);
+            ctx.fillStyle = rgbaCss(readableInk(t35.color, chip), 1);
             ctx.fillText(name, x + w / 2, y);
           }
         });
@@ -33263,7 +33414,7 @@ var SettingsDialog = class {
   }
   /** Switch an already-open dialog to a tab by title — no-op when closed or unknown. */
   showSection(section) {
-    this.tabs.find((t34) => t34.title.toLowerCase() === section.toLowerCase())?.show();
+    this.tabs.find((t35) => t35.title.toLowerCase() === section.toLowerCase())?.show();
   }
   open(config, onChange, onImport, onReset, section) {
     this.close();
@@ -33576,7 +33727,7 @@ var SettingsDialog = class {
     if (this.themeControl) {
       const tc = this.themeControl;
       body.append(sid(this.sectionTitle(TEXT27.theme), "canvas.theme"));
-      const choices2 = [["dark", TEXT_THEME.dark], ["light", TEXT_THEME.light], ...registeredThemes().map((t34) => [t34.id, t34.label])];
+      const choices2 = [["dark", TEXT_THEME.dark], ["light", TEXT_THEME.light], ...registeredThemes().map((t35) => [t35.id, t35.label])];
       body.append(sid(this.selectRowLabeled(TEXT_THEME.colorTheme, tc.current, choices2, (v) => tc.onSelect(v)), "canvas.theme"));
     }
     if (this.markGroups.length > 0) {
@@ -33829,8 +33980,8 @@ var SettingsDialog = class {
       controls.push(el);
     }
     if (n.toggle) {
-      const t34 = n.toggle;
-      const el = this.toggleRow(n.label, bag[t34.key], (v) => put(t34.key, v), controls, () => bag[t34.key] === true);
+      const t35 = n.toggle;
+      const el = this.toggleRow(n.label, bag[t35.key], (v) => put(t35.key, v), controls, () => bag[t35.key] === true);
       refreshers.push(() => el.dispatchEvent(new Event("vela-sync")));
       return el;
     }
@@ -34195,9 +34346,9 @@ var SettingsDialog = class {
    *  present (so an externally-set custom zone still shows selected). */
   timezoneOptions(current) {
     const i18n = this.i18n?.() ?? null;
-    const options = TIMEZONES.map((t34) => [t34.value, tzMenuLabel(t34.value, textOf(i18n, t34.name), i18n)]);
+    const options = TIMEZONES.map((t35) => [t35.value, tzMenuLabel(t35.value, textOf(i18n, t35.name), i18n)]);
     const normalized = normalizeTimezone(current);
-    if (TIMEZONES.some((t34) => t34.value === normalized)) return options;
+    if (TIMEZONES.some((t35) => t35.value === normalized)) return options;
     return [[normalized, tzMenuLabel(normalized, normalized, i18n)], ...options];
   }
 };
@@ -34819,14 +34970,14 @@ var DrawingPainter = class {
    *  form the chart cannot draw is left out: the drawings after it, and the frames after
    *  this one, are not its to break. */
   buildShapes(d, proj, theme) {
-    const t34 = this.shapeTargets;
-    const hovered = t34.hovered === d.id;
+    const t35 = this.shapeTargets;
+    const hovered = t35.hovered === d.id;
     try {
       return usableShapes(
         d.type,
         d.shapes(
           shapeContext(d.shapeData(proj), proj, {
-            view: { selected: t34.selected?.has(d.id) ?? false, hovered, part: hovered ? t34.hoverPart ?? null : null, placing: this.placing },
+            view: { selected: t35.selected?.has(d.id) ?? false, hovered, part: hovered ? t35.hoverPart ?? null : null, placing: this.placing },
             theme: { text: theme.textColor, background: theme.background, font: theme.fontFamily, up: theme.upColor, down: theme.downColor },
             price: (p) => this.i18n.format.price(p, { decimals: proj.priceDecimals?.(d.paneId) ?? valueDecimals(p), grouping: true, surface: "drawing" })
           })
@@ -35272,8 +35423,8 @@ var DrawingPainter = class {
    *  though it has no shape of its own: a firm frame once selected, a fainter one under the cursor.
    *  Placed to coincide with the inline editor's frame — clicking into the text doesn't shift it. */
   paintTextFrame(ctx, id, x, top, lines, fs, theme) {
-    const t34 = this.targets;
-    const alpha = t34.selected?.has(id) ? TEXT_FRAME_ALPHA.selected : t34.hovered === id ? TEXT_FRAME_ALPHA.hovered : 0;
+    const t35 = this.targets;
+    const alpha = t35.selected?.has(id) ? TEXT_FRAME_ALPHA.selected : t35.hovered === id ? TEXT_FRAME_ALPHA.hovered : 0;
     if (alpha === 0) return;
     const lh = labelLineHeight(fs);
     const w = Math.max(8, ...lines.map((l) => ctx.measureText(l).width));
@@ -35432,9 +35583,9 @@ var DrawingPainter = class {
       this.applyStroke(ctx, { ...d.style, lineColor: arc.color });
       ctx.beginPath();
       for (let i = 0; i <= N; i += 1) {
-        const t34 = i / N * (Math.PI / 2);
-        const x = g.ox + arc.k * g.bx * Math.cos(t34);
-        const y = g.oy + arc.k * g.py * Math.sin(t34);
+        const t35 = i / N * (Math.PI / 2);
+        const x = g.ox + arc.k * g.bx * Math.cos(t35);
+        const y = g.oy + arc.k * g.py * Math.sin(t35);
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
@@ -35572,6 +35723,15 @@ var DrawingPainter = class {
     };
     zone(ey, ty, d.profitColor);
     zone(ey, sy, d.lossColor);
+    const trade = d.trade(proj);
+    const progress = this.positionProgress(d, trade, proj, x1, x2, ey, sy, ty);
+    if (progress) {
+      ctx.save();
+      ctx.globalAlpha = 0.32 * ctx.globalAlpha;
+      ctx.fillStyle = progress.color;
+      ctx.fillRect(progress.fx, Math.min(ey, progress.py), progress.px - progress.fx, Math.abs(progress.py - ey));
+      ctx.restore();
+    }
     const line = (y, color) => this.stroke(ctx, { ...d.style, lineColor: color }, () => {
       ctx.moveTo(x1, y);
       ctx.lineTo(x2, y);
@@ -35579,6 +35739,33 @@ var DrawingPainter = class {
     line(ty, d.profitColor);
     line(sy, d.lossColor);
     line(ey, d.style.lineColor);
+    if (progress) {
+      ctx.save();
+      ctx.strokeStyle = d.text?.color ?? theme.textColor;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(progress.fx, ey);
+      ctx.lineTo(progress.px, progress.py);
+      ctx.stroke();
+      if (trade.status === "open" && progress.px < x2) {
+        ctx.globalAlpha = 0.5 * ctx.globalAlpha;
+        ctx.setLineDash([2, 3]);
+        ctx.beginPath();
+        ctx.moveTo(progress.px, progress.py);
+        ctx.lineTo(x2, progress.py);
+        ctx.stroke();
+      }
+      ctx.restore();
+      if (trade.status === "closed") {
+        ctx.save();
+        ctx.fillStyle = progress.color;
+        ctx.beginPath();
+        ctx.arc(progress.px, progress.py, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
     if (!d.showText) return;
     const fs = namedFontSize(d.text?.size ?? "normal");
     ctx.fillStyle = d.text?.color ?? theme.textColor;
@@ -35587,13 +35774,30 @@ var DrawingPainter = class {
     ctx.font = `${fs}px ${theme.fontFamily}`;
     const cx = x1 + w / 2;
     const topY = Math.min(ey, sy, ty) - 9;
-    if (d.showHeader) ctx.fillText(d.headerLabel(this.i18n), cx, d.showLossSize ? topY - Math.round(fs * 1.15) : topY);
+    if (d.showHeader) ctx.fillText(d.headerLabel(this.i18n, trade), cx, d.showLossSize ? topY - Math.round(fs * 1.15) : topY);
     ctx.font = `${Math.max(10, fs - 1)}px ${theme.fontFamily}`;
     if (d.showLossSize) ctx.fillText(d.lossSizeLabel(this.i18n), cx, topY);
     if (d.showTargetLabel) ctx.fillText(d.targetLabel(this.i18n), cx, (ey + ty) / 2);
     if (d.showStopLabel) ctx.fillText(d.stopLabel(this.i18n), cx, (ey + sy) / 2);
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
+  }
+  /** Pixel geometry of a filled position's progress: the fill bar's x (`fx`), the newest or
+   *  exit bar's x + price y (`px`, `py`), all kept inside the box, and the color of the zone
+   *  that price sits in. Null while the trade is pending or the span collapses. */
+  positionProgress(d, trade, proj, x1, x2, ey, sy, ty) {
+    if (trade.status === "pending") return null;
+    const endTime = trade.status === "open" ? trade.lastTime : trade.exitTime;
+    const price = trade.status === "open" ? trade.lastPrice : trade.exitPrice;
+    const y = proj.yOf(price, d.paneId);
+    if (y == null) return null;
+    const clampX = (x) => Math.min(x2, Math.max(x1, x));
+    const fx = clampX(proj.xOf(trade.fillTime));
+    const px = clampX(proj.xOf(endTime));
+    const py = Math.min(Math.max(sy, ty), Math.max(Math.min(sy, ty), y));
+    if (px <= fx && Math.abs(py - ey) < 0.5) return null;
+    const color = (py - ey) * (ty - ey) >= 0 ? d.profitColor : d.lossColor;
+    return { fx, px, py, color };
   }
   /** Paint a linear-regression channel: the two shaded bands (mid→upper, mid→lower), the three
    *  lines (upper/mid/lower, each with its own color + dash), and the R² readout at the start. */
@@ -36540,13 +36744,13 @@ function labelLayout(d, proj) {
       if (pts.length < 2) return null;
       const [x1, y1] = pts[0];
       const [x2, y2] = pts[1];
-      const t34 = text.place === "start" ? 0.12 : text.place === "end" ? 0.88 : 0.5;
+      const t35 = text.place === "start" ? 0.12 : text.place === "end" ? 0.88 : 0.5;
       const below = text.side === "below";
       return {
         x: 0,
         top: below ? 6 : -6 - lh * lines,
         align: "center",
-        rotate: { angle: uprightLineAngle(x1, y1, x2, y2), cx: x1 + (x2 - x1) * t34, cy: y1 + (y2 - y1) * t34 }
+        rotate: { angle: uprightLineAngle(x1, y1, x2, y2), cx: x1 + (x2 - x1) * t35, cy: y1 + (y2 - y1) * t35 }
       };
     }
     case "box": {
@@ -36786,9 +36990,9 @@ var DrawingInteraction = class {
         return c ? [{ d: c, orig: cloneAnchors(c) }] : [];
       });
     }
-    for (const t34 of this.state.clones ?? this.dragSources(d)) {
-      const { dt, dp } = this.bodyDelta(t34.d.paneId, x, y);
-      t34.d.anchors = t34.d.translateBody(dt, dp, t34.orig);
+    for (const t35 of this.state.clones ?? this.dragSources(d)) {
+      const { dt, dp } = this.bodyDelta(t35.d.paneId, x, y);
+      t35.d.anchors = t35.d.translateBody(dt, dp, t35.orig);
     }
   }
   /** Pointer move: advance the placing ghost, or live-preview a drag once past the slop.
@@ -37036,6 +37240,7 @@ var TEXT29 = {
   showTargetLabel: msg("drawing.section.showTargetLabel", "Show target label"),
   showStopLabel: msg("drawing.section.showStopLabel", "Show stop label"),
   showLevelPrices: msg("drawing.section.showLevelPrices", "Show level prices"),
+  showProgress: msg("drawing.position.showProgress", "Show trade progress"),
   rows: msg("drawing.section.rows", "Rows"),
   valueArea: msg("drawing.section.valueArea", "Value Area"),
   widthPct: msg("drawing.section.widthPct", "Width %"),
@@ -37058,10 +37263,10 @@ var FRVP_ANCHOR = [
   { value: "right", label: msg("drawing.fixedrangevp.anchor.right", "Right") },
   { value: "left", label: msg("drawing.fixedrangevp.anchor.left", "Left") }
 ];
-function choices(options, t34) {
-  return options.map((o) => ({ value: o.value, label: t34(o.label) }));
+function choices(options, t35) {
+  return options.map((o) => ({ value: o.value, label: t35(o.label) }));
 }
-function buildPositionSection(grid, drawing, actions, theme, t34) {
+function buildPositionSection(grid, drawing, actions, theme, t35) {
   const live = () => {
     const d = actions.resolve();
     return d instanceof PositionTool ? d : drawing;
@@ -37104,7 +37309,7 @@ function buildPositionSection(grid, drawing, actions, theme, t34) {
     });
     const sel = field.buildFieldControl({
       kind: "select",
-      options: choices(LEVEL_UNITS, t34),
+      options: choices(LEVEL_UNITS, t35),
       value: mode,
       fill: false,
       theme,
@@ -37118,14 +37323,14 @@ function buildPositionSection(grid, drawing, actions, theme, t34) {
     });
     grid.appendChild(field.fieldRow({ label, control: [ni.el, sel.el] }));
   };
-  grid.appendChild(field.fieldSection(t34(TEXT29.account), { variant: "inputs", first: true }));
-  numberRow(t34(TEXT29.riskPct), "riskPercent", { min: 0, max: 100, step: 0.1 });
-  numberRow(t34(TEXT29.accountBalance), "accountBalance", { min: 0, max: 1e12, step: 1, integer: true });
-  numberRow(t34(TEXT29.positionSize), "quantity");
-  grid.appendChild(field.fieldSection(t34(TEXT29.levels), { variant: "inputs" }));
+  grid.appendChild(field.fieldSection(t35(TEXT29.account), { variant: "inputs", first: true }));
+  numberRow(t35(TEXT29.riskPct), "riskPercent", { min: 0, max: 100, step: 0.1 });
+  numberRow(t35(TEXT29.accountBalance), "accountBalance", { min: 0, max: 1e12, step: 1, integer: true });
+  numberRow(t35(TEXT29.positionSize), "quantity");
+  grid.appendChild(field.fieldSection(t35(TEXT29.levels), { variant: "inputs" }));
   const dir = field.buildFieldControl({
     kind: "select",
-    options: choices(DIRECTION_OPTIONS, t34),
+    options: choices(DIRECTION_OPTIONS, t35),
     value: live().direction,
     fill: false,
     theme,
@@ -37135,18 +37340,19 @@ function buildPositionSection(grid, drawing, actions, theme, t34) {
     }
   });
   refreshers.push(() => dir.setValue?.(live().direction));
-  grid.appendChild(field.fieldRow({ label: t34(TEXT29.direction), control: dir.el }));
-  numberRow(t34(TEXT29.entryPrice), "entryPrice");
-  levelRow(t34(TEXT29.stop), "stopPrice", "stop");
-  levelRow(t34(TEXT29.target), "targetPrice", "target");
-  grid.appendChild(field.fieldSection(t34(TEXT29.display), { variant: "inputs" }));
+  grid.appendChild(field.fieldRow({ label: t35(TEXT29.direction), control: dir.el }));
+  numberRow(t35(TEXT29.entryPrice), "entryPrice");
+  levelRow(t35(TEXT29.stop), "stopPrice", "stop");
+  levelRow(t35(TEXT29.target), "targetPrice", "target");
+  grid.appendChild(field.fieldSection(t35(TEXT29.display), { variant: "inputs" }));
   const toggles = [
-    [t34(TEXT29.showText), "showText"],
-    [t34(TEXT29.showDirectionAndRatio), "showHeader"],
-    [t34(TEXT29.showLossAndSize), "showLossSize"],
-    [t34(TEXT29.showTargetLabel), "showTargetLabel"],
-    [t34(TEXT29.showStopLabel), "showStopLabel"],
-    [t34(TEXT29.showLevelPrices), "showPrices"]
+    [t35(TEXT29.showText), "showText"],
+    [t35(TEXT29.showDirectionAndRatio), "showHeader"],
+    [t35(TEXT29.showLossAndSize), "showLossSize"],
+    [t35(TEXT29.showTargetLabel), "showTargetLabel"],
+    [t35(TEXT29.showStopLabel), "showStopLabel"],
+    [t35(TEXT29.showLevelPrices), "showPrices"],
+    [t35(TEXT29.showProgress), "showProgress"]
   ];
   for (const [label, path] of toggles) {
     grid.appendChild(field.fieldRow({
@@ -37173,7 +37379,7 @@ function buildPositionSection(grid, drawing, actions, theme, t34) {
   grid.appendChild(summary);
   refreshAll();
 }
-function buildProfileSection(grid, drawing, actions, theme, t34) {
+function buildProfileSection(grid, drawing, actions, theme, t35) {
   const styleOf = () => {
     const d = actions.resolve();
     return d instanceof FixedRangeVolumeProfile ? d.frvp : drawing.frvp;
@@ -37195,14 +37401,14 @@ function buildProfileSection(grid, drawing, actions, theme, t34) {
       }).el
     }));
   };
-  numberRow(t34(TEXT29.rows), "rows", 1, 500, 1);
-  numberRow(t34(TEXT29.valueArea), "valueAreaPct", 0, 100, 1);
-  numberRow(t34(TEXT29.widthPct), "widthPct", 0, 100, 1);
+  numberRow(t35(TEXT29.rows), "rows", 1, 500, 1);
+  numberRow(t35(TEXT29.valueArea), "valueAreaPct", 0, 100, 1);
+  numberRow(t35(TEXT29.widthPct), "widthPct", 0, 100, 1);
   grid.appendChild(field.fieldRow({
-    label: t34(TEXT29.anchor),
+    label: t35(TEXT29.anchor),
     control: field.buildFieldControl({
       kind: "select",
-      options: choices(FRVP_ANCHOR, t34),
+      options: choices(FRVP_ANCHOR, t35),
       value: s.anchor,
       fill: false,
       theme,
@@ -37221,11 +37427,11 @@ function buildProfileSection(grid, drawing, actions, theme, t34) {
       }).el
     }));
   };
-  colorRow(t34(TEXT29.upVolume), "upColor");
-  colorRow(t34(TEXT29.downVolume), "downColor");
-  colorRow(t34(TEXT29.valueAreaUp), "vaUpColor");
-  colorRow(t34(TEXT29.valueAreaDown), "vaDownColor");
-  const styles = choices(LINE_STYLE_OPTIONS, t34);
+  colorRow(t35(TEXT29.upVolume), "upColor");
+  colorRow(t35(TEXT29.downVolume), "downColor");
+  colorRow(t35(TEXT29.valueAreaUp), "vaUpColor");
+  colorRow(t35(TEXT29.valueAreaDown), "vaDownColor");
+  const styles = choices(LINE_STYLE_OPTIONS, t35);
   const levelRow = (label, showPath, colorPath, stylePath) => {
     const row2 = document.createElement("div");
     row2.className = "vela-field-span";
@@ -37262,13 +37468,236 @@ function buildProfileSection(grid, drawing, actions, theme, t34) {
     row2.append(sw.el, lbl, col.el, style.el);
     grid.appendChild(row2);
   };
-  levelRow(t34(TEXT29.vah), "showVah", "vahColor", "vahStyle");
-  levelRow(t34(TEXT29.val), "showVal", "valColor", "valStyle");
-  levelRow(t34(TEXT29.poc), "showPoc", "pocColor", "pocStyle");
-  levelRow(t34(TEXT29.developingPOC), "showDevelopingPoc", "developingPocColor", "developingPocStyle");
-  levelRow(t34(TEXT29.developingVA), "showDevelopingVa", "developingVaColor", "developingVaStyle");
+  levelRow(t35(TEXT29.vah), "showVah", "vahColor", "vahStyle");
+  levelRow(t35(TEXT29.val), "showVal", "valColor", "valStyle");
+  levelRow(t35(TEXT29.poc), "showPoc", "pocColor", "pocStyle");
+  levelRow(t35(TEXT29.developingPOC), "showDevelopingPoc", "developingPocColor", "developingPocStyle");
+  levelRow(t35(TEXT29.developingVA), "showDevelopingVa", "developingVaColor", "developingVaStyle");
 }
-var TEXT30 = {
+var STYLE_MENU_TEXT = {
+  styles: msg("drawing.settings.styles", "Styles"),
+  resetToDefault: msg("drawing.settings.resetToDefault", "Reset to default"),
+  saveAsStyle: msg("drawing.settings.saveAsStyle", "Save as style…"),
+  deleteStyle: msg("drawing.settings.deleteStyle", "Delete {name}"),
+  styleName: msg("drawing.settings.styleName", "Style name"),
+  save: msg("drawing.settings.save", "Save")
+};
+var TEXT30 = STYLE_MENU_TEXT;
+var STYLE_ID25 = "vela-dsm-styles";
+var STYLE_REV = "3";
+var CROSS = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>';
+function ensureStyles5() {
+  if (typeof document === "undefined") return;
+  const existing = document.getElementById(STYLE_ID25);
+  if (existing?.dataset.rev === STYLE_REV) return;
+  const s = existing ?? document.createElement("style");
+  s.id = STYLE_ID25;
+  s.dataset.rev = STYLE_REV;
+  s.textContent = css.css`@layer vela.chrome {
+
+.vela-dsp-menu { min-width: 220px; max-height: 320px; overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 1px; }
+.vela-dsp-mi { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 8px; height: 30px; border-radius: ${t.t.radius.sm}; color: inherit; }
+.vela-dsp-mi:hover, .vela-dsp-mi:focus-visible { background: ${t.t.hover.strong}; }
+.vela-dsp-mi[aria-checked='true'] { color: ${t.t.fg.bright}; font-weight: 600; }
+.vela-dsp-mi > .vela-dsp-mi-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vela-dsp-mi-x { all: unset; cursor: pointer; flex: none; width: 24px; height: 24px; border-radius: ${t.t.radius.sm}; display: flex; align-items: center; justify-content: center; color: ${t.t.fg.muted}; }
+.vela-dsp-mi-x:hover { background: ${t.t.hover}; color: ${t.t.danger}; }
+.vela-dsp-msep { height: 1px; background: ${t.t.border}; margin: 4px 0; }
+.vela-dsp-mname { display: flex; gap: 6px; padding: 4px; }
+.vela-dsp-mname > input { flex: 1; min-width: 0; height: 28px; box-sizing: border-box; padding: 0 8px; border-radius: ${t.t.radius.md}; border: 1px solid ${t.t.border.strong}; background: transparent; color: inherit; font: inherit; outline: 2px solid transparent; }
+.vela-dsp-mname > input:focus { border-color: ${t.t.selected.bg}; }
+}`;
+  if (!existing) document.head.appendChild(s);
+}
+function toolStyles(actions) {
+  return actions.templates?.() ?? [];
+}
+function styleName(tpl, tr) {
+  return tpl.label ? tr(tpl.label) : tpl.name;
+}
+function openStyleMenu(anchor, o) {
+  popover.closeOpenPopovers();
+  ensureStyles5();
+  const th = o.theme;
+  const doc = anchor.ownerDocument;
+  let outsideDismiss = false;
+  const onDown = (e) => {
+    const target = e.target;
+    outsideDismiss = target != null && !el.contains(target) && !anchor.contains(target);
+  };
+  const pop = new popover.Popover({
+    trigger: anchor,
+    host: o.host,
+    theme: th,
+    position: "absolute",
+    collisionBoundary: o.host,
+    boundaryInset: 4,
+    viewportInset: 0,
+    sideOffset: 6,
+    align: o.align,
+    zIndex: 6e3,
+    onClose: () => {
+      doc.removeEventListener("pointerdown", onDown, true);
+      o.actions.preview?.(null);
+      anchor.setAttribute("aria-expanded", "false");
+      const at = doc.activeElement;
+      if (!outsideDismiss && (!at || at === doc.body || el.contains(at))) anchor.focus();
+      o.onClose?.();
+    }
+  });
+  const el = pop.el;
+  el.classList.add("vela-dsp-menu");
+  el.setAttribute("role", "menu");
+  el.style.cssText += `background:${th.background};border:1px solid var(--vela-border);border-radius:var(--vela-radius-lg);box-shadow:var(--vela-shadow);color:${th.textColor};font:13px ${th.fontFamily};pointer-events:auto;`;
+  applyChromeTokens(el, th);
+  el.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const rows = [...el.querySelectorAll(".vela-dsp-mi")];
+    if (rows.length === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const at = rows.indexOf(doc.activeElement);
+    const next = e.key === "ArrowDown" ? (at + 1) % rows.length : (at <= 0 ? rows.length : at) - 1;
+    rows[next].focus();
+  });
+  const fill2 = (focus) => {
+    el.replaceChildren();
+    const saved = toolStyles(o.actions);
+    let namedRow = null;
+    const item = (tpl) => {
+      const row2 = document.createElement("button");
+      row2.type = "button";
+      row2.className = "vela-dsp-mi";
+      row2.setAttribute("role", "menuitemradio");
+      row2.setAttribute("aria-checked", String(matchesTemplate(o.live(), tpl.settings)));
+      row2.setAttribute("aria-keyshortcuts", "Delete");
+      if (typeof focus === "string" && tpl.name === focus) namedRow = row2;
+      const name = document.createElement("span");
+      name.className = "vela-dsp-mi-t";
+      name.textContent = styleName(tpl, o.t);
+      row2.append(name);
+      const x = document.createElement("span");
+      x.className = "vela-dsp-mi-x";
+      x.setAttribute("role", "button");
+      x.setAttribute("aria-label", o.t(TEXT30.deleteStyle, { name: styleName(tpl, o.t) }));
+      x.innerHTML = CROSS;
+      const remove = () => {
+        const at = [...el.querySelectorAll(".vela-dsp-mi")].indexOf(row2);
+        o.actions.preview?.(null);
+        o.actions.removeTemplate?.(tpl.name);
+        fill2(at);
+        o.onSavedChange?.();
+      };
+      x.addEventListener("click", (e) => {
+        e.stopPropagation();
+        remove();
+      });
+      row2.addEventListener("keydown", (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key !== "Delete" && e.key !== "Backspace") return;
+        e.preventDefault();
+        e.stopPropagation();
+        remove();
+      });
+      row2.appendChild(x);
+      row2.addEventListener("pointerenter", () => o.actions.preview?.(tpl.settings));
+      row2.addEventListener("pointerleave", () => o.actions.preview?.(null));
+      row2.addEventListener("click", () => {
+        const restoreFocus = el.contains(doc.activeElement);
+        o.actions.preview?.(null);
+        pop.hide();
+        o.actions.applyToolSettings?.(tpl.settings);
+        o.onApplied(restoreFocus);
+      });
+      return row2;
+    };
+    for (const tpl of saved) el.appendChild(item(tpl));
+    if (saved.length) el.appendChild(separator());
+    if (o.actions.saveTemplate) el.appendChild(saveRow(o, fill2, () => pop.reposition()));
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "vela-dsp-mi";
+    reset.setAttribute("role", "menuitem");
+    reset.appendChild(menuText(o.t(TEXT30.resetToDefault)));
+    reset.addEventListener("click", () => {
+      const restoreFocus = el.contains(doc.activeElement);
+      pop.hide();
+      o.actions.resetSettings();
+      o.onApplied(restoreFocus);
+    });
+    el.appendChild(reset);
+    if (pop.open) pop.reposition();
+    const rows = [...el.querySelectorAll(".vela-dsp-mi")];
+    const target = typeof focus === "string" ? namedRow ?? el.querySelector('[aria-checked="true"]') : focus == null ? null : rows[Math.min(focus, rows.length - 1)];
+    target?.focus();
+  };
+  fill2();
+  anchor.setAttribute("aria-expanded", "true");
+  doc.addEventListener("pointerdown", onDown, true);
+  pop.show();
+  if (o.focusFirst) el.querySelector(".vela-dsp-mi")?.focus();
+  return pop;
+}
+function saveRow(o, refill, reposition) {
+  const wrap2 = document.createElement("div");
+  const start = document.createElement("button");
+  start.type = "button";
+  start.className = "vela-dsp-mi";
+  start.setAttribute("role", "menuitem");
+  start.appendChild(menuText(o.t(TEXT30.saveAsStyle)));
+  start.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const form = document.createElement("div");
+    form.className = "vela-dsp-mname";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.placeholder = o.t(TEXT30.styleName);
+    input.maxLength = 60;
+    input.setAttribute("aria-label", o.t(TEXT30.styleName));
+    const save = button$1.createButton({ text: o.t(TEXT30.save), variant: "default", size: "sm", onClick: () => commit() }).el;
+    save.style.height = "28px";
+    const commit = () => {
+      const name = input.value.trim();
+      if (!name) return;
+      o.actions.saveTemplate?.(name);
+      refill(name);
+      o.onSavedChange?.();
+    };
+    input.addEventListener("keydown", (ev) => {
+      ev.stopPropagation();
+      if (ev.key === "Enter") commit();
+    });
+    form.append(input, save);
+    wrap2.replaceChildren(form);
+    reposition();
+    input.focus();
+  });
+  wrap2.appendChild(start);
+  return wrap2;
+}
+function separator() {
+  const el = document.createElement("div");
+  el.className = "vela-dsp-msep";
+  return el;
+}
+function menuText(text) {
+  const span = document.createElement("span");
+  span.className = "vela-dsp-mi-t";
+  span.textContent = text;
+  return span;
+}
+function matchesTemplate(d, s) {
+  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const style = d.style;
+  for (const [k, v] of Object.entries(s.style ?? {})) if (!same(style[k], v)) return false;
+  const text = d.text ?? {};
+  for (const [k, v] of Object.entries(s.text ?? {})) if (!same(text[k], v)) return false;
+  const props = d.serialize().props ?? {};
+  for (const [k, v] of Object.entries(s.props ?? {})) if (!same(props[k], v)) return false;
+  return Object.keys(s.style ?? {}).length + Object.keys(s.text ?? {}).length + Object.keys(s.props ?? {}).length > 0;
+}
+var TEXT31 = {
   settings: msg("drawing.settings.settings", "Settings"),
   cancel: msg("drawing.settings.cancel", "Cancel"),
   ok: msg("drawing.settings.ok", "OK"),
@@ -37330,11 +37759,6 @@ var TEXT30 = {
   chartTimeframe: msg("drawing.settings.chartTimeframe", "The chart's timeframe"),
   hiddenOnEveryTimeframe: msg("drawing.settings.hiddenOnEveryTimeframe", "Hidden on every timeframe."),
   hiddenOnThisTimeframe: msg("drawing.settings.hiddenOnThisTimeframe", "Hidden on this chart's timeframe."),
-  styles: msg("drawing.settings.styles", "Styles"),
-  presets: msg("drawing.settings.presets", "Presets"),
-  saved: msg("drawing.settings.saved", "Saved"),
-  resetToDefault: msg("drawing.settings.resetToDefault", "Reset to default"),
-  saveAsStyle: msg("drawing.settings.saveAsStyle", "Save as style…"),
   pointCount: msg("drawing.settings.pointCount", "{count, plural, one {# point} other {# points}}"),
   pointTime: msg("drawing.settings.pointTime", "Time"),
   pointPrice: msg("drawing.settings.pointPrice", "Price"),
@@ -37342,9 +37766,6 @@ var TEXT30 = {
   level: msg("drawing.settings.level", "Level {n}"),
   levelColor: msg("drawing.settings.levelColor", "Level {n} color"),
   styleTitle: msg("drawing.settings.styleTitle", "Style: {name}"),
-  deleteStyle: msg("drawing.settings.deleteStyle", "Delete {name}"),
-  styleName: msg("drawing.settings.styleName", "Style name"),
-  save: msg("drawing.settings.save", "Save"),
   normal: msg("drawing.settings.normal", "Normal"),
   unit: msg("drawing.settings.unit", "{field} unit"),
   unitPrice: msg("drawing.settings.unitPrice", "Price"),
@@ -37352,23 +37773,22 @@ var TEXT30 = {
   unitPercent: msg("drawing.settings.unitPercent", "Percent"),
   unitTicks: msg("drawing.settings.unitTicks", "Ticks")
 };
-var UNIT_LABELS = { price: TEXT30.unitPrice, points: TEXT30.unitPoints, percent: TEXT30.unitPercent, ticks: TEXT30.unitTicks };
+var UNIT_LABELS = { price: TEXT31.unitPrice, points: TEXT31.unitPoints, percent: TEXT31.unitPercent, ticks: TEXT31.unitTicks };
 var LINE_LABEL_TYPES = /* @__PURE__ */ new Set(["trendline", "ray", "extendedline", "infoline", "trendangle", "hline", "hray"]);
 var LEVEL_LINE_TYPES = /* @__PURE__ */ new Set(["hline", "hray"]);
 var NO_POINTS = /* @__PURE__ */ new Set(["freehand", "highlighter", "vline", "position"]);
 var MAX_POINTS = 8;
 var MIN_ROOM = 200;
-var POSITION_PATHS = /* @__PURE__ */ new Set(["riskPercent", "accountBalance", "quantity", "direction", "entryPrice", "stopPrice", "targetPrice", "showText", "showHeader", "showLossSize", "showTargetLabel", "showStopLabel", "showPrices"]);
+var POSITION_PATHS = /* @__PURE__ */ new Set(["riskPercent", "accountBalance", "quantity", "direction", "entryPrice", "stopPrice", "targetPrice", "showText", "showHeader", "showLossSize", "showTargetLabel", "showStopLabel", "showPrices", "showProgress"]);
 var LEVEL_PATHS = /* @__PURE__ */ new Set(["showRatios"]);
 var builtinLevels = (d) => d instanceof FibRatios || d instanceof MachFigure;
 var INTRADAY = ["s", "1", "5", "15", "60", "240"];
 var HIGHER = ["60", "240", "D", "W", "M"];
 var openFolds = /* @__PURE__ */ new Map();
-var STYLE_ID25 = "vela-dsp-styles";
-var STYLE_REV = "2";
+var STYLE_ID26 = "vela-dsp-styles";
+var STYLE_REV2 = "3";
 var CHEVRON = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 2.5 3.5 3.5-3.5 3.5"/></svg>';
 var CHEVRON_DOWN = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>';
-var CROSS = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>';
 var EXTEND_ICONS = {
   none: '<svg viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5 7h8"/><circle cx="5" cy="7" r="1.5" fill="currentColor"/><circle cx="13" cy="7" r="1.5" fill="currentColor"/></svg>',
   left: '<svg viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 7h12"/><path d="m3.5 4.5-2.5 2.5 2.5 2.5"/><circle cx="13" cy="7" r="1.5" fill="currentColor"/></svg>',
@@ -37377,13 +37797,13 @@ var EXTEND_ICONS = {
 };
 var widthIcon = (w) => `<svg viewBox="0 0 18 14" width="18" height="14"><rect x="2" y="${7 - w / 2}" width="14" height="${w}" rx="${w / 2}" fill="currentColor"/></svg>`;
 var dashIcon = (s) => `<svg viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="${s === "dashed" ? "4 3" : s === "dotted" ? "0.1 3.5" : "0"}"><path d="M2 7h14"/></svg>`;
-function ensureStyles5() {
+function ensureStyles6() {
   if (typeof document === "undefined") return;
-  const existing = document.getElementById(STYLE_ID25);
-  if (existing?.dataset.rev === STYLE_REV) return;
+  const existing = document.getElementById(STYLE_ID26);
+  if (existing?.dataset.rev === STYLE_REV2) return;
   const s = existing ?? document.createElement("style");
-  s.id = STYLE_ID25;
-  s.dataset.rev = STYLE_REV;
+  s.id = STYLE_ID26;
+  s.dataset.rev = STYLE_REV2;
   s.textContent = css.css`@layer vela.chrome {
 
 .vela-dsp-pass { pointer-events: none !important; }
@@ -37443,19 +37863,6 @@ function ensureStyles5() {
 .vela-dsp-style { all: unset; box-sizing: border-box; cursor: pointer; flex: none; height: 28px; max-width: 150px; padding: 0 6px 0 10px; border-radius: ${t.t.radius.md}; border: 1px solid ${t.t.border.strong}; display: inline-flex; align-items: center; gap: 4px; color: ${t.t.fg}; font-size: 12px; }
 .vela-dsp-style > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vela-dsp-style:hover, .vela-dsp-style[aria-expanded='true'] { background: ${t.t.hover}; color: ${t.t.fg.bright}; }
-.vela-dsp-menu { min-width: 220px; max-height: 320px; overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 1px; }
-.vela-dsp-mh { padding: 6px 8px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: ${t.t.fg.muted}; }
-.vela-dsp-mi { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 8px; height: 30px; border-radius: 5px; color: inherit; }
-.vela-dsp-mi:hover, .vela-dsp-mi:focus-visible { background: ${t.t.hover.strong}; }
-.vela-dsp-mi[data-current] { color: ${t.t.fg.bright}; font-weight: 600; }
-.vela-dsp-mi > .vela-dsp-mi-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vela-dsp-mi-dot { flex: none; width: 14px; height: 14px; border-radius: ${t.t.radius.sm}; border: 1px solid ${t.t.border.strong}; }
-.vela-dsp-mi-x { all: unset; cursor: pointer; flex: none; width: 24px; height: 24px; border-radius: ${t.t.radius.sm}; display: flex; align-items: center; justify-content: center; color: ${t.t.fg.muted}; }
-.vela-dsp-mi-x:hover { background: ${t.t.hover}; color: ${t.t.danger}; }
-.vela-dsp-msep { height: 1px; background: ${t.t.border}; margin: 4px 0; }
-.vela-dsp-mname { display: flex; gap: 6px; padding: 4px; }
-.vela-dsp-mname > input { flex: 1; min-width: 0; height: 28px; box-sizing: border-box; padding: 0 8px; border-radius: ${t.t.radius.md}; border: 1px solid ${t.t.border.strong}; background: transparent; color: inherit; font: inherit; outline: none; }
-.vela-dsp-mname > input:focus { border-color: ${t.t.selected.bg}; }
 }`;
   if (!existing) document.head.appendChild(s);
 }
@@ -37491,7 +37898,7 @@ var DrawingSettingsPanel = class {
   }
   build(drawing, actions, anchor, toolbar) {
     this.close();
-    ensureStyles5();
+    ensureStyles6();
     const first = actions.resolve() ?? drawing;
     const snapshot = clonePlain(first.serialize());
     const live = () => actions.resolve() ?? first;
@@ -37531,7 +37938,7 @@ var DrawingSettingsPanel = class {
     const i18n = this.env.i18n?.();
     const ui = new dialog.Dialog({
       host: this.host,
-      title: meta?.label ?? this.t(TEXT30.settings),
+      title: meta?.label ?? this.t(TEXT31.settings),
       ...i18n ? { i18n } : {},
       modal: false,
       contained: true,
@@ -37547,9 +37954,9 @@ var DrawingSettingsPanel = class {
           b.dataset.drawingAction = extra.id;
           foot.append(b);
         }
-        const cancelBtn = button(this.t(TEXT30.cancel), false, cancel);
+        const cancelBtn = button(this.t(TEXT31.cancel), false, cancel);
         if (extras.length > 0) cancelBtn.style.marginInlineStart = "auto";
-        foot.append(cancelBtn, button(this.t(TEXT30.ok), true, () => this.close()));
+        foot.append(cancelBtn, button(this.t(TEXT31.ok), true, () => this.close()));
       },
       onOpenChange: (open) => {
         if (!open) this.close();
@@ -37640,8 +38047,8 @@ var DrawingSettingsPanel = class {
     const style = this.styleBlock(b, fields, has);
     if (style) out.push(style);
     if (d.editableLevels()) out.push(this.levelsBlock(b));
-    if (d instanceof PositionTool) out.push(this.richBlock(this.t(TEXT30.position), (grid) => buildPositionSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
-    if (d instanceof FixedRangeVolumeProfile) out.push(this.richBlock(this.t(TEXT30.profile), (grid) => buildProfileSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
+    if (d instanceof PositionTool) out.push(this.richBlock(this.t(TEXT31.position), (grid) => buildPositionSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
+    if (d instanceof FixedRangeVolumeProfile) out.push(this.richBlock(this.t(TEXT31.profile), (grid) => buildProfileSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
     const own = this.optionsBlock(b, fields, d);
     if (own) out.push(own);
     out.push(...this.sectionBlocks(b, fields, d));
@@ -37656,38 +38063,38 @@ var DrawingSettingsPanel = class {
     const rows = [];
     if (has("style.lineColor") || has("style.lineWidth")) {
       const ctrls = [];
-      if (has("style.lineColor")) ctrls.push(this.swatch(b, this.t(TEXT30.lineColor), () => b.live().style.lineColor || DEFAULT_DRAWING_COLOR, "style.lineColor"));
+      if (has("style.lineColor")) ctrls.push(this.swatch(b, this.t(TEXT31.lineColor), () => b.live().style.lineColor || DEFAULT_DRAWING_COLOR, "style.lineColor"));
       const wf = fields.find((f) => f.path === "style.lineWidth");
       if (wf) {
-        if ((wf.min ?? 1) > 1) ctrls.push(this.number(b, this.t(TEXT30.lineWidth), () => b.live().style.lineWidth, "style.lineWidth", wf));
-        else ctrls.push(this.seg(b, this.t(TEXT30.lineWidth), [1, 2, 3, 4].map((w) => ({ value: w, html: widthIcon(w), title: `${w}px` })), () => b.live().style.lineWidth, (v) => b.edit({ "style.lineWidth": v })));
+        if ((wf.min ?? 1) > 1) ctrls.push(this.number(b, this.t(TEXT31.lineWidth), () => b.live().style.lineWidth, "style.lineWidth", wf));
+        else ctrls.push(this.seg(b, this.t(TEXT31.lineWidth), [1, 2, 3, 4].map((w) => ({ value: w, html: widthIcon(w), title: `${w}px` })), () => b.live().style.lineWidth, (v) => b.edit({ "style.lineWidth": v })));
       }
-      rows.push(row(this.t(TEXT30.line), ...ctrls));
+      rows.push(row(this.t(TEXT31.line), ...ctrls));
     }
     if (has("style.lineStyle")) {
-      rows.push(row(this.t(TEXT30.style), this.seg(b, this.t(TEXT30.lineStyle), LINE_STYLE_OPTIONS.map((o) => ({ value: o.value, html: dashIcon(o.value), title: this.t(o.label) })), () => b.live().style.lineStyle, (v) => b.edit({ "style.lineStyle": v }))));
+      rows.push(row(this.t(TEXT31.style), this.seg(b, this.t(TEXT31.lineStyle), LINE_STYLE_OPTIONS.map((o) => ({ value: o.value, html: dashIcon(o.value), title: this.t(o.label) })), () => b.live().style.lineStyle, (v) => b.edit({ "style.lineStyle": v }))));
     }
     if (has("style.extendLeft") && has("style.extendRight")) {
       const opts = [
-        { value: "none", html: EXTEND_ICONS.none, title: this.t(TEXT30.dontExtend) },
-        { value: "left", html: EXTEND_ICONS.left, title: this.t(TEXT30.extendLeft) },
-        { value: "right", html: EXTEND_ICONS.right, title: this.t(TEXT30.extendRight) },
-        { value: "both", html: EXTEND_ICONS.both, title: this.t(TEXT30.extendBothWays) }
+        { value: "none", html: EXTEND_ICONS.none, title: this.t(TEXT31.dontExtend) },
+        { value: "left", html: EXTEND_ICONS.left, title: this.t(TEXT31.extendLeft) },
+        { value: "right", html: EXTEND_ICONS.right, title: this.t(TEXT31.extendRight) },
+        { value: "both", html: EXTEND_ICONS.both, title: this.t(TEXT31.extendBothWays) }
       ];
       const read = () => {
         const { extendLeft: l, extendRight: r } = b.live().style;
         return l && r ? "both" : l ? "left" : r ? "right" : "none";
       };
-      rows.push(row(this.t(TEXT30.extend), this.seg(b, this.t(TEXT30.extend), opts, read, (v) => b.edit({ "style.extendLeft": v === "left" || v === "both", "style.extendRight": v === "right" || v === "both" }))));
+      rows.push(row(this.t(TEXT31.extend), this.seg(b, this.t(TEXT31.extend), opts, read, (v) => b.edit({ "style.extendLeft": v === "left" || v === "both", "style.extendRight": v === "right" || v === "both" }))));
     }
     const arrows = [];
-    if (has("style.arrowLeft")) arrows.push(this.chip(b, this.t(TEXT30.startArrow), () => !!b.live().style.arrowLeft, (on) => b.edit({ "style.arrowLeft": on })));
-    if (has("style.arrowRight")) arrows.push(this.chip(b, has("style.arrowLeft") ? this.t(TEXT30.endArrow) : this.t(TEXT30.arrow), () => !!b.live().style.arrowRight, (on) => b.edit({ "style.arrowRight": on })));
-    if (arrows.length) rows.push(row(this.t(TEXT30.ends), chips(...arrows)));
+    if (has("style.arrowLeft")) arrows.push(this.chip(b, this.t(TEXT31.startArrow), () => !!b.live().style.arrowLeft, (on) => b.edit({ "style.arrowLeft": on })));
+    if (has("style.arrowRight")) arrows.push(this.chip(b, has("style.arrowLeft") ? this.t(TEXT31.endArrow) : this.t(TEXT31.arrow), () => !!b.live().style.arrowRight, (on) => b.edit({ "style.arrowRight": on })));
+    if (arrows.length) rows.push(row(this.t(TEXT31.ends), chips(...arrows)));
     if (has("style.fillColor")) {
-      rows.push(row(this.t(TEXT30.fill), this.swatch(b, this.t(TEXT30.fill), () => effectiveFillColor(b.live(), this.theme) ?? b.live().style.fillColor ?? DEFAULT_DRAWING_COLOR, "style.fillColor")));
+      rows.push(row(this.t(TEXT31.fill), this.swatch(b, this.t(TEXT31.fill), () => effectiveFillColor(b.live(), this.theme) ?? b.live().style.fillColor ?? DEFAULT_DRAWING_COLOR, "style.fillColor")));
     }
-    if (!has("text.value") && has("text.color")) rows.push(row(this.t(TEXT30.text), ...this.textStyling(b, has)));
+    if (!has("text.value") && has("text.color")) rows.push(row(this.t(TEXT31.text), ...this.textStyling(b, has)));
     return rows.length ? block(null, ...rows) : null;
   }
   /** The schema fields the shared look and the rich sections don't cover. */
@@ -37702,8 +38109,8 @@ var DrawingSettingsPanel = class {
     if (d instanceof FibRatios) {
       const sizes = TEXT_SIZE_OPTIONS.map((o) => ({ value: o.value, html: this.t(o.label) }));
       const fib = () => b.live();
-      rows.push(row(this.t(TEXT30.numbers), this.seg(b, this.t(TEXT30.numbersSize), sizes, () => fib().numbersSize ?? "small", (v) => b.edit({ numbersSize: v }), true)));
-      rows.push(row(this.t(TEXT30.labels), this.seg(b, this.t(TEXT30.labelsSize), sizes, () => fib().labelsSize ?? "normal", (v) => b.edit({ labelsSize: v }), true)));
+      rows.push(row(this.t(TEXT31.numbers), this.seg(b, this.t(TEXT31.numbersSize), sizes, () => fib().numbersSize ?? "small", (v) => b.edit({ numbersSize: v }), true)));
+      rows.push(row(this.t(TEXT31.labels), this.seg(b, this.t(TEXT31.labelsSize), sizes, () => fib().labelsSize ?? "normal", (v) => b.edit({ labelsSize: v }), true)));
     }
     return rows.length ? block(null, ...rows) : null;
   }
@@ -37842,7 +38249,7 @@ var DrawingSettingsPanel = class {
           compact: true,
           fill: false,
           commit: "blur",
-          title: this.t(TEXT30.level, { n: i + 1 }),
+          title: this.t(TEXT31.level, { n: i + 1 }),
           onChange: (n) => {
             if (!Number.isFinite(n) || !free && n <= 0) {
               num4.setValue?.(ratio);
@@ -37856,7 +38263,7 @@ var DrawingSettingsPanel = class {
         const swatch = field.buildFieldControl({
           kind: "color",
           theme: this.theme,
-          title: this.t(TEXT30.levelColor, { n: i + 1 }),
+          title: this.t(TEXT31.levelColor, { n: i + 1 }),
           get: () => color,
           onChange: (v) => {
             color = v;
@@ -37874,7 +38281,7 @@ var DrawingSettingsPanel = class {
       rows.push(
         this.seg(
           b,
-          this.t(TEXT30.levelSet),
+          this.t(TEXT31.levelSet),
           FIB_PRESETS.map((p) => ({ value: p.key, html: this.t(p.label) })),
           () => {
             const f = b.live();
@@ -37888,28 +38295,28 @@ var DrawingSettingsPanel = class {
         )
       );
     }
-    if (d instanceof MachFigure) rows.push(row(this.t(TEXT30.ratios), this.switch(b, () => b.live().showRatios !== false, (v) => b.edit({ showRatios: v }))));
+    if (d instanceof MachFigure) rows.push(row(this.t(TEXT31.ratios), this.switch(b, () => b.live().showRatios !== false, (v) => b.edit({ showRatios: v }))));
     rows.push(grid);
     if (d instanceof FibLevels) {
       const fib = () => b.live();
       const flags = [
-        this.chip(b, this.t(TEXT30.ratios), () => fib().showRatios, (on) => b.edit({ showRatios: on })),
-        this.chip(b, this.t(TEXT30.prices), () => fib().showPrices, (on) => b.edit({ showPrices: on })),
-        this.chip(b, this.t(TEXT30.background), () => fib().background, (on) => b.edit({ background: on }))
+        this.chip(b, this.t(TEXT31.ratios), () => fib().showRatios, (on) => b.edit({ showRatios: on })),
+        this.chip(b, this.t(TEXT31.prices), () => fib().showPrices, (on) => b.edit({ showPrices: on })),
+        this.chip(b, this.t(TEXT31.background), () => fib().background, (on) => b.edit({ background: on }))
       ];
-      if (d instanceof FibRetracement) flags.push(this.chip(b, this.t(TEXT30.reverse), () => b.live().reverse, (on) => b.edit({ reverse: on })));
-      rows.push(row(this.t(TEXT30.show), chips(...flags)));
+      if (d instanceof FibRetracement) flags.push(this.chip(b, this.t(TEXT31.reverse), () => b.live().reverse, (on) => b.edit({ reverse: on })));
+      rows.push(row(this.t(TEXT31.show), chips(...flags)));
       rows.push(
         row(
-          this.t(TEXT30.labelSide),
-          this.seg(b, this.t(TEXT30.labelSide), [
-            { value: "left", html: this.t(TEXT30.left) },
-            { value: "right", html: this.t(TEXT30.right) }
+          this.t(TEXT31.labelSide),
+          this.seg(b, this.t(TEXT31.labelSide), [
+            { value: "left", html: this.t(TEXT31.left) },
+            { value: "right", html: this.t(TEXT31.right) }
           ], () => fib().labelSide, (v) => b.edit({ labelSide: v }))
         )
       );
     }
-    return block(this.t(TEXT30.levels), ...rows);
+    return block(this.t(TEXT31.levels), ...rows);
   }
   /** A rich per-type section on the shared field grid. */
   richBlock(title, fill2) {
@@ -37920,7 +38327,7 @@ var DrawingSettingsPanel = class {
   }
   /** A note, a callout, a text label: the words lead the panel. */
   textContentBlock(b, has) {
-    return block(null, this.textArea(b, this.t(TEXT30.text), 3), row(this.t(TEXT30.style), ...this.textStyling(b, has)));
+    return block(null, this.textArea(b, this.t(TEXT31.text), 3), row(this.t(TEXT31.style), ...this.textStyling(b, has)));
   }
   /** A shape's optional label: folded to one line saying what it reads. */
   textFold(b, has) {
@@ -37929,28 +38336,28 @@ var DrawingSettingsPanel = class {
     const summary = () => {
       if (!has("text.value")) return this.t(sizeLabel(b.live().text?.size));
       const w = words();
-      return w ? `“${w.split("\n")[0]}”` : this.t(TEXT30.none);
+      return w ? `“${w.split("\n")[0]}”` : this.t(TEXT31.none);
     };
-    return this.fold(b, "text", has("text.value") ? this.t(TEXT30.label) : this.t(TEXT30.text), summary, () => {
+    return this.fold(b, "text", has("text.value") ? this.t(TEXT31.label) : this.t(TEXT31.text), summary, () => {
       const rows = [];
-      if (has("text.value")) rows.push(this.textArea(b, this.t(TEXT30.addALabel), 1));
-      rows.push(row(this.t(TEXT30.style), ...this.textStyling(b, has)));
+      if (has("text.value")) rows.push(this.textArea(b, this.t(TEXT31.addALabel), 1));
+      rows.push(row(this.t(TEXT31.style), ...this.textStyling(b, has)));
       if (LINE_LABEL_TYPES.has(type) && has("text.value")) {
         const level = LEVEL_LINE_TYPES.has(type);
         const defaultPlace = type === "hline" ? void 0 : type === "hray" ? "start" : "middle";
         const place = row(
-          this.t(TEXT30.place),
-          this.seg(b, this.t(TEXT30.positionAlongTheLine), [
-            { value: "start", html: this.t(level ? TEXT30.left : TEXT30.start) },
-            { value: "middle", html: this.t(TEXT30.middle) },
-            { value: "end", html: this.t(level ? TEXT30.right : TEXT30.end) }
+          this.t(TEXT31.place),
+          this.seg(b, this.t(TEXT31.positionAlongTheLine), [
+            { value: "start", html: this.t(level ? TEXT31.left : TEXT31.start) },
+            { value: "middle", html: this.t(TEXT31.middle) },
+            { value: "end", html: this.t(level ? TEXT31.right : TEXT31.end) }
           ], () => b.live().text?.place ?? defaultPlace, (v) => b.edit({ "text.place": v }), true)
         );
         const side = row(
-          this.t(TEXT30.side),
-          this.seg(b, this.t(TEXT30.sideOfTheLine), [
-            { value: "above", html: this.t(TEXT30.above) },
-            { value: "below", html: this.t(TEXT30.below) }
+          this.t(TEXT31.side),
+          this.seg(b, this.t(TEXT31.sideOfTheLine), [
+            { value: "above", html: this.t(TEXT31.above) },
+            { value: "below", html: this.t(TEXT31.below) }
           ], () => b.live().text?.side ?? "above", (v) => b.edit({ "text.side": v }), true)
         );
         b.watch(() => place.hidden = side.hidden = words() === "");
@@ -37981,7 +38388,7 @@ var DrawingSettingsPanel = class {
   }
   textStyling(b, has) {
     const out = [];
-    if (has("text.color")) out.push(this.swatch(b, this.t(TEXT30.textColor), () => b.live().text?.color || this.theme.textColor, "text.color"));
+    if (has("text.color")) out.push(this.swatch(b, this.t(TEXT31.textColor), () => b.live().text?.color || this.theme.textColor, "text.color"));
     if (has("text.size")) {
       const sel = field.buildFieldControl({
         kind: "select",
@@ -37995,8 +38402,8 @@ var DrawingSettingsPanel = class {
       out.push(sel.el);
     }
     const flags = [];
-    if (has("text.bold")) flags.push(this.chip(b, "B", () => !!b.live().text?.bold, (on) => b.edit({ "text.bold": on }), this.t(TEXT30.bold)));
-    if (has("text.italic")) flags.push(this.chip(b, "I", () => !!b.live().text?.italic, (on) => b.edit({ "text.italic": on }), this.t(TEXT30.italic)));
+    if (has("text.bold")) flags.push(this.chip(b, "B", () => !!b.live().text?.bold, (on) => b.edit({ "text.bold": on }), this.t(TEXT31.bold)));
+    if (has("text.italic")) flags.push(this.chip(b, "I", () => !!b.live().text?.italic, (on) => b.edit({ "text.italic": on }), this.t(TEXT31.italic)));
     if (flags.length) out.push(chips(...flags));
     return out;
   }
@@ -38017,16 +38424,16 @@ var DrawingSettingsPanel = class {
     const summary = () => {
       const a = b.live().anchors;
       if (priced.length) return priced.map((i) => fmt(a[i]?.price ?? 0)).join(" → ");
-      const t34 = a[shown[0]]?.time;
-      return shown.length === 1 && t34 != null ? formatTimeStamp2(t34, this.env.timeZone(), this.env.chartBarMs()) : this.t(TEXT30.pointCount, { count: shown.length });
+      const t35 = a[shown[0]]?.time;
+      return shown.length === 1 && t35 != null ? formatTimeStamp2(t35, this.env.timeZone(), this.env.chartBarMs()) : this.t(TEXT31.pointCount, { count: shown.length });
     };
     return this.fold(
       b,
       "points",
-      this.t(TEXT30.points),
+      this.t(TEXT31.points),
       summary,
       () => shown.map((i, n) => {
-        const key = shown.length === 1 ? this.t(free(i) === "x" ? TEXT30.pointTime : TEXT30.pointPrice) : String.fromCharCode(65 + n);
+        const key = shown.length === 1 ? this.t(free(i) === "x" ? TEXT31.pointTime : TEXT31.pointPrice) : String.fromCharCode(65 + n);
         const line = document.createElement("div");
         line.className = "vela-dsp-pt";
         const k = document.createElement("span");
@@ -38039,7 +38446,7 @@ var DrawingSettingsPanel = class {
             value: shownPrice(d.anchors[i].price),
             fill: true,
             commit: "blur",
-            title: this.t(TEXT30.pointPriceTitle, { point: key }),
+            title: this.t(TEXT31.pointPriceTitle, { point: key }),
             onChange: (v) => b.edit({ [`anchors.${i}.price`]: v })
           });
           const input = ni.el.querySelector("input");
@@ -38050,13 +38457,13 @@ var DrawingSettingsPanel = class {
         } else {
           line.appendChild(document.createElement("span"));
         }
-        const t34 = document.createElement("span");
-        t34.className = "vela-dsp-pt-t";
+        const t35 = document.createElement("span");
+        t35.className = "vela-dsp-pt-t";
         b.watch(() => {
           const time = b.live().anchors[i]?.time;
-          t34.textContent = time != null ? formatTimeStamp2(time, this.env.timeZone(), this.env.chartBarMs()) : "";
+          t35.textContent = time != null ? formatTimeStamp2(time, this.env.timeZone(), this.env.chartBarMs()) : "";
         });
-        line.appendChild(t34);
+        line.appendChild(t35);
         return line;
       })
     );
@@ -38070,25 +38477,25 @@ var DrawingSettingsPanel = class {
     const here = timeframeBandOf(this.env.chartBarMs());
     const summary = () => {
       const s = bands();
-      if (!s) return this.t(TEXT30.allTimeframes);
-      if (mode() === "intraday") return this.t(TEXT30.intraday);
-      if (mode() === "higher") return this.t(TEXT30.n1HAndUp);
-      if (s.length === 0) return this.t(TEXT30.nowhere);
+      if (!s) return this.t(TEXT31.allTimeframes);
+      if (mode() === "intraday") return this.t(TEXT31.intraday);
+      if (mode() === "higher") return this.t(TEXT31.n1HAndUp);
+      if (s.length === 0) return this.t(TEXT31.nowhere);
       return s.map((k) => {
-        const band = TIMEFRAME_BANDS.find((t34) => t34.key === k);
+        const band = TIMEFRAME_BANDS.find((t35) => t35.key === k);
         return band ? this.t(band.label) : k;
       }).join(", ");
     };
-    return this.fold(b, "show", this.t(TEXT30.showOn), summary, () => {
+    return this.fold(b, "show", this.t(TEXT31.showOn), summary, () => {
       const set = (next) => b.edit({ showOn: next });
       const pick = this.seg(
         b,
-        this.t(TEXT30.showOn),
+        this.t(TEXT31.showOn),
         [
-          { value: "all", html: this.t(TEXT30.all) },
-          { value: "intraday", html: this.t(TEXT30.intraday) },
-          { value: "higher", html: this.t(TEXT30.n1HAndUp) },
-          { value: "custom", html: this.t(TEXT30.custom) }
+          { value: "all", html: this.t(TEXT31.all) },
+          { value: "intraday", html: this.t(TEXT31.intraday) },
+          { value: "higher", html: this.t(TEXT31.n1HAndUp) },
+          { value: "custom", html: this.t(TEXT31.custom) }
         ],
         mode,
         (v) => {
@@ -38096,7 +38503,7 @@ var DrawingSettingsPanel = class {
           if (v === "all") set(void 0);
           else if (v === "intraday") set([...INTRADAY]);
           else if (v === "higher") set([...HIGHER]);
-          else set([...bands() ?? TIMEFRAME_BANDS.map((t34) => t34.key)]);
+          else set([...bands() ?? TIMEFRAME_BANDS.map((t35) => t35.key)]);
         },
         true
       );
@@ -38108,13 +38515,13 @@ var DrawingSettingsPanel = class {
         btn.textContent = this.t(band.label);
         if (band.key === here) {
           btn.dataset.here = "";
-          btn.title = this.t(TEXT30.chartTimeframe);
+          btn.title = this.t(TEXT31.chartTimeframe);
         }
         btn.addEventListener("click", () => {
           const cur = new Set(bands() ?? []);
           if (cur.has(band.key)) cur.delete(band.key);
           else cur.add(band.key);
-          set(TIMEFRAME_BANDS.map((t34) => t34.key).filter((k) => cur.has(k)));
+          set(TIMEFRAME_BANDS.map((t35) => t35.key).filter((k) => cur.has(k)));
         });
         b.watch(() => btn.setAttribute("aria-pressed", String(bands()?.includes(band.key) ?? true)));
         grid.appendChild(btn);
@@ -38126,13 +38533,13 @@ var DrawingSettingsPanel = class {
         const s = bands();
         const hidden = s != null && here != null && !s.includes(here);
         note.hidden = !hidden;
-        note.textContent = s?.length === 0 ? this.t(TEXT30.hiddenOnEveryTimeframe) : this.t(TEXT30.hiddenOnThisTimeframe);
+        note.textContent = s?.length === 0 ? this.t(TEXT31.hiddenOnEveryTimeframe) : this.t(TEXT31.hiddenOnThisTimeframe);
       });
       return [pick, grid, note];
     });
   }
   // ── the style menu ──
-  /** The header's style menu: the tool's ready-made and saved looks (hover to preview, click
+  /** The header's style menu: the looks saved for the tool (hover to preview, click
    *  to apply), saving the current look, and going back to the tool's defaults. */
   styleMenuButton(b) {
     const btn = document.createElement("button");
@@ -38145,11 +38552,11 @@ var DrawingSettingsPanel = class {
     chev.style.display = "flex";
     chev.innerHTML = CHEVRON_DOWN;
     btn.append(label, chev);
-    const all = () => [...builtinToolTemplates(b.live().type), ...b.actions.templates?.() ?? []];
     const refresh = () => {
-      const match = all().filter((t34) => matchesTemplate(b.live(), t34.settings)).pop();
-      label.textContent = match ? this.templateName(match) : this.t(TEXT30.style);
-      btn.title = match ? this.t(TEXT30.styleTitle, { name: this.templateName(match) }) : this.t(TEXT30.styles);
+      const match = toolStyles(b.actions).filter((t35) => matchesTemplate(b.live(), t35.settings)).pop();
+      const name = match ? styleName(match, (m, v) => this.t(m, v)) : null;
+      label.textContent = name ?? this.t(TEXT31.style);
+      btn.title = name ? this.t(TEXT31.styleTitle, { name }) : this.t(STYLE_MENU_TEXT.styles);
     };
     btn.addEventListener("pointerdown", (e) => e.stopPropagation());
     btn.addEventListener("click", (e) => {
@@ -38158,146 +38565,26 @@ var DrawingSettingsPanel = class {
         this.menu.hide();
         return;
       }
-      this.openStyleMenu(btn, b, all, refresh);
+      this.openStyleMenu(btn, b, refresh, e.detail === 0);
     });
     refresh();
     return { el: btn, refresh };
   }
-  openStyleMenu(anchor, b, all, refresh) {
-    popover.closeOpenPopovers();
-    const t34 = this.theme;
-    const pop = new popover.Popover({
-      trigger: anchor,
+  openStyleMenu(anchor, b, refresh, focusFirst) {
+    this.menu = openStyleMenu(anchor, {
       host: this.host,
-      theme: t34,
-      position: "absolute",
-      collisionBoundary: this.host,
-      boundaryInset: 4,
-      viewportInset: 0,
-      sideOffset: 6,
+      theme: this.theme,
+      t: (m, values) => this.t(m, values),
+      live: () => b.live(),
+      actions: b.actions,
       align: "end",
-      zIndex: 6e3,
+      focusFirst,
+      onApplied: () => b.rebuild(),
+      onSavedChange: refresh,
       onClose: () => {
-        b.actions.preview?.(null);
-        anchor.setAttribute("aria-expanded", "false");
-        if (this.menu === pop) this.menu = null;
+        this.menu = null;
       }
     });
-    const el = pop.el;
-    el.classList.add("vela-dsp-menu");
-    el.setAttribute("role", "menu");
-    el.style.cssText += `background:${t34.background};border:1px solid var(--vela-border);border-radius:var(--vela-radius-lg);box-shadow:var(--vela-shadow);color:${t34.textColor};font:13px ${t34.fontFamily};pointer-events:auto;`;
-    applyChromeTokens(el, t34);
-    const fill2 = () => {
-      el.replaceChildren();
-      const builtins = builtinToolTemplates(b.live().type);
-      const saved = b.actions.templates?.() ?? [];
-      const item = (tpl, removable) => {
-        const row2 = document.createElement("button");
-        row2.type = "button";
-        row2.className = "vela-dsp-mi";
-        row2.setAttribute("role", "menuitem");
-        if (matchesTemplate(b.live(), tpl.settings)) row2.dataset.current = "";
-        const dot = document.createElement("span");
-        dot.className = "vela-dsp-mi-dot";
-        dot.style.background = templateColor(tpl.settings) ?? "transparent";
-        const name = document.createElement("span");
-        name.className = "vela-dsp-mi-t";
-        name.textContent = this.templateName(tpl);
-        row2.append(dot, name);
-        if (removable) {
-          const x = document.createElement("span");
-          x.className = "vela-dsp-mi-x";
-          x.setAttribute("role", "button");
-          x.setAttribute("aria-label", this.t(TEXT30.deleteStyle, { name: this.templateName(tpl) }));
-          x.innerHTML = CROSS;
-          x.addEventListener("click", (e) => {
-            e.stopPropagation();
-            b.actions.preview?.(null);
-            b.actions.removeTemplate?.(tpl.name);
-            fill2();
-            refresh();
-          });
-          row2.appendChild(x);
-        }
-        row2.addEventListener("pointerenter", () => b.actions.preview?.(tpl.settings));
-        row2.addEventListener("pointerleave", () => b.actions.preview?.(null));
-        row2.addEventListener("click", () => {
-          b.actions.preview?.(null);
-          b.actions.applyToolSettings?.(tpl.settings);
-          pop.hide();
-          b.rebuild();
-        });
-        return row2;
-      };
-      if (builtins.length) {
-        el.appendChild(menuHeading(this.t(TEXT30.presets)));
-        for (const tpl of builtins) el.appendChild(item(tpl, false));
-      }
-      if (saved.length) {
-        el.appendChild(menuHeading(this.t(TEXT30.saved)));
-        for (const tpl of saved) el.appendChild(item(tpl, true));
-      }
-      if (builtins.length || saved.length) el.appendChild(separator());
-      if (b.actions.saveTemplate) el.appendChild(this.saveRow(b, fill2, refresh));
-      const reset = document.createElement("button");
-      reset.type = "button";
-      reset.className = "vela-dsp-mi";
-      reset.setAttribute("role", "menuitem");
-      reset.appendChild(menuText(this.t(TEXT30.resetToDefault)));
-      reset.addEventListener("click", () => {
-        b.actions.resetSettings();
-        pop.hide();
-        b.rebuild();
-      });
-      el.appendChild(reset);
-    };
-    fill2();
-    anchor.setAttribute("aria-expanded", "true");
-    this.menu = pop;
-    pop.show();
-  }
-  /** A style's name as the menu shows it: a built-in reads translated, a saved one as typed. */
-  templateName(tpl) {
-    return tpl.label ? this.t(tpl.label) : tpl.name;
-  }
-  /** "Save as style…": a menu row that turns into a name field. */
-  saveRow(b, refill, refresh) {
-    const wrap2 = document.createElement("div");
-    const start = document.createElement("button");
-    start.type = "button";
-    start.className = "vela-dsp-mi";
-    start.setAttribute("role", "menuitem");
-    start.appendChild(menuText(this.t(TEXT30.saveAsStyle)));
-    start.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const form = document.createElement("div");
-      form.className = "vela-dsp-mname";
-      const input = document.createElement("input");
-      input.type = "text";
-      input.placeholder = this.t(TEXT30.styleName);
-      input.maxLength = 60;
-      input.setAttribute("aria-label", this.t(TEXT30.styleName));
-      const save = button(this.t(TEXT30.save), true, () => commit());
-      save.style.height = "28px";
-      const commit = () => {
-        const name = input.value.trim();
-        if (!name) return;
-        b.actions.saveTemplate?.(name);
-        refill();
-        refresh();
-      };
-      input.addEventListener("keydown", (ev) => {
-        ev.stopPropagation();
-        if (ev.key === "Enter") commit();
-        if (ev.key === "Escape") refill();
-      });
-      form.append(input, save);
-      wrap2.replaceChildren(form);
-      input.focus();
-    });
-    wrap2.appendChild(start);
-    return wrap2;
   }
   // ── controls ──
   /** A fold: a one-line header saying what's set, opening to its rows. */
@@ -38310,15 +38597,15 @@ var DrawingSettingsPanel = class {
     const head = document.createElement("button");
     head.type = "button";
     head.className = "vela-dsp-fold-h";
-    const t34 = document.createElement("span");
-    t34.className = "vela-dsp-fold-t";
-    t34.textContent = title;
+    const t35 = document.createElement("span");
+    t35.className = "vela-dsp-fold-t";
+    t35.textContent = title;
     const s = document.createElement("span");
     s.className = "vela-dsp-fold-s";
     const chev = document.createElement("span");
     chev.className = "vela-dsp-chev";
     chev.innerHTML = CHEVRON;
-    head.append(t34, s, chev);
+    head.append(t35, s, chev);
     const content = document.createElement("div");
     content.className = "vela-dsp-fold-b";
     let built = false;
@@ -38466,7 +38753,7 @@ var DrawingSettingsPanel = class {
         value: unit,
         fill: false,
         theme: this.theme,
-        title: this.t(TEXT30.unit, { field: title }),
+        title: this.t(TEXT31.unit, { field: title }),
         onChange: (v) => pick(v)
       });
       wrap2.appendChild(sel.el);
@@ -38506,28 +38793,11 @@ function chips(...items) {
   el.append(...items);
   return el;
 }
-function menuHeading(text) {
-  const el = document.createElement("div");
-  el.className = "vela-dsp-mh";
-  el.textContent = text;
-  return el;
-}
-function separator() {
-  const el = document.createElement("div");
-  el.className = "vela-dsp-msep";
-  return el;
-}
 function button(label, primary, onClick) {
   return button$1.createButton({ text: label, variant: primary ? "default" : "outline", size: "sm", onClick }).el;
 }
-function menuText(text) {
-  const span = document.createElement("span");
-  span.className = "vela-dsp-mi-t";
-  span.textContent = text;
-  return span;
-}
 function sizeLabel(size) {
-  return TEXT_SIZE_OPTIONS.find((o) => o.value === (size ?? "normal"))?.label ?? TEXT30.normal;
+  return TEXT_SIZE_OPTIONS.find((o) => o.value === (size ?? "normal"))?.label ?? TEXT31.normal;
 }
 function readPath(d, path) {
   let cur = d;
@@ -38557,20 +38827,7 @@ function modeOf(showOn) {
   if (same(HIGHER)) return "higher";
   return "custom";
 }
-function matchesTemplate(d, s) {
-  const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-  const style = d.style;
-  for (const [k, v] of Object.entries(s.style ?? {})) if (!same(style[k], v)) return false;
-  const text = d.text ?? {};
-  for (const [k, v] of Object.entries(s.text ?? {})) if (!same(text[k], v)) return false;
-  const props = d.serialize().props ?? {};
-  for (const [k, v] of Object.entries(s.props ?? {})) if (!same(props[k], v)) return false;
-  return Object.keys(s.style ?? {}).length + Object.keys(s.text ?? {}).length + Object.keys(s.props ?? {}).length > 0;
-}
-function templateColor(s) {
-  return s.style?.lineColor ?? s.style?.fillColor ?? s.text?.color;
-}
-var TEXT31 = {
+var TEXT32 = {
   icon: msg("drawing.bar.icon", "Icon"),
   iconSize: msg("drawing.bar.iconSize", "Icon size"),
   lowerTimeframe: msg("drawing.bar.lowerTimeframe", "Lower timeframe"),
@@ -38679,15 +38936,15 @@ function distinctValues(drawings, read) {
 }
 var BTN = 30;
 var ICON = 21;
-var STYLE_ID26 = "vela-drawing-popup-styles";
-var STYLE_REV2 = "4";
-function ensureStyles6() {
+var STYLE_ID27 = "vela-drawing-popup-styles";
+var STYLE_REV3 = "4";
+function ensureStyles7() {
   if (typeof document === "undefined") return;
-  const existing = document.getElementById(STYLE_ID26);
-  if (existing?.dataset.rev === STYLE_REV2) return;
+  const existing = document.getElementById(STYLE_ID27);
+  if (existing?.dataset.rev === STYLE_REV3) return;
   const s = existing ?? document.createElement("style");
-  s.id = STYLE_ID26;
-  s.dataset.rev = STYLE_REV2;
+  s.id = STYLE_ID27;
+  s.dataset.rev = STYLE_REV3;
   s.textContent = css.css`@layer vela.chrome {
 
 .vela-dpop-btn{background:transparent;color:${t.t.fg.muted};transition:background ${t.t.dur.fast} ease,color ${t.t.dur.fast} ease;}
@@ -38802,9 +39059,9 @@ var DrawingSettingsPopup = class {
     this.close(keepPanel);
     if (!drawing) return;
     this.current = drawings.length === 1 ? { drawing, actions, anchor } : null;
-    ensureStyles6();
+    ensureStyles7();
     this.onClose = onClose ?? null;
-    const t34 = this.theme;
+    const t35 = this.theme;
     const multi = drawings.length > 1;
     const schema = drawing.schema();
     const paths = sharedPaths(drawings);
@@ -38814,39 +39071,43 @@ var DrawingSettingsPopup = class {
     const textOnBar = multi || schema.textIsContent === true || !paths.has("text.value");
     const el = document.createElement("div");
     el.className = "vela-dpop";
-    el.style.cssText = `position:absolute;z-index:22;background:${t34.background};border:1px solid var(--vela-border);border-radius:var(--vela-radius-lg);box-shadow:var(--vela-shadow);color:${t34.textColor};font:var(--vela-font-size-md) ${t34.fontFamily};display:flex;flex-direction:column;pointer-events:auto;overflow:hidden;`;
-    applyChromeTokens(el, t34);
+    el.style.cssText = `position:absolute;z-index:22;background:${t35.background};border:1px solid var(--vela-border);border-radius:var(--vela-radius-lg);box-shadow:var(--vela-shadow);color:${t35.textColor};font:var(--vela-font-size-md) ${t35.fontFamily};display:flex;flex-direction:column;pointer-events:auto;overflow:hidden;`;
+    applyChromeTokens(el, t35);
     el.addEventListener("pointerdown", (e) => {
-      const t35 = e.target;
-      if (t35?.closest(".vela-select-trigger, .vela-color-field")) return;
+      const t36 = e.target;
+      if (t36?.closest(".vela-select-trigger, .vela-color-field")) return;
       popover.closeOpenPopovers();
     });
     const bar = document.createElement("div");
     bar.style.cssText = "display:flex;align-items:center;gap:2px;padding:4px;";
     bar.appendChild(this.dragHandle());
+    if (!multi && actions.applyToolSettings) {
+      bar.appendChild(this.stylesButton(actions));
+      bar.appendChild(this.divider());
+    }
     if (paths.has("glyph")) {
       const cur = common((d) => d.glyph ?? GLYPH_OPTIONS[0]);
-      bar.appendChild(this.dropdown(this.t(TEXT31.icon), GLYPH_OPTIONS, cur, (g) => glyphIcon(g), (v) => actions.patch({ glyph: v })));
+      bar.appendChild(this.dropdown(this.t(TEXT32.icon), GLYPH_OPTIONS, cur, (g) => glyphIcon(g), (v) => actions.patch({ glyph: v })));
     }
     if (paths.has("size")) {
       const sz = common((d) => d.size ?? "normal");
-      bar.appendChild(this.dropdown(this.t(TEXT31.iconSize), STAMP_SIZE_OPTIONS, sz, (s) => stampSizeIcon(s), (v) => actions.patch({ size: v }), { label: (v) => this.sizeLabel(v) }));
+      bar.appendChild(this.dropdown(this.t(TEXT32.iconSize), STAMP_SIZE_OPTIONS, sz, (s) => stampSizeIcon(s), (v) => actions.patch({ size: v }), { label: (v) => this.sizeLabel(v) }));
     }
     if (paths.has("magnifier.timeframe") && every((d) => d instanceof Magnifier)) {
       const mag = (d) => d;
       const options = magnifierTimeframesBelow(this.chartBarMs());
       if (options.length > 0) {
         bar.appendChild(
-          this.dropdown(this.t(TEXT31.lowerTimeframe), options.map((o) => o.value), common((d) => mag(d).magnifier.timeframe), () => "", (v) => actions.patch({ "magnifier.timeframe": v }), {
+          this.dropdown(this.t(TEXT32.lowerTimeframe), options.map((o) => o.value), common((d) => mag(d).magnifier.timeframe), () => "", (v) => actions.patch({ "magnifier.timeframe": v }), {
             label: (v) => this.t(magnifierTimeframeLabel(String(v))),
             labelInTrigger: true
           })
         );
       }
-      bar.appendChild(swatch(this.t(TEXT31.upCandles), BUCKET_ICON, (d) => mag(d).magnifier.upColor || t34.upColor, "magnifier.upColor"));
-      bar.appendChild(swatch(this.t(TEXT31.downCandles), BUCKET_ICON, (d) => mag(d).magnifier.downColor || t34.downColor, "magnifier.downColor"));
+      bar.appendChild(swatch(this.t(TEXT32.upCandles), BUCKET_ICON, (d) => mag(d).magnifier.upColor || t35.upColor, "magnifier.upColor"));
+      bar.appendChild(swatch(this.t(TEXT32.downCandles), BUCKET_ICON, (d) => mag(d).magnifier.downColor || t35.downColor, "magnifier.downColor"));
     }
-    if (paths.has("style.lineColor")) bar.appendChild(swatch(this.t(TEXT31.lineColor), BRUSH_ICON, (d) => d.style.lineColor || (d instanceof Magnifier ? contrastColor(this.theme.background) : DEFAULT_DRAWING_COLOR), "style.lineColor"));
+    if (paths.has("style.lineColor")) bar.appendChild(swatch(this.t(TEXT32.lineColor), BRUSH_ICON, (d) => d.style.lineColor || (d instanceof Magnifier ? contrastColor(this.theme.background) : DEFAULT_DRAWING_COLOR), "style.lineColor"));
     if (paths.has("style.lineWidth")) {
       const widthField2 = (d) => d.schema().fields.find((f) => f.path === "style.lineWidth");
       const wf = widthField2(drawing);
@@ -38856,54 +39117,54 @@ var DrawingSettingsPopup = class {
         return f?.kind === "number" && (f.min ?? 1) > 1;
       });
       if (markers && wf?.kind === "number") {
-        bar.appendChild(this.numberInput(this.t(TEXT31.lineWidth), width, wf.min ?? 1, wf.max ?? 60, wf.step ?? 1, (v) => actions.patch({ "style.lineWidth": v })));
+        bar.appendChild(this.numberInput(this.t(TEXT32.lineWidth), width, wf.min ?? 1, wf.max ?? 60, wf.step ?? 1, (v) => actions.patch({ "style.lineWidth": v })));
       } else {
-        bar.appendChild(this.dropdown(this.t(TEXT31.lineWidth), [1, 2, 3, 4], width, (w) => lineIcon(w, "solid"), (v) => actions.patch({ "style.lineWidth": v }), { label: (v) => `${v}px`, labelInTrigger: true }));
+        bar.appendChild(this.dropdown(this.t(TEXT32.lineWidth), [1, 2, 3, 4], width, (w) => lineIcon(w, "solid"), (v) => actions.patch({ "style.lineWidth": v }), { label: (v) => `${v}px`, labelInTrigger: true }));
       }
     }
-    if (paths.has("style.lineStyle")) bar.appendChild(this.dropdown(this.t(TEXT31.lineStyle), LINE_STYLE_OPTIONS.map((o) => o.value), common((d) => d.style.lineStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "style.lineStyle": v }), { label: (v) => this.styleLabel(v) }));
-    if (paths.has("style.fillColor")) bar.appendChild(swatch(this.t(TEXT31.fill), BUCKET_ICON, (d) => effectiveFillColor(d, this.theme) ?? d.style.fillColor ?? DEFAULT_DRAWING_COLOR, "style.fillColor"));
+    if (paths.has("style.lineStyle")) bar.appendChild(this.dropdown(this.t(TEXT32.lineStyle), LINE_STYLE_OPTIONS.map((o) => o.value), common((d) => d.style.lineStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "style.lineStyle": v }), { label: (v) => this.styleLabel(v) }));
+    if (paths.has("style.fillColor")) bar.appendChild(swatch(this.t(TEXT32.fill), BUCKET_ICON, (d) => effectiveFillColor(d, this.theme) ?? d.style.fillColor ?? DEFAULT_DRAWING_COLOR, "style.fillColor"));
     const isPosition = paths.has("riskPercent") && every((d) => d instanceof PositionTool);
     if (isPosition) {
       const pos = (d) => d;
-      bar.appendChild(swatch(this.t(TEXT31.profitZone), BUCKET_ICON, (d) => pos(d).profitColor, "profitColor"));
-      bar.appendChild(swatch(this.t(TEXT31.lossZone), BUCKET_ICON, (d) => pos(d).lossColor, "lossColor"));
+      bar.appendChild(swatch(this.t(TEXT32.profitZone), BUCKET_ICON, (d) => pos(d).profitColor, "profitColor"));
+      bar.appendChild(swatch(this.t(TEXT32.lossZone), BUCKET_ICON, (d) => pos(d).lossColor, "lossColor"));
     }
     const regOf = (d) => d.reg;
     if (paths.has("reg.midColor") && every((d) => regOf(d) != null)) {
       const reg = (d) => regOf(d);
       const styles = LINE_STYLE_OPTIONS.map((o) => o.value);
-      bar.appendChild(swatch(this.t(TEXT31.midlineColor), BRUSH_ICON, (d) => reg(d).midColor, "reg.midColor"));
-      bar.appendChild(this.dropdown(this.t(TEXT31.midlineStyle), styles, common((d) => reg(d).midStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.midStyle": v }), { label: (v) => this.styleLabel(v) }));
-      bar.appendChild(swatch(this.t(TEXT31.upperLineColor), BRUSH_ICON, (d) => reg(d).upperColor, "reg.upperColor"));
-      bar.appendChild(this.dropdown(this.t(TEXT31.upperLineStyle), styles, common((d) => reg(d).upperStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.upperStyle": v }), { label: (v) => this.styleLabel(v) }));
-      bar.appendChild(swatch(this.t(TEXT31.lowerLineColor), BRUSH_ICON, (d) => reg(d).lowerColor, "reg.lowerColor"));
-      bar.appendChild(this.dropdown(this.t(TEXT31.lowerLineStyle), styles, common((d) => reg(d).lowerStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.lowerStyle": v }), { label: (v) => this.styleLabel(v) }));
-      bar.appendChild(swatch(this.t(TEXT31.upperFill), BUCKET_ICON, (d) => reg(d).upperFill, "reg.upperFill"));
-      bar.appendChild(swatch(this.t(TEXT31.lowerFill), BUCKET_ICON, (d) => reg(d).lowerFill, "reg.lowerFill"));
-      bar.appendChild(this.toggle(this.t(TEXT31.showRSquared), R2_ICON, common((d) => reg(d).showR2), (v) => actions.patch({ "reg.showR2": v })));
+      bar.appendChild(swatch(this.t(TEXT32.midlineColor), BRUSH_ICON, (d) => reg(d).midColor, "reg.midColor"));
+      bar.appendChild(this.dropdown(this.t(TEXT32.midlineStyle), styles, common((d) => reg(d).midStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.midStyle": v }), { label: (v) => this.styleLabel(v) }));
+      bar.appendChild(swatch(this.t(TEXT32.upperLineColor), BRUSH_ICON, (d) => reg(d).upperColor, "reg.upperColor"));
+      bar.appendChild(this.dropdown(this.t(TEXT32.upperLineStyle), styles, common((d) => reg(d).upperStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.upperStyle": v }), { label: (v) => this.styleLabel(v) }));
+      bar.appendChild(swatch(this.t(TEXT32.lowerLineColor), BRUSH_ICON, (d) => reg(d).lowerColor, "reg.lowerColor"));
+      bar.appendChild(this.dropdown(this.t(TEXT32.lowerLineStyle), styles, common((d) => reg(d).lowerStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.lowerStyle": v }), { label: (v) => this.styleLabel(v) }));
+      bar.appendChild(swatch(this.t(TEXT32.upperFill), BUCKET_ICON, (d) => reg(d).upperFill, "reg.upperFill"));
+      bar.appendChild(swatch(this.t(TEXT32.lowerFill), BUCKET_ICON, (d) => reg(d).lowerFill, "reg.lowerFill"));
+      bar.appendChild(this.toggle(this.t(TEXT32.showRSquared), R2_ICON, common((d) => reg(d).showR2), (v) => actions.patch({ "reg.showR2": v })));
     }
     const vwapOf = (d) => d.vwap;
     if (paths.has("vwap.midColor") && every((d) => vwapOf(d) != null)) {
       const vwap2 = (d) => vwapOf(d);
       const styles = LINE_STYLE_OPTIONS.map((o) => o.value);
       const MULTS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
-      bar.appendChild(swatch(this.t(TEXT31.vwapColor), BRUSH_ICON, (d) => vwap2(d).midColor, "vwap.midColor"));
-      bar.appendChild(this.dropdown(this.t(TEXT31.vwapStyle), styles, common((d) => vwap2(d).midStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "vwap.midStyle": v }), { label: (v) => this.styleLabel(v) }));
+      bar.appendChild(swatch(this.t(TEXT32.vwapColor), BRUSH_ICON, (d) => vwap2(d).midColor, "vwap.midColor"));
+      bar.appendChild(this.dropdown(this.t(TEXT32.vwapStyle), styles, common((d) => vwap2(d).midStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "vwap.midStyle": v }), { label: (v) => this.styleLabel(v) }));
       bar.appendChild(
-        this.dropdown(this.t(TEXT31.bandMultiplier), MULTS, common((d) => vwap2(d).multiplier), () => BANDS_ICON, (v) => actions.patch({ "vwap.multiplier": v }), {
+        this.dropdown(this.t(TEXT32.bandMultiplier), MULTS, common((d) => vwap2(d).multiplier), () => BANDS_ICON, (v) => actions.patch({ "vwap.multiplier": v }), {
           label: (v) => `${v}σ`,
           labelInTrigger: true
         })
       );
-      bar.appendChild(swatch(this.t(TEXT31.upperBandColor), BRUSH_ICON, (d) => vwap2(d).upperColor, "vwap.upperColor"));
-      bar.appendChild(swatch(this.t(TEXT31.lowerBandColor), BRUSH_ICON, (d) => vwap2(d).lowerColor, "vwap.lowerColor"));
-      bar.appendChild(swatch(this.t(TEXT31.bandFill), BUCKET_ICON, (d) => vwap2(d).bandFill, "vwap.bandFill"));
+      bar.appendChild(swatch(this.t(TEXT32.upperBandColor), BRUSH_ICON, (d) => vwap2(d).upperColor, "vwap.upperColor"));
+      bar.appendChild(swatch(this.t(TEXT32.lowerBandColor), BRUSH_ICON, (d) => vwap2(d).lowerColor, "vwap.lowerColor"));
+      bar.appendChild(swatch(this.t(TEXT32.bandFill), BUCKET_ICON, (d) => vwap2(d).bandFill, "vwap.bandFill"));
     }
     if (paths.has("maxCurvature")) {
       const cur = common((d) => d.maxCurvature ?? 24);
       bar.appendChild(
-        this.dropdown(this.t(TEXT31.maxCurvature), DEDEKIND_CURVATURE_OPTIONS, cur, () => DEDEKIND_ICON2, (v) => actions.patch({ maxCurvature: v }), {
+        this.dropdown(this.t(TEXT32.maxCurvature), DEDEKIND_CURVATURE_OPTIONS, cur, () => DEDEKIND_ICON2, (v) => actions.patch({ maxCurvature: v }), {
           label: (v) => `n=${v}`,
           labelInTrigger: true
         })
@@ -38912,7 +39173,7 @@ var DrawingSettingsPopup = class {
     if (paths.has("mach")) {
       const cur = common((d) => d.mach ?? 2);
       bar.appendChild(
-        this.dropdown(this.t(TEXT31.machNumber), MACH_NUMBER_OPTIONS, cur, () => SUPERSONIC_ICON2, (v) => actions.patch({ mach: v }), {
+        this.dropdown(this.t(TEXT32.machNumber), MACH_NUMBER_OPTIONS, cur, () => SUPERSONIC_ICON2, (v) => actions.patch({ mach: v }), {
           label: (v) => `M=${v}`,
           labelInTrigger: true
         })
@@ -38921,26 +39182,26 @@ var DrawingSettingsPopup = class {
     if (paths.has("waveCount")) {
       const cur = common((d) => d.waveCount ?? 6);
       bar.appendChild(
-        this.dropdown(this.t(TEXT31.waves), MACH_WAVE_COUNT_OPTIONS, cur, () => SONIC_ICON2, (v) => actions.patch({ waveCount: v }), {
+        this.dropdown(this.t(TEXT32.waves), MACH_WAVE_COUNT_OPTIONS, cur, () => SONIC_ICON2, (v) => actions.patch({ waveCount: v }), {
           label: (v) => `${v}`,
           labelInTrigger: true
         })
       );
     }
     const flags = (d) => d;
-    if (paths.has("showPrice")) bar.appendChild(this.toggle(this.t(TEXT31.showPrice), PRICE_DELTA_ICON, common((d) => flags(d).showPrice !== false), (v) => actions.patch({ showPrice: v })));
-    if (paths.has("showDate")) bar.appendChild(this.toggle(this.t(TEXT31.showDate), DATE_DELTA_ICON, common((d) => flags(d).showDate !== false), (v) => actions.patch({ showDate: v })));
-    if (paths.has("text.color") && textOnBar) bar.appendChild(swatch(this.t(TEXT31.textColor), TYPE_ICON, (d) => d.text?.color || t34.textColor, "text.color"));
-    if (paths.has("text.size") && textOnBar) bar.appendChild(this.dropdown(this.t(TEXT31.textSize), TEXT_SIZE_OPTIONS.map((o) => o.value), common((d) => d.text?.size ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ "text.size": v }), { label: (v) => this.sizeLabel(v) }));
+    if (paths.has("showPrice")) bar.appendChild(this.toggle(this.t(TEXT32.showPrice), PRICE_DELTA_ICON, common((d) => flags(d).showPrice !== false), (v) => actions.patch({ showPrice: v })));
+    if (paths.has("showDate")) bar.appendChild(this.toggle(this.t(TEXT32.showDate), DATE_DELTA_ICON, common((d) => flags(d).showDate !== false), (v) => actions.patch({ showDate: v })));
+    if (paths.has("text.color") && textOnBar) bar.appendChild(swatch(this.t(TEXT32.textColor), TYPE_ICON, (d) => d.text?.color || t35.textColor, "text.color"));
+    if (paths.has("text.size") && textOnBar) bar.appendChild(this.dropdown(this.t(TEXT32.textSize), TEXT_SIZE_OPTIONS.map((o) => o.value), common((d) => d.text?.size ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ "text.size": v }), { label: (v) => this.sizeLabel(v) }));
     const textField = !multi && paths.has("text.value");
-    if (paths.has("text.bold") && !textField) bar.appendChild(this.toggle(this.t(TEXT31.bold), BOLD_ICON, common((d) => !!d.text?.bold), (v) => actions.patch({ "text.bold": v })));
-    if (paths.has("text.italic") && !textField) bar.appendChild(this.toggle(this.t(TEXT31.italic), ITALIC_ICON, common((d) => !!d.text?.italic), (v) => actions.patch({ "text.italic": v })));
-    if (textField) bar.appendChild(this.iconBtn(this.t(TEXT31.text), TYPE_ICON, () => this.toggleTextPanel(drawing, actions, !textOnBar)));
+    if (paths.has("text.bold") && !textField) bar.appendChild(this.toggle(this.t(TEXT32.bold), BOLD_ICON, common((d) => !!d.text?.bold), (v) => actions.patch({ "text.bold": v })));
+    if (paths.has("text.italic") && !textField) bar.appendChild(this.toggle(this.t(TEXT32.italic), ITALIC_ICON, common((d) => !!d.text?.italic), (v) => actions.patch({ "text.italic": v })));
+    if (textField) bar.appendChild(this.iconBtn(this.t(TEXT32.text), TYPE_ICON, () => this.toggleTextPanel(drawing, actions, !textOnBar)));
     if (every((d) => d instanceof FibRatios)) {
       const fib = (d) => d;
       const sizes = TEXT_SIZE_OPTIONS.map((o) => o.value);
-      bar.appendChild(this.dropdown(this.t(TEXT31.numbersSize), sizes, common((d) => fib(d).numbersSize ?? "small"), (s) => numbersSizeIcon(s), (v) => actions.patch({ numbersSize: v }), { label: (v) => this.sizeLabel(v) }));
-      bar.appendChild(this.dropdown(this.t(TEXT31.labelSize), sizes, common((d) => fib(d).labelsSize ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ labelsSize: v }), { label: (v) => this.sizeLabel(v) }));
+      bar.appendChild(this.dropdown(this.t(TEXT32.numbersSize), sizes, common((d) => fib(d).numbersSize ?? "small"), (s) => numbersSizeIcon(s), (v) => actions.patch({ numbersSize: v }), { label: (v) => this.sizeLabel(v) }));
+      bar.appendChild(this.dropdown(this.t(TEXT32.labelSize), sizes, common((d) => fib(d).labelsSize ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ labelsSize: v }), { label: (v) => this.sizeLabel(v) }));
     }
     for (const f of schema.fields) {
       if (!f.quick || !paths.has(f.path) || BAR_PATHS.has(f.path)) continue;
@@ -38959,9 +39220,9 @@ var DrawingSettingsPopup = class {
         bar.appendChild(b);
       }
     }
-    if (!multi) bar.appendChild(this.iconBtn(this.t(TEXT31.settings), GEAR_ICON, () => this.openPanel()));
-    bar.appendChild(this.toggle(this.t(TEXT31.lock), LOCK_ICON, common((d) => d.locked), (v) => actions.setLocked(v), UNLOCK_ICON));
-    const del = this.iconBtn(this.t(TEXT31.delete), TRASH_ICON, () => actions.remove());
+    if (!multi) bar.appendChild(this.iconBtn(this.t(TEXT32.settings), GEAR_ICON, () => this.openPanel()));
+    bar.appendChild(this.toggle(this.t(TEXT32.lock), LOCK_ICON, common((d) => d.locked), (v) => actions.setLocked(v), UNLOCK_ICON));
+    const del = this.iconBtn(this.t(TEXT32.delete), TRASH_ICON, () => actions.remove());
     del.style.color = "var(--vela-danger)";
     bar.appendChild(del);
     bar.appendChild(this.kebabButton(actions, multi));
@@ -39020,7 +39281,7 @@ var DrawingSettingsPopup = class {
       size: "sm",
       autoGrow: true,
       maxLines: 4,
-      placeholder: this.t(TEXT31.label),
+      placeholder: this.t(TEXT32.label),
       onChange: (v) => {
         actions.patch({ "text.value": v });
         this.reposition();
@@ -39044,13 +39305,13 @@ var DrawingSettingsPopup = class {
     tools.style.cssText = `display:flex;align-items:center;justify-content:flex-start;gap:0;transform:scale(0.8);transform-origin:left center;`;
     if (withColorAndSize) {
       tools.append(
-        this.colorButton(this.t(TEXT31.textColor), TYPE_ICON, text?.color || this.theme.textColor, (v) => actions.patch({ "text.color": v }), 14),
-        this.dropdown(this.t(TEXT31.textSize), TEXT_SIZE_OPTIONS.map((o) => o.value), text?.size ?? "normal", (s) => sizeIcon(s), (v) => actions.patch({ "text.size": v }), { label: (v) => this.sizeLabel(v) })
+        this.colorButton(this.t(TEXT32.textColor), TYPE_ICON, text?.color || this.theme.textColor, (v) => actions.patch({ "text.color": v }), 14),
+        this.dropdown(this.t(TEXT32.textSize), TEXT_SIZE_OPTIONS.map((o) => o.value), text?.size ?? "normal", (s) => sizeIcon(s), (v) => actions.patch({ "text.size": v }), { label: (v) => this.sizeLabel(v) })
       );
     }
     tools.append(
-      this.toggle(this.t(TEXT31.bold), BOLD_ICON, !!text?.bold, (v) => actions.patch({ "text.bold": v })),
-      this.toggle(this.t(TEXT31.italic), ITALIC_ICON, !!text?.italic, (v) => actions.patch({ "text.italic": v }))
+      this.toggle(this.t(TEXT32.bold), BOLD_ICON, !!text?.bold, (v) => actions.patch({ "text.bold": v })),
+      this.toggle(this.t(TEXT32.italic), ITALIC_ICON, !!text?.italic, (v) => actions.patch({ "text.italic": v }))
     );
     panel.append(ta.el, tools);
     this.el?.appendChild(panel);
@@ -39149,11 +39410,72 @@ var DrawingSettingsPopup = class {
     });
     return b;
   }
+  /** The bar's styles button: the looks saved for the drawing's tool, saving its current look
+   *  and going back to the tool's defaults. A pick rebuilds the bar so its controls show the
+   *  new look, where the bar stands. */
+  stylesButton(actions) {
+    const b = this.base(this.t(STYLE_MENU_TEXT.styles));
+    b.innerHTML = sized(BOOKMARK_ICON);
+    b.dataset.styles = "";
+    b.setAttribute("aria-label", this.t(STYLE_MENU_TEXT.styles));
+    b.setAttribute("aria-haspopup", "menu");
+    b.setAttribute("aria-expanded", "false");
+    b.addEventListener("pointerdown", (e) => e.stopPropagation());
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (this.menuOwner === b) {
+        this.closeMenu();
+        return;
+      }
+      this.closeMenu();
+      this.hideTip();
+      const drawing = actions.resolve();
+      const bar = this.el;
+      if (!drawing || !bar) return;
+      const at = { left: bar.style.left, top: bar.style.top };
+      const pop = openStyleMenu(b, {
+        host: this.host,
+        theme: this.theme,
+        t: (m, values) => this.t(m, values),
+        live: () => actions.resolve() ?? drawing,
+        actions,
+        align: "start",
+        focusFirst: e.detail === 0,
+        onApplied: (restoreFocus) => this.rebuildInPlace(bar, at, restoreFocus),
+        onSavedChange: () => this.panel.sync(),
+        onClose: () => {
+          if (this.menuPop === pop) {
+            this.menuPop = null;
+            this.menuOwner = null;
+          }
+        }
+      });
+      this.menuPop = pop;
+      this.menuOwner = b;
+    });
+    return b;
+  }
+  /** After a style change, show the bar for the drawing as it is now at `at`, where `was` stood:
+   *  rebuilt so its controls show the new look, unless the change already rebuilt it (a reset
+   *  reopens the bar). The keyboard stays on the styles button. */
+  rebuildInPlace(was, at, restoreFocus) {
+    const cur = this.current;
+    const drawing = cur?.actions.resolve();
+    if (!cur || !drawing) return;
+    const focused = restoreFocus || was.contains(document.activeElement);
+    if (this.el === was) this.open([drawing], cur.anchor, cur.actions, this.onClose ?? void 0);
+    const el = this.el;
+    if (!el) return;
+    el.style.left = at.left;
+    el.style.top = at.top;
+    this.reposition();
+    if (focused) el.querySelector("[data-styles]")?.focus();
+  }
   /** The trailing kebab overflow — duplicate, z-order actions, reset settings, then the
    *  host-contributed menu actions. Those act on one drawing, so a multi-selection has
    *  none, and they are read each time the menu opens. */
   kebabButton(actions, multi) {
-    const b = this.base(this.t(TEXT31.more));
+    const b = this.base(this.t(TEXT32.more));
     b.innerHTML = sized(KEBAB_ICON);
     b.addEventListener("pointerdown", (e) => e.stopPropagation());
     b.addEventListener("click", (e) => {
@@ -39163,10 +39485,10 @@ var DrawingSettingsPopup = class {
         return;
       }
       this.openActionMenu(b, [
-        { icon: CLONE_ICON, label: this.t(TEXT31.duplicate), onClick: () => actions.duplicate() },
-        { icon: FRONT_ICON, label: this.t(TEXT31.bringToFront), onClick: () => actions.reorder("front") },
-        { icon: BACK_ICON, label: this.t(TEXT31.sendToBack), onClick: () => actions.reorder("back") },
-        { icon: RESET_ICON, label: this.t(TEXT31.resetSettings), onClick: () => actions.resetSettings() },
+        { icon: CLONE_ICON, label: this.t(TEXT32.duplicate), onClick: () => actions.duplicate() },
+        { icon: FRONT_ICON, label: this.t(TEXT32.bringToFront), onClick: () => actions.reorder("front") },
+        { icon: BACK_ICON, label: this.t(TEXT32.sendToBack), onClick: () => actions.reorder("back") },
+        { icon: RESET_ICON, label: this.t(TEXT32.resetSettings), onClick: () => actions.resetSettings() },
         ...(multi ? [] : actions.extras?.() ?? []).filter((extra) => extra.menu).map((extra) => ({ icon: icons.icon(extra.icon), label: extra.label, action: extra.id, onClick: () => extra.run() }))
       ]);
     });
@@ -39175,11 +39497,11 @@ var DrawingSettingsPopup = class {
   /** Host-anchored floating shell (stays inside the chart). Content is filled after
    *  construction so `fill` can close over the live `Popover` without hitting TDZ. */
   hostFloat(anchor, opts) {
-    const t34 = this.theme;
+    const t35 = this.theme;
     const pop = new popover.Popover({
       trigger: anchor,
       host: this.host,
-      theme: t34,
+      theme: t35,
       position: "absolute",
       collisionBoundary: this.host,
       boundaryInset: 4,
@@ -39201,7 +39523,7 @@ var DrawingSettingsPopup = class {
       }
     });
     const el = pop.el;
-    el.style.background = t34.background;
+    el.style.background = t35.background;
     el.style.border = "1px solid var(--vela-border)";
     el.style.borderRadius = "var(--vela-radius-lg)";
     el.style.boxShadow = "var(--vela-shadow)";
@@ -39209,8 +39531,8 @@ var DrawingSettingsPopup = class {
     el.style.display = "flex";
     el.style.flexDirection = "column";
     el.style.gap = "1px";
-    el.style.color = t34.textColor;
-    el.style.font = `var(--vela-font-size-md) ${t34.fontFamily}`;
+    el.style.color = t35.textColor;
+    el.style.font = `var(--vela-font-size-md) ${t35.fontFamily}`;
     el.style.pointerEvents = "auto";
     opts.fill(el, pop);
     pop.show();
@@ -39223,7 +39545,7 @@ var DrawingSettingsPopup = class {
    * quick toolbar — the chip works without selecting the drawing first.
    */
   openMagnifierTimeframeMenu(rect, current, onPick) {
-    ensureStyles6();
+    ensureStyles7();
     popover.closeOpenPopovers();
     const options = magnifierTimeframesBelow(this.chartBarMs());
     const anchor = document.createElement("div");
@@ -39237,7 +39559,7 @@ var DrawingSettingsPopup = class {
         if (options.length === 0) {
           const note = document.createElement("div");
           note.style.cssText = "padding:6px 10px;opacity:0.65;white-space:nowrap;";
-          note.textContent = this.t(TEXT31.noLowerTimeframeAvailable);
+          note.textContent = this.t(TEXT32.noLowerTimeframeAvailable);
           menu.appendChild(note);
           return;
         }
@@ -39299,10 +39621,10 @@ var DrawingSettingsPopup = class {
       this.hideTip();
       return;
     }
-    const t34 = this.theme;
+    const t35 = this.theme;
     if (!this.tipEl) {
       const tp = document.createElement("div");
-      tp.style.cssText = `position:absolute;z-index:27;pointer-events:none;white-space:nowrap;background:${t34.textColor};color:${t34.background};padding:3px 7px;border-radius:5px;font:var(--vela-font-size-sm) ${t34.fontFamily};box-shadow:var(--vela-shadow);`;
+      tp.style.cssText = `position:absolute;z-index:27;pointer-events:none;white-space:nowrap;background:${t35.textColor};color:${t35.background};padding:3px 7px;border-radius:5px;font:var(--vela-font-size-sm) ${t35.fontFamily};box-shadow:var(--vela-shadow);`;
       this.host.appendChild(tp);
       this.tipEl = tp;
     }
@@ -39556,7 +39878,7 @@ var DrawingSettingsPopup = class {
   /** A floating RGB picker + opacity slider anchored to a color swatch — emits `#RRGGBB(AA)`.
    *  `used` (a mixed swatch's colors) leads the picker as one-click unify shortcuts. */
   openColorPopover(anchor, color, used, onChange) {
-    const t34 = this.theme;
+    const t35 = this.theme;
     this.colorPop = this.hostFloat(anchor, {
       zIndex: 25,
       padding: "10px",
@@ -39565,7 +39887,7 @@ var DrawingSettingsPopup = class {
           const row2 = document.createElement("div");
           row2.style.cssText = "display:flex;align-items:center;gap:6px;padding-bottom:9px;border-bottom:1px solid var(--vela-border);";
           const lbl = document.createElement("span");
-          lbl.textContent = this.t(TEXT31.inUse);
+          lbl.textContent = this.t(TEXT32.inUse);
           lbl.style.cssText = "font:var(--vela-font-size-sm) inherit;opacity:0.7;margin-right:2px;";
           row2.appendChild(lbl);
           for (const c of used) {
@@ -39582,7 +39904,7 @@ var DrawingSettingsPopup = class {
           }
           el.appendChild(row2);
         }
-        el.appendChild(colorPicker.buildColorPicker(color, t34, onChange, { i18n: this.i18n?.() ?? null }));
+        el.appendChild(colorPicker.buildColorPicker(color, t35, onChange, { i18n: this.i18n?.() ?? null }));
       }
     });
     this.colorOwner = anchor;
@@ -39613,6 +39935,7 @@ var KEBAB_ICON = icons.icon("kebab");
 var CLONE_ICON = icons.icon("clone");
 var RESET_ICON = icons.icon("reset");
 var GEAR_ICON = icons.icon("gear");
+var BOOKMARK_ICON = icons.icon("bookmark");
 var CHEVRON_ICON = icons.icon("chevron-down");
 var R2_ICON = icons.icon("r-squared");
 var BANDS_ICON = icons.icon("bands");
@@ -40039,12 +40362,12 @@ var UserDrawingController = class {
     const candleY = proj.yOf(candle.price, paneId);
     let best = candle;
     let bestDist = snapped && candleY != null ? Math.hypot(proj.xOf(candle.time) - cx, candleY - cy) : Infinity;
-    for (const t34 of targets) {
-      const y = t34.price !== void 0 ? proj.yOf(t34.price, paneId) : cy;
+    for (const t35 of targets) {
+      const y = t35.price !== void 0 ? proj.yOf(t35.price, paneId) : cy;
       if (y == null) continue;
-      const dist = Math.hypot(t34.time !== void 0 ? proj.xOf(t34.time) - cx : 0, y - cy);
+      const dist = Math.hypot(t35.time !== void 0 ? proj.xOf(t35.time) - cx : 0, y - cy);
       if (!(dist <= SNAP_TARGET_PX) || !(dist < bestDist)) continue;
-      best = { time: t34.time ?? candle.time, price: t34.price ?? candle.price };
+      best = { time: t35.time ?? candle.time, price: t35.price ?? candle.price };
       bestDist = dist;
     }
     return best;
@@ -40524,13 +40847,13 @@ var UserDrawingController = class {
     if (!d) return;
     this.closeTextEditor();
     const initial = d.text?.value ?? "";
-    const css36 = this.inlineEditorCss(d, initial);
-    if (!css36) return;
+    const css37 = this.inlineEditorCss(d, initial);
+    if (!css37) return;
     const ta = document.createElement("textarea");
     ta.value = initial;
     ta.placeholder = this.t(TEXT_PLACEHOLDER);
     ta.spellcheck = false;
-    ta.style.cssText = css36;
+    ta.style.cssText = css37;
     const sync = () => {
       this.editedDrawing(id)?.applySettings({ "text.value": ta.value });
       this.render();
@@ -40631,8 +40954,8 @@ var UserDrawingController = class {
     const ed = this.textEditor;
     if (!ed) return;
     const d = this.editedDrawing(ed.id);
-    const css36 = d && this.inlineEditorCss(d, ed.el.value);
-    if (css36) ed.el.style.cssText = css36;
+    const css37 = d && this.inlineEditorCss(d, ed.el.value);
+    if (css37) ed.el.style.cssText = css37;
   }
   closeTextEditor() {
     const ed = this.textEditor;
@@ -41151,13 +41474,13 @@ function fontPxOf(size) {
   if (typeof size === "number") return size > 0 ? size : SIZE_PX4.auto;
   return SIZE_PX4[size] ?? SIZE_PX4.auto;
 }
-function tableHasContent(t34) {
-  return t34.cells.some((row2) => row2?.some((c) => c != null && !c.merged));
+function tableHasContent(t35) {
+  return t35.cells.some((row2) => row2?.some((c) => c != null && !c.merged));
 }
-function mergeRenderPlan(t34) {
+function mergeRenderPlan(t35) {
   const span = /* @__PURE__ */ new Map();
   const omit = /* @__PURE__ */ new Set();
-  for (const m of t34.merges) {
+  for (const m of t35.merges) {
     span.set(`${m.startRow}:${m.startCol}`, { cs: m.endCol - m.startCol + 1, rs: m.endRow - m.startRow + 1 });
     for (let r = m.startRow; r <= m.endRow; r += 1) {
       for (let c = m.startCol; c <= m.endCol; c += 1) {
@@ -41165,9 +41488,9 @@ function mergeRenderPlan(t34) {
       }
     }
   }
-  for (let r = 0; r < t34.rows; r += 1) {
-    for (let c = 0; c < t34.columns; c += 1) {
-      if (t34.cells[r]?.[c]?.merged && !span.has(`${r}:${c}`)) omit.add(`${r}:${c}`);
+  for (let r = 0; r < t35.rows; r += 1) {
+    for (let c = 0; c < t35.columns; c += 1) {
+      if (t35.cells[r]?.[c]?.merged && !span.has(`${r}:${c}`)) omit.add(`${r}:${c}`);
     }
   }
   for (const key of span.keys()) omit.delete(key);
@@ -41179,20 +41502,20 @@ var PAD_X = 6;
 var PAD_Y = 2;
 var MARGIN = 6;
 var LINE_HEIGHT = 1.2;
-function paintTable(ctx, t34, args, tips) {
-  if (!tableHasContent(t34)) return;
-  const layout = layoutTable(ctx, t34, args);
+function paintTable(ctx, t35, args, tips) {
+  if (!tableHasContent(t35)) return;
+  const layout = layoutTable(ctx, t35, args);
   if (!layout || layout.w <= 0 || layout.h <= 0) return;
-  const fw = t34.frameColor && t34.frameWidth > 0 ? t34.frameWidth : 0;
-  const { x, y } = anchorOrigin(t34.position, layout.w + 2 * fw, layout.h + 2 * fw, args);
+  const fw = t35.frameColor && t35.frameWidth > 0 ? t35.frameWidth : 0;
+  const { x, y } = anchorOrigin(t35.position, layout.w + 2 * fw, layout.h + 2 * fw, args);
   const x0 = x + fw;
   const y0 = y + fw;
-  if (t34.bgColor) {
-    ctx.fillStyle = t34.bgColor;
+  if (t35.bgColor) {
+    ctx.fillStyle = t35.bgColor;
     ctx.fillRect(x0, y0, layout.w, layout.h);
   }
-  if (fw > 0 && t34.frameColor) {
-    ctx.strokeStyle = t34.frameColor;
+  if (fw > 0 && t35.frameColor) {
+    ctx.strokeStyle = t35.frameColor;
     ctx.lineWidth = fw;
     ctx.strokeRect(x + fw / 2, y + fw / 2, layout.w + fw, layout.h + fw);
   }
@@ -41229,9 +41552,9 @@ function paintTable(ctx, t34, args, tips) {
   }
   ctx.textBaseline = prevBaseline;
   ctx.textAlign = prevAlign;
-  if (t34.borderColor && t34.borderWidth > 0) {
-    ctx.strokeStyle = t34.borderColor;
-    ctx.lineWidth = t34.borderWidth;
+  if (t35.borderColor && t35.borderWidth > 0) {
+    ctx.strokeStyle = t35.borderColor;
+    ctx.lineWidth = t35.borderWidth;
     const seen = /* @__PURE__ */ new Set();
     ctx.beginPath();
     const edge = (ax, ay, bx, by) => {
@@ -41254,18 +41577,18 @@ function paintTable(ctx, t34, args, tips) {
     ctx.stroke();
   }
 }
-function layoutTable(ctx, t34, args) {
-  const { span, omit } = mergeRenderPlan(t34);
-  const colW = new Array(t34.columns).fill(0);
-  const rowH = new Array(t34.rows).fill(0);
+function layoutTable(ctx, t35, args) {
+  const { span, omit } = mergeRenderPlan(t35);
+  const colW = new Array(t35.columns).fill(0);
+  const rowH = new Array(t35.rows).fill(0);
   const boxes = [];
-  for (let r = 0; r < t34.rows; r += 1) {
-    for (let c = 0; c < t34.columns; c += 1) {
+  for (let r = 0; r < t35.rows; r += 1) {
+    for (let c = 0; c < t35.columns; c += 1) {
       if (omit.has(`${r}:${c}`)) continue;
-      const cell = t34.cells[r]?.[c];
+      const cell = t35.cells[r]?.[c];
       if (cell == null) continue;
       const sp = span.get(`${r}:${c}`);
-      boxes.push({ cell, r, c, cs: Math.min(sp?.cs ?? 1, t34.columns - c), rs: Math.min(sp?.rs ?? 1, t34.rows - r) });
+      boxes.push({ cell, r, c, cs: Math.min(sp?.cs ?? 1, t35.columns - c), rs: Math.min(sp?.rs ?? 1, t35.rows - r) });
     }
   }
   if (boxes.length === 0) return null;
@@ -41368,7 +41691,7 @@ var IndicatorDrawingSlices = class {
       const boundaries = scene.seriesBoundaries(pane.id);
       for (const m of scene.orderedIndicatorsForPane(pane.id)) {
         const set = modelDrawingSet(m, false);
-        const tables = (m.tables ?? []).filter((t34) => !t34.overlay);
+        const tables = (m.tables ?? []).filter((t35) => !t35.overlay);
         if (drawingSetEmpty(set) && tables.length === 0) continue;
         const sc = scene.scaleFor(m, pane);
         const mp = sc === pane.scale ? pane : { ...pane, scale: sc };
@@ -41378,7 +41701,7 @@ var IndicatorDrawingSlices = class {
       if (pane.kind === "price") {
         for (const m of scene.indicators.values()) {
           const set = modelDrawingSet(m, true);
-          const tables = (m.tables ?? []).filter((t34) => t34.overlay === true);
+          const tables = (m.tables ?? []).filter((t35) => t35.overlay === true);
           if (drawingSetEmpty(set) && tables.length === 0) continue;
           add(pane.id, Infinity, { set, tables, pane, indexOffset: scene.offsetOf(m.id) });
         }
@@ -41424,7 +41747,7 @@ var IndicatorDrawingSlices = class {
       (price) => coords.priceToY(price, pane.scale, pane.bounds) - pane.bounds.top
     );
     paneTips.push(...this.drawScene.labelTipRegions());
-    for (const t34 of e.tables) paintTable(ctx, t34, { paneHeight: pane.bounds.height, plotWidth: dataW, theme }, paneTips);
+    for (const t35 of e.tables) paintTable(ctx, t35, { paneHeight: pane.bounds.height, plotWidth: dataW, theme }, paneTips);
     ctx.restore();
     for (const r of paneTips) {
       this.tips.push({ ...r, top: r.top + pane.bounds.top, bottom: r.bottom + pane.bounds.top });
@@ -41597,7 +41920,7 @@ var MARKS_CSS = css.css`@layer vela.chrome {
 .vela-marks-loading, .vela-marks-error { color: ${t.t.fg.muted}; font-style: italic; }
 
 }`;
-var TEXT32 = {
+var TEXT33 = {
   loading: msg("chart.marks.loading", "Loading…"),
   failed: msg("chart.marks.failed", "Couldn’t load this entry.")
 };
@@ -41716,7 +42039,7 @@ var MarkPopover = class {
       if (typeof content === "function") {
         const slot = doc.createElement("div");
         slot.className = "vela-marks-loading";
-        slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT32.loading);
+        slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT33.loading);
         section.appendChild(slot);
         pending.push({ el: section, resolve: () => this.resolveLazy(content, slot, gen) });
       } else if (content !== void 0) {
@@ -41746,7 +42069,7 @@ var MarkPopover = class {
       () => {
         if (gen !== this.generation) return;
         slot.className = "vela-marks-error";
-        slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT32.failed);
+        slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT33.failed);
       }
     );
   }
@@ -41961,8 +42284,8 @@ var BackdropRenderer = class {
         ctx.globalAlpha = gridAlpha;
         ctx.strokeStyle = horzColor;
         ctx.beginPath();
-        for (const t34 of this.axisTicks.ticksFor(scene, pane, coords)) {
-          const y = Math.round(coords.priceToY(t34.price, pane.scale, pane.bounds)) + 0.5;
+        for (const t35 of this.axisTicks.ticksFor(scene, pane, coords)) {
+          const y = Math.round(coords.priceToY(t35.price, pane.scale, pane.bounds)) + 0.5;
           if (y < pane.bounds.top || y > pane.bounds.top + pane.bounds.height) continue;
           ctx.moveTo(0, y);
           ctx.lineTo(dataW, y);
@@ -42071,7 +42394,7 @@ function rendererLayers() {
 function stackLayers(entries2, candleZ) {
   const keyed = entries2.map((e) => ({
     id: e.id,
-    key: e.ownerZ ?? (e.placement === "below-data" ? -Infinity : candleZ)
+    key: e.ownerZ ?? (e.placement === "below-data" ? -Infinity : e.placement === "top" ? Infinity : candleZ)
   }));
   keyed.sort((a, b) => a.key - b.key);
   const below = [];
@@ -42340,10 +42663,10 @@ function buildVpvrProfile(bars, i0, i1, rowCount, valueAreaFrac) {
   let maxTotal = 0;
   let poc = 0;
   for (let k = 0; k < n; k += 1) {
-    const t34 = rows[k].up + rows[k].down;
-    total += t34;
-    if (t34 > maxTotal) {
-      maxTotal = t34;
+    const t35 = rows[k].up + rows[k].down;
+    total += t35;
+    if (t35 > maxTotal) {
+      maxTotal = t35;
       poc = k;
     }
   }
@@ -42486,7 +42809,7 @@ function frameNow() {
 var PRICE_SCALE_K = 4e-3;
 var KEY_ZOOM_STEP = 0.2;
 var SEPARATOR_HIT_PX = 4;
-var TEXT33 = {
+var TEXT34 = {
   chartSettings: msg("chart.settingsButton", "Chart settings"),
   scrollToLatest: msg("chart.scrollToLatest.label", "Scroll to most recent bar"),
   scrollToLatestTitle: msg("chart.scrollToLatest.title", "Scroll to most recent bar (Alt+Shift+→)"),
@@ -43212,26 +43535,26 @@ var NativeRenderer = class {
   getConfig() {
     const s = this.scene.style;
     const chartTypesBag = Object.fromEntries(Object.entries(s.chartTypes).map(([k, v]) => [k, { ...v }]));
-    const t34 = this.theme;
+    const t35 = this.theme;
     return {
       version: CHART_CONFIG_VERSION,
       chartTypes: chartTypesBag,
       layout: {
-        background: t34.background,
-        textColor: t34.textColor,
-        fontFamily: t34.fontFamily,
+        background: t35.background,
+        textColor: t35.textColor,
+        fontFamily: t35.fontFamily,
         fontSize: s.fontSize
       },
       grid: {
-        vertLines: { visible: s.gridVert.visible, color: s.gridVert.color ?? t34.gridColor },
-        horzLines: { visible: s.gridHorz.visible, color: s.gridHorz.color ?? t34.gridColor }
+        vertLines: { visible: s.gridVert.visible, color: s.gridVert.color ?? t35.gridColor },
+        horzLines: { visible: s.gridHorz.visible, color: s.gridHorz.color ?? t35.gridColor }
       },
       crosshair: {
-        color: s.crosshair.color ?? t34.textColor,
+        color: s.crosshair.color ?? t35.textColor,
         width: s.crosshair.width,
         style: s.crosshair.style,
         opacity: s.crosshair.opacity,
-        labelBackground: s.crosshair.labelBackground ?? t34.textColor
+        labelBackground: s.crosshair.labelBackground ?? t35.textColor
       },
       priceScale: {
         mode: this.scene.scaleMode,
@@ -43239,7 +43562,7 @@ var NativeRenderer = class {
         invert: this.scene.invertScale,
         priceOnly: this.scene.scalePriceOnly,
         freePan: this.freePanOn,
-        borderColor: s.borderColor ?? t34.borderColor,
+        borderColor: s.borderColor ?? t35.borderColor,
         labelsVisible: this.scene.showAxisLabels,
         currentPriceLine: this.scene.showPriceLine,
         priceLabel: this.scene.showPriceLabel,
@@ -43254,7 +43577,7 @@ var NativeRenderer = class {
         autoscale: this.animAutoscale.on,
         intro: this.intro.style !== false
       },
-      panes: { separatorColor: s.separatorColor ?? t34.borderColor },
+      panes: { separatorColor: s.separatorColor ?? t35.borderColor },
       margins: { ...s.margins },
       trades: {
         visible: this.scene.tradeMarkers.visible,
@@ -43317,7 +43640,7 @@ var NativeRenderer = class {
         return { upColor: s.columns.upColor ?? wash.upColor, downColor: s.columns.downColor ?? wash.downColor };
       })(),
       series: { style: this.chosenStyle, baseline: this.scene.baselineValue, spacing: this.coords.spacingScale },
-      sessions: { premarketColor: s.sessions.premarketColor, postmarketColor: s.sessions.postmarketColor, extendedColor: s.sessions.extendedColor }
+      sessions: { premarketColor: s.sessions.premarketColor, postmarketColor: s.sessions.postmarketColor, extendedColor: s.sessions.extendedColor, overnightColor: s.sessions.overnightColor }
     };
   }
   /**
@@ -43417,7 +43740,7 @@ var NativeRenderer = class {
       baselineLevel: next.baseline.baselineLevel
     };
     s.columns = { upColor: next.columns.upColor, downColor: next.columns.downColor };
-    s.sessions = { premarketColor: next.sessions.premarketColor, postmarketColor: next.sessions.postmarketColor, extendedColor: next.sessions.extendedColor };
+    s.sessions = { premarketColor: next.sessions.premarketColor, postmarketColor: next.sessions.postmarketColor, extendedColor: next.sessions.extendedColor, overnightColor: next.sessions.overnightColor };
     this.setPriceStyle(next.series.style);
     this.scene.candleOverride = candleOverrideFor(this.scene.priceStyle, s.chartTypes);
     this.scene.baselineValue = next.series.baseline;
@@ -43470,7 +43793,7 @@ var NativeRenderer = class {
   makeSettingsButton() {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.title = this.t(TEXT33.chartSettings);
+    btn.title = this.t(TEXT34.chartSettings);
     btn.innerHTML = icons.iconAt("gear", 14);
     Object.assign(btn.style, {
       position: "absolute",
@@ -43565,8 +43888,8 @@ var NativeRenderer = class {
   makeScrollToRealtimeButton() {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.title = this.t(TEXT33.scrollToLatestTitle);
-    btn.setAttribute("aria-label", this.t(TEXT33.scrollToLatest));
+    btn.title = this.t(TEXT34.scrollToLatestTitle);
+    btn.setAttribute("aria-label", this.t(TEXT34.scrollToLatest));
     btn.innerHTML = this.scrollButtonIcon();
     Object.assign(btn.style, {
       position: "absolute",
@@ -43749,17 +44072,17 @@ var NativeRenderer = class {
   revealCandle(b, i, p, n, style) {
     const SPAN = 0.55;
     const local = Math.max(0, Math.min(1, (p - i / Math.max(1, n - 1) * SPAN) / (1 - SPAN)));
-    let t34;
+    let t35;
     if (style === "settle") {
       const c1 = 1.70158;
       const u = local - 1;
-      t34 = 1 + (c1 + 1) * u * u * u + c1 * u * u;
+      t35 = 1 + (c1 + 1) * u * u * u + c1 * u * u;
     } else {
       const u = 1 - local;
-      t34 = 1 - u * u * u;
+      t35 = 1 - u * u * u;
     }
     const o = b.open;
-    return { ...b, high: o + (b.high - o) * t34, low: o + (b.low - o) * t34, close: o + (b.close - o) * t34 };
+    return { ...b, high: o + (b.high - o) * t35, low: o + (b.low - o) * t35, close: o + (b.close - o) * t35 };
   }
   /** A theme's up and down colors are the series' defaults: on a theme switch, every series
    *  color still on the previous theme's moves to the next theme's, and a color a host or
@@ -44008,7 +44331,7 @@ var NativeRenderer = class {
         kind: p.kind,
         // A study pane is named after its master indicator ("Move to RSI"), not a
         // positional "Pane N" (which shifts as panes reorder and means little).
-        label: p.kind === "price" ? this.t(TEXT33.mainChart) : this.paneMasterTitle(p.id) ?? this.t(TEXT33.pane, { n: i }),
+        label: p.kind === "price" ? this.t(TEXT34.mainChart) : this.paneMasterTitle(p.id) ?? this.t(TEXT34.pane, { n: i }),
         top: p.bounds.top,
         height: p.bounds.height
       })),
@@ -44199,12 +44522,12 @@ var NativeRenderer = class {
   }
   /** Re-read the chrome text the renderer owns in the current language. */
   relabel() {
-    if (this.settingsButton) this.settingsButton.title = this.t(TEXT33.chartSettings);
+    if (this.settingsButton) this.settingsButton.title = this.t(TEXT34.chartSettings);
     if (this.scrollButton) {
-      this.scrollButton.title = this.t(TEXT33.scrollToLatestTitle);
-      this.scrollButton.setAttribute("aria-label", this.t(TEXT33.scrollToLatest));
+      this.scrollButton.title = this.t(TEXT34.scrollToLatestTitle);
+      this.scrollButton.setAttribute("aria-label", this.t(TEXT34.scrollToLatest));
     }
-    if (this.keyboardEnabled && this.dataCanvas?.hasAttribute("aria-label")) this.dataCanvas.setAttribute("aria-label", this.t(TEXT33.keyboardHelp));
+    if (this.keyboardEnabled && this.dataCanvas?.hasAttribute("aria-label")) this.dataCanvas.setAttribute("aria-label", this.t(TEXT34.keyboardHelp));
     this.paneControls?.refresh();
     this.axisScaleButtons?.relabel();
     if (this.attributionEl && this.attributionHtml === null) this.rebuildAttribution();
@@ -44553,7 +44876,8 @@ var NativeRenderer = class {
   mountIndicator(model) {
     this.scene.indicators.set(model.id, model);
     this.refreshAnchorOffset(model);
-    if (model.native && this.extLayers.some((l) => l.def.id === model.native.type)) this.scene.assignIndicatorZTop(model.id);
+    const ownedLayer = model.native ? this.extLayers.find((l) => l.def.id === model.native.type) : void 0;
+    if (ownedLayer && ownedLayer.def.placement !== "below-data") this.scene.assignIndicatorZTop(model.id);
     else this.scene.assignIndicatorZ(model.id);
     this.ensureInstanceLayer(model);
     if (model.legend !== false) {
@@ -44938,42 +45262,42 @@ var NativeRenderer = class {
     let moving = false;
     const tau = this.animAutoscale.tau;
     for (const pane of this.scene.panes.values()) {
-      const t34 = pane.scaleTarget;
+      const t35 = pane.scaleTarget;
       const s = pane.scale;
-      if (t34.log && s.min > 0 && t34.min > 0) {
-        const lt0 = Math.log(t34.min);
-        const lt1 = Math.log(t34.max);
+      if (t35.log && s.min > 0 && t35.min > 0) {
+        const lt0 = Math.log(t35.min);
+        const lt1 = Math.log(t35.max);
         const lspan = Math.max(1e-9, Math.abs(lt1 - lt0));
         const n0 = easeToward(Math.log(s.min), lt0, dtMs, tau);
         const n1 = easeToward(Math.log(s.max), lt1, dtMs, tau);
         if (Math.abs(n0 - lt0) <= lspan * 1e-3 && Math.abs(n1 - lt1) <= lspan * 1e-3) {
-          pane.scale = { min: t34.min, max: t34.max, log: true };
+          pane.scale = { min: t35.min, max: t35.max, log: true };
         } else {
           moving = true;
           pane.scale = { min: Math.exp(n0), max: Math.exp(n1), log: true };
         }
         continue;
       }
-      const span = Math.max(1e-9, Math.abs(t34.max - t34.min));
-      let nmin = easeToward(s.min, t34.min, dtMs, tau);
-      let nmax = easeToward(s.max, t34.max, dtMs, tau);
-      if (Math.abs(nmin - t34.min) <= span * 1e-3 && Math.abs(nmax - t34.max) <= span * 1e-3) {
-        nmin = t34.min;
-        nmax = t34.max;
+      const span = Math.max(1e-9, Math.abs(t35.max - t35.min));
+      let nmin = easeToward(s.min, t35.min, dtMs, tau);
+      let nmax = easeToward(s.max, t35.max, dtMs, tau);
+      if (Math.abs(nmin - t35.min) <= span * 1e-3 && Math.abs(nmax - t35.max) <= span * 1e-3) {
+        nmin = t35.min;
+        nmax = t35.max;
       } else {
         moving = true;
       }
-      pane.scale = { min: nmin, max: nmax, log: t34.log };
+      pane.scale = { min: nmin, max: nmax, log: t35.log };
     }
     for (const sl of this.scene.indicatorScales.values()) {
-      const t34 = sl.scaleTarget;
+      const t35 = sl.scaleTarget;
       const s = sl.scale;
-      const span = Math.max(1e-9, Math.abs(t34.max - t34.min));
-      let nmin = easeToward(s.min, t34.min, dtMs, tau);
-      let nmax = easeToward(s.max, t34.max, dtMs, tau);
-      if (Math.abs(nmin - t34.min) <= span * 1e-3 && Math.abs(nmax - t34.max) <= span * 1e-3) {
-        nmin = t34.min;
-        nmax = t34.max;
+      const span = Math.max(1e-9, Math.abs(t35.max - t35.min));
+      let nmin = easeToward(s.min, t35.min, dtMs, tau);
+      let nmax = easeToward(s.max, t35.max, dtMs, tau);
+      if (Math.abs(nmin - t35.min) <= span * 1e-3 && Math.abs(nmax - t35.max) <= span * 1e-3) {
+        nmin = t35.min;
+        nmax = t35.max;
       } else {
         moving = true;
       }
@@ -45359,7 +45683,7 @@ var NativeRenderer = class {
     if (enabled) {
       this.dataCanvas.tabIndex = 0;
       this.dataCanvas.setAttribute("role", "application");
-      this.dataCanvas.setAttribute("aria-label", this.t(TEXT33.keyboardHelp));
+      this.dataCanvas.setAttribute("aria-label", this.t(TEXT34.keyboardHelp));
       if (!this.liveRegion && this.wrapper) {
         this.liveRegion = document.createElement("div");
         this.liveRegion.setAttribute("aria-live", "polite");
@@ -45430,9 +45754,9 @@ var NativeRenderer = class {
     const ohlc = this.dataWindowOHLC(bar, pricePane);
     const parts = [];
     if (bar) parts.push(formatStamp(bar.time, displayZone(this.scene.timezone, this.coords.barInterval)));
-    if (ohlc) parts.push(this.t(TEXT33.barSummary, { open: ohlc.o, high: ohlc.h, low: ohlc.l, close: ohlc.c }));
+    if (ohlc) parts.push(this.t(TEXT34.barSummary, { open: ohlc.o, high: ohlc.h, low: ohlc.l, close: ohlc.c }));
     for (const group of this.dataWindowGroups(idx, pricePane)) {
-      for (const row2 of group.rows) parts.push(this.t(TEXT33.valueSummary, { name: row2.label, value: row2.value }));
+      for (const row2 of group.rows) parts.push(this.t(TEXT34.valueSummary, { name: row2.label, value: row2.value }));
     }
     this.liveRegion.textContent = parts.join(". ");
   }
@@ -46070,7 +46394,7 @@ var NativeRenderer = class {
         const owner = this.layerOwner(l);
         return {
           id: l.channel,
-          placement: l.def.placement === "below-data" ? "below-data" : "above-data",
+          placement: l.def.placement ?? "above-data",
           ownerZ: owner ? this.scene.zOf(owner.id) : null
         };
       }),
@@ -46465,9 +46789,9 @@ function slotsBefore(times, headTime) {
   let hi = times.length;
   while (lo < hi) {
     const mid = lo + hi >> 1;
-    const t34 = times[mid]?.time;
-    if (t34 === void 0) return slotsBeforeScan(times, headTime);
-    if (t34 < headTime) lo = mid + 1;
+    const t35 = times[mid]?.time;
+    if (t35 === void 0) return slotsBeforeScan(times, headTime);
+    if (t35 < headTime) lo = mid + 1;
     else hi = mid;
   }
   return lo;
@@ -46476,10 +46800,10 @@ function slotsBeforeScan(times, headTime) {
   let lastBefore = -1;
   let any = false;
   for (let i = 0; i < times.length; i += 1) {
-    const t34 = times[i]?.time;
-    if (t34 === void 0) continue;
+    const t35 = times[i]?.time;
+    if (t35 === void 0) continue;
     any = true;
-    if (t34 >= headTime) return t34 === headTime ? i : lastBefore + 1;
+    if (t35 >= headTime) return t35 === headTime ? i : lastBefore + 1;
     lastBefore = i;
   }
   return any ? times.length : null;
@@ -46553,7 +46877,8 @@ function sanitizeSessionZones(value) {
     }
     return out.sort((a, b) => a[0] - b[0]);
   };
-  return { pre: windows(v.pre), post: windows(v.post), extended: windows(v.extended) };
+  const overnight = windows(v.overnight);
+  return { pre: windows(v.pre), post: windows(v.post), extended: windows(v.extended), ...overnight.length > 0 ? { overnight } : {} };
 }
 function clamp013(v) {
   return Math.max(0, Math.min(1, v));
@@ -47691,8 +48016,8 @@ function alignBars(chartBars, extBars) {
   if (extBars.length === 0) return out;
   let j = -1;
   for (let i = 0; i < n; i++) {
-    const t34 = chartBars[i].time;
-    while (j + 1 < extBars.length && extBars[j + 1].time <= t34) j++;
+    const t35 = chartBars[i].time;
+    while (j + 1 < extBars.length && extBars[j + 1].time <= t35) j++;
     if (j >= 0) out[i] = extBars[j];
   }
   return out;
@@ -47875,8 +48200,8 @@ function gradient(value, low, high, from, to) {
   const b = channels(to);
   if (!a || !b || !Number.isFinite(value) || !Number.isFinite(low) || !Number.isFinite(high)) return from;
   const span = high - low;
-  const t34 = span === 0 ? 0 : Math.max(0, Math.min(1, (value - low) / span));
-  const mix2 = (i) => Math.round(a[i] + (b[i] - a[i]) * t34).toString(16).padStart(2, "0");
+  const t35 = span === 0 ? 0 : Math.max(0, Math.min(1, (value - low) / span));
+  const mix2 = (i) => Math.round(a[i] + (b[i] - a[i]) * t35).toString(16).padStart(2, "0");
   return `#${mix2(0)}${mix2(1)}${mix2(2)}`;
 }
 
@@ -49276,9 +49601,9 @@ var fisher = {
     const bear = str3(inputs, "bearColor", palette.BEARISH);
     const inkOf = (i) => {
       const f = out[i];
-      const t34 = trigger[i];
-      if (!Number.isFinite(t34)) return neutral;
-      return f > t34 ? bull : f < t34 ? bear : neutral;
+      const t35 = trigger[i];
+      if (!Number.isFinite(t35)) return neutral;
+      return f > t35 ? bull : f < t35 ? bear : neutral;
     };
     return {
       plots: [
@@ -50102,8 +50427,8 @@ var vortex = {
     const trSum = sum(trueRange(bars), len);
     return {
       plots: [
-        { key: "viPlus", title: msg("indicator.vortexIndicator.plot.viPlus", "VI+"), values: zip(sum(vmPlus, len), trSum, (v, t34) => t34 === 0 ? Number.NaN : v / t34), color: str3(inputs, "plusColor", palette.BULLISH) },
-        { key: "viMinus", title: "VI-", displayTitle: msg("indicator.vortexIndicator.plot.viMinus", "VI−"), values: zip(sum(vmMinus, len), trSum, (v, t34) => t34 === 0 ? Number.NaN : v / t34), color: str3(inputs, "minusColor", palette.BEARISH) }
+        { key: "viPlus", title: msg("indicator.vortexIndicator.plot.viPlus", "VI+"), values: zip(sum(vmPlus, len), trSum, (v, t35) => t35 === 0 ? Number.NaN : v / t35), color: str3(inputs, "plusColor", palette.BULLISH) },
+        { key: "viMinus", title: "VI-", displayTitle: msg("indicator.vortexIndicator.plot.viMinus", "VI−"), values: zip(sum(vmMinus, len), trSum, (v, t35) => t35 === 0 ? Number.NaN : v / t35), color: str3(inputs, "minusColor", palette.BEARISH) }
       ],
       levels: [{ key: "baseline", price: 1, color: str3(inputs, "baselineColor", palette.NEUTRAL), lineStyle: "dotted", title: msg("indicator.vortexIndicator.level.baseline", "Baseline") }]
     };
@@ -50499,7 +50824,7 @@ var choppiness = {
     const len = num3(inputs, "length", 14);
     const trSum = sum(trueRange(bars), len);
     const span = zip(highest(highs(bars), len), lowest(lows(bars), len), (h, l) => h - l);
-    const values = zip(trSum, span, (t34, s) => s > 0 && t34 > 0 ? 100 * Math.log10(t34 / s) / Math.log10(len) : Number.NaN);
+    const values = zip(trSum, span, (t35, s) => s > 0 && t35 > 0 ? 100 * Math.log10(t35 / s) / Math.log10(len) : Number.NaN);
     return boundedOscillator({
       key: "chop",
       title: msg("indicator.choppinessIndex.plot.chop", "CHOP"),
@@ -52525,7 +52850,7 @@ var STATUSLINE_PART_LABELS = {
   ohlc: msg("widget.statusline.part.ohlc", "OHLC values"),
   change: msg("widget.statusline.part.change", "Bar change values")
 };
-var TEXT34 = {
+var TEXT35 = {
   hideChart: msg("widget.statusline.hideChart", "Hide chart"),
   showChart: msg("widget.statusline.showChart", "Show chart")
 };
@@ -52552,24 +52877,24 @@ function readoutCells(level, readout, i18n) {
   return [{ key: "close", label: level === "compact" ? label("close") : "" }];
 }
 function statuslineMenuItems(parts, chartVisible, i18n) {
-  const t34 = (m) => textOf(i18n, m);
+  const t35 = (m) => textOf(i18n, m);
   return [
-    { id: "part:logo", label: t34(STATUSLINE_PART_LABELS.logo), checked: parts.logo },
-    { id: "part:name", label: t34(STATUSLINE_PART_LABELS.name), checked: parts.name },
-    { id: "part:market", label: t34(STATUSLINE_PART_LABELS.market), checked: parts.market },
-    { id: "part:ohlc", label: t34(STATUSLINE_PART_LABELS.ohlc), checked: parts.ohlc },
-    { id: "part:change", label: t34(STATUSLINE_PART_LABELS.change), checked: parts.change },
-    { id: "chart", label: t34(chartVisible ? TEXT34.hideChart : TEXT34.showChart), separatorBefore: true }
+    { id: "part:logo", label: t35(STATUSLINE_PART_LABELS.logo), checked: parts.logo },
+    { id: "part:name", label: t35(STATUSLINE_PART_LABELS.name), checked: parts.name },
+    { id: "part:market", label: t35(STATUSLINE_PART_LABELS.market), checked: parts.market },
+    { id: "part:ohlc", label: t35(STATUSLINE_PART_LABELS.ohlc), checked: parts.ohlc },
+    { id: "part:change", label: t35(STATUSLINE_PART_LABELS.change), checked: parts.change },
+    { id: "chart", label: t35(chartVisible ? TEXT35.hideChart : TEXT35.showChart), separatorBefore: true }
   ];
 }
-var SHOW_CHART_LABEL = TEXT34.showChart;
+var SHOW_CHART_LABEL = TEXT35.showChart;
 
 // src/widget/format.ts
 function decimalsFor(ref) {
   const a = Math.abs(ref);
   return a >= 1 ? 2 : a >= 0.01 ? 4 : 6;
 }
-var STYLE_ID27 = "vela-widget-statusline";
+var STYLE_ID28 = "vela-widget-statusline";
 var CSS22 = css.css`@layer vela.chrome {
 
 .vela-statusline {
@@ -52715,6 +53040,7 @@ var MARKET_LABELS = {
   pre: msg("widget.statusline.market.pre", "Pre-Market"),
   post: msg("widget.statusline.market.post", "Post-Market"),
   extended: msg("widget.statusline.market.extended", "Extended Hours"),
+  overnight: msg("widget.statusline.market.overnight", "Overnight"),
   closed: msg("widget.statusline.market.closed", "Market Closed"),
   holiday: msg("widget.statusline.market.holiday", "Market Holiday")
 };
@@ -52727,6 +53053,7 @@ var MARKET_INKS = {
   pre: palette.SESSION_PRE,
   post: palette.SESSION_POST,
   extended: palette.SESSION_POST,
+  overnight: palette.SESSION_OVERNIGHT,
   closed: palette.SESSION_OFF,
   holiday: palette.SESSION_OFF
 };
@@ -52810,7 +53137,7 @@ var Statusline = class {
       return statuslineMenuItems(this.parts, chartVisible, this.i18n);
     };
     const doc = host.ownerDocument;
-    injectChromeStyles(STYLE_ID27, CSS22, doc);
+    injectChromeStyles(STYLE_ID28, CSS22, doc);
     host.classList.add("vela-has-statusline");
     this.el = doc.createElement("div");
     this.el.className = "vela-statusline";
@@ -53196,8 +53523,11 @@ function parseSessionSpec(si) {
     if (ext.start >= regular.end && ext.end >= regular.end) return { regular, extended: ext, overnight: true, timezone };
     return { regular, extended: { start: 0, end: 1440 }, overnight: false, timezone };
   }
-  const extended = ext && ext.start <= regular.start && ext.end >= regular.end ? ext : { start: 0, end: 1440 };
-  return { regular, extended, overnight: false, timezone };
+  const declared = ext !== null && ext.start <= regular.start && ext.end >= regular.end;
+  const extended = declared ? ext : { start: 0, end: 1440 };
+  const all = declared ? parseWindow(si?.["session_all"], true) : null;
+  const contains = all !== null && all.end >= extended.end && (all.start >= all.end || all.start <= extended.start);
+  return { regular, extended, overnight: false, ...all && contains ? { all } : {}, timezone };
 }
 var dtfCache = /* @__PURE__ */ new Map();
 function civilFormatter(tz2) {
@@ -53223,7 +53553,7 @@ function civilFormatter(tz2) {
 }
 function civilParts(dtf, ms) {
   const parts = dtf.formatToParts(ms);
-  const get = (t34) => parts.find((p) => p.type === t34)?.value ?? "";
+  const get = (t35) => parts.find((p) => p.type === t35)?.value ?? "";
   return {
     weekday: get("weekday"),
     year: Number(get("year")),
@@ -53244,12 +53574,15 @@ function mergeAbutting(bands) {
   }
   return out;
 }
-function expandSessionZones(spec, from, to) {
+function expandSessionZones(spec, from, to, allHours = false) {
   const pre = [];
   const post = [];
   const extended = [];
+  const all = allHours ? spec.all : void 0;
+  const wraps = all !== void 0 && all.start >= all.end;
+  const overnight = [];
   const dtf = civilFormatter(spec.timezone);
-  if (!dtf || !Number.isFinite(from) || !Number.isFinite(to)) return { pre, post, extended };
+  if (!dtf || !Number.isFinite(from) || !Number.isFinite(to)) return { pre, post, extended, ...all ? { overnight } : {} };
   const seen = /* @__PURE__ */ new Set();
   for (let cursor = from - DAY_MS6; cursor < to + DAY_MS6; cursor += DAY_MS6) {
     const civil = civilParts(dtf, cursor);
@@ -53257,7 +53590,7 @@ function expandSessionZones(spec, from, to) {
     if (!Number.isFinite(key) || seen.has(key)) continue;
     seen.add(key);
     const sunday = civil.weekday === "Sun";
-    if (civil.weekday === "Sat" || sunday && !spec.overnight) continue;
+    if (civil.weekday === "Sat" || sunday && !spec.overnight && !wraps) continue;
     const naive = Date.UTC(civil.year, civil.month - 1, civil.day);
     const noonGuess = naive + 720 * MINUTE_MS;
     const atNoon = civilParts(dtf, noonGuess);
@@ -53271,10 +53604,19 @@ function expandSessionZones(spec, from, to) {
       if (civil.weekday !== "Fri") extended.push([at(spec.extended.start), at(1440)]);
       continue;
     }
+    if (all) {
+      if (wraps && civil.weekday !== "Fri") overnight.push([at(all.start), at(1440)]);
+      if (!sunday) {
+        const head = wraps ? 0 : all.start;
+        if (head < spec.extended.start) overnight.push([at(head), at(spec.extended.start)]);
+        if (spec.extended.end < all.end) overnight.push([at(spec.extended.end), at(all.end)]);
+      }
+    }
+    if (sunday) continue;
     if (spec.extended.start < spec.regular.start) pre.push([at(spec.extended.start), at(spec.regular.start)]);
     if (spec.regular.end < spec.extended.end) post.push([at(spec.regular.end), at(spec.extended.end)]);
   }
-  return { pre, post, extended: mergeAbutting(extended) };
+  return { pre, post, extended: mergeAbutting(extended), ...all ? { overnight: mergeAbutting(overnight) } : {} };
 }
 var COVER_PAD_MIN_MS = 2 * DAY_MS6;
 var SessionShadingTracker = class {
@@ -53328,7 +53670,7 @@ var SessionShadingTracker = class {
       if (force) this.onZones(null);
       return;
     }
-    if (this.session !== "extended" || !this.intraday) {
+    if (this.session === "regular" || !this.intraday) {
       if (force) this.onZones({ pre: [], post: [], extended: [] });
       return;
     }
@@ -53339,7 +53681,7 @@ var SessionShadingTracker = class {
     const pad = Math.max(to - from, COVER_PAD_MIN_MS);
     const covered = { from: from - pad, to: to + pad };
     this.covered = covered;
-    this.onZones(expandSessionZones(this.spec, covered.from, covered.to));
+    this.onZones(expandSessionZones(this.spec, covered.from, covered.to, this.session === "all"));
   }
 };
 
@@ -53367,6 +53709,7 @@ function deriveMarketStatus(now2, w, tz2, overnight = false) {
     if (overnight) return "extended";
     return w.regular.some(([s]) => s >= now2 && s < ext[1]) ? "pre" : "post";
   }
+  if (w.all && within(w.all)) return "overnight";
   if (isWeekday(now2, tz2)) {
     const today = civilDate(now2, tz2);
     if (today !== "" && !w.extended.some(([s]) => civilDate(s, tz2) === today)) return "holiday";
@@ -53375,10 +53718,10 @@ function deriveMarketStatus(now2, w, tz2, overnight = false) {
 }
 function nextStatusBoundary(now2, w) {
   let next = null;
-  for (const ws of [w.regular, w.extended]) {
+  for (const ws of [w.regular, w.extended, w.all ?? []]) {
     for (const [s, e] of ws) {
-      for (const t34 of [s, e]) {
-        if (t34 > now2 && (next == null || t34 < next)) next = t34;
+      for (const t35 of [s, e]) {
+        if (t35 > now2 && (next == null || t35 < next)) next = t35;
       }
     }
   }
@@ -53419,16 +53762,18 @@ var MarketStatusTracker = class {
     const tz2 = typeof si?.timezone === "string" && si.timezone !== "" ? si.timezone : "Etc/UTC";
     const now2 = Date.now();
     const range = { from: now2 - FETCH_BACK_MS, to: now2 + FETCH_AHEAD_MS };
-    const [regular, extended] = await Promise.all([
+    const hasAll = declaresAllSession(si);
+    const [regular, extended, all] = await Promise.all([
       provider.getCalendar(resolved3.ticker, { ...range, session: "regular" }).catch(() => null),
-      provider.getCalendar(resolved3.ticker, { ...range, session: "extended" }).catch(() => null)
+      provider.getCalendar(resolved3.ticker, { ...range, session: "extended" }).catch(() => null),
+      hasAll ? provider.getCalendar(resolved3.ticker, { ...range, session: "all" }).catch(() => null) : void 0
     ]);
     if (my !== this.epoch) return;
-    if (!regular || !extended) {
+    if (!regular || !extended || all === null) {
       this.arm(my, data, symbol, RETRY_MS2);
       return;
     }
-    const w = { regular, extended };
+    const w = all ? { regular, extended, all } : { regular, extended };
     const overnight = parseSessionSpec(si)?.overnight === true;
     this.onStatus(deriveMarketStatus(now2, w, tz2, overnight));
     const boundary = nextStatusBoundary(now2, w);
@@ -53451,7 +53796,7 @@ var MarketStatusTracker = class {
 var MAX_FONT_PX = 36;
 var MIN_FONT_PX = 12;
 var FILL = 0.9;
-var STYLE_ID28 = "vela-widget-watermark";
+var STYLE_ID29 = "vela-widget-watermark";
 var CSS23 = css.css`@layer vela.chrome {
 
 .vela-watermark {
@@ -53492,7 +53837,7 @@ function watermarkFontPx(availPx, textPxAtMax) {
   if (textPxAtMax <= 0) return MAX_FONT_PX;
   return Math.max(MIN_FONT_PX, Math.min(MAX_FONT_PX, Math.floor(MAX_FONT_PX * availPx * FILL / textPxAtMax)));
 }
-var TEXT35 = {
+var TEXT36 = {
   replay: msg("widget.watermark.replay", "Replay"),
   mark: msg("widget.watermark.mark", "{symbol} · {timeframe}")
 };
@@ -53513,14 +53858,14 @@ var Watermark = class {
     this.loading = true;
     this.symbol = "";
     this.timeframe = "";
-    injectChromeStyles(STYLE_ID28, CSS23, host.ownerDocument);
+    injectChromeStyles(STYLE_ID29, CSS23, host.ownerDocument);
     this.el = host.ownerDocument.createElement("div");
     this.el.className = "vela-watermark";
     this.el.dataset.velaScreenshot = "under";
     this.text = host.ownerDocument.createElement("span");
     this.replayLine = host.ownerDocument.createElement("span");
     this.replayLine.className = "vela-watermark-replay";
-    this.replayText = host.ownerDocument.createTextNode(textOf(this.i18n(), TEXT35.replay));
+    this.replayText = host.ownerDocument.createTextNode(textOf(this.i18n(), TEXT36.replay));
     this.replayLine.append(icons.iconEl("replay", host.ownerDocument), this.replayText);
     this.el.append(this.text, this.replayLine);
     host.appendChild(this.el);
@@ -53560,12 +53905,12 @@ var Watermark = class {
     this.symbol = symbol;
     this.timeframe = timeframe;
     const i18n = this.i18n();
-    this.text.textContent = symbol ? textOf(i18n, TEXT35.mark, { symbol: parseSymbol(symbol).ticker, timeframe: timeframeLabel(timeframe, i18n) }) : "";
+    this.text.textContent = symbol ? textOf(i18n, TEXT36.mark, { symbol: parseSymbol(symbol).ticker, timeframe: timeframeLabel(timeframe, i18n) }) : "";
     this.fit();
   }
   /** Re-read the mark and the replay line in the chart's language. */
   relocalize() {
-    this.replayText.data = textOf(this.i18n(), TEXT35.replay);
+    this.replayText.data = textOf(this.i18n(), TEXT36.replay);
     this.update(this.symbol, this.timeframe);
   }
   /** Measure the text at the cap and shrink it to the price pane's width. */
@@ -53586,7 +53931,7 @@ var CONTROLS_BOTTOM_PX = TIME_AXIS_H2 + 12;
 var CLUSTER_H2 = 24;
 var CLUSTER_PILL2 = "rgba(0,0,0,0.65)";
 var CLUSTER_LEFT_CSS = "calc((100% + var(--vela-toolbar-gutter, 0px) - var(--vela-scale-gutter, 0px)) / 2)";
-var TEXT36 = {
+var TEXT37 = {
   zoomOut: msg("widget.cellControls.zoomOut", "Zoom out"),
   zoomIn: msg("widget.cellControls.zoomIn", "Zoom in"),
   restoreLayout: msg("widget.cellControls.restoreLayout", "Restore layout"),
@@ -53594,7 +53939,7 @@ var TEXT36 = {
   resetChart: msg("widget.cellControls.resetChart", "Reset chart"),
   dragToMove: msg("widget.cellControls.dragToMove", "Drag to move chart")
 };
-var STYLE_ID29 = "vela-cell-controls";
+var STYLE_ID30 = "vela-cell-controls";
 var CSS24 = css.css`@layer vela.chrome {
 
 .vela-cc-btn{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:none;border-radius:${t.t.radius.sm};background:transparent;line-height:0;font-size:12px;color:${t.t.fg.muted};cursor:pointer;}
@@ -53634,7 +53979,7 @@ var CellControls = class {
       if (this.dragging) return;
       this.setNear(false);
     };
-    injectChromeStyles(STYLE_ID29, CSS24, host.ownerDocument);
+    injectChromeStyles(STYLE_ID30, CSS24, host.ownerDocument);
     this.glider = new Glider(deps.chart);
     this.root = host.ownerDocument.createElement("div");
     Object.assign(this.root.style, {
@@ -53662,11 +54007,11 @@ var CellControls = class {
     const multi = this.deps.multiCell();
     const maximized = multi && this.deps.isMaximized();
     if (multi && !maximized) this.root.appendChild(this.makeGrip());
-    this.root.appendChild(this.button("minus", TEXT36.zoomOut, () => this.glider.zoom(ZOOM_OUT)));
-    this.root.appendChild(this.button("plus", TEXT36.zoomIn, () => this.glider.zoom(ZOOM_IN)));
+    this.root.appendChild(this.button("minus", TEXT37.zoomOut, () => this.glider.zoom(ZOOM_OUT)));
+    this.root.appendChild(this.button("plus", TEXT37.zoomIn, () => this.glider.zoom(ZOOM_IN)));
     if (multi) {
       this.root.appendChild(
-        this.button(maximized ? "restore" : "maximize", maximized ? TEXT36.restoreLayout : TEXT36.maximizeChart, () => this.deps.toggleMaximize(), {
+        this.button(maximized ? "restore" : "maximize", maximized ? TEXT37.restoreLayout : TEXT37.maximizeChart, () => this.deps.toggleMaximize(), {
           // The maximized state reads as an inverse chip (white-on-dark, dark-on-light),
           // the same active-state affordance as a collapsed pane's expand button.
           selected: maximized
@@ -53674,7 +54019,7 @@ var CellControls = class {
       );
     }
     this.root.appendChild(
-      this.button("reset", TEXT36.resetChart, () => {
+      this.button("reset", TEXT37.resetChart, () => {
         this.glider.stop();
         this.deps.reset();
       })
@@ -53704,7 +54049,7 @@ var CellControls = class {
   makeGrip() {
     const b = this.host.ownerDocument.createElement("button");
     b.type = "button";
-    b.title = this.t(TEXT36.dragToMove);
+    b.title = this.t(TEXT37.dragToMove);
     b.setAttribute("aria-label", b.title);
     b.className = "vela-cc-btn vela-cc-grip";
     b.innerHTML = icons.icon("grip");
@@ -54032,12 +54377,14 @@ var WidgetHistory = class {
 };
 
 // src/workspace/ChartCell.ts
-var TEXT37 = {
+var TEXT38 = {
   regularHours: msg("workspace.settings.regularHours", "Regular hours (RTH)"),
   extendedHours: msg("workspace.settings.extendedHours", "Extended hours (ETH)"),
+  allHours: msg("workspace.settings.allHours", "All hours"),
   extendedColor: msg("workspace.settings.extendedColor", "Extended hours"),
   premarketColor: msg("workspace.settings.premarketColor", "Pre-market"),
   postmarketColor: msg("workspace.settings.postmarketColor", "Post-market"),
+  overnightColor: msg("workspace.settings.overnightColor", "Overnight"),
   tradingSession: msg("workspace.settings.tradingSession", "Trading session"),
   session: msg("workspace.settings.session", "Session"),
   advanced: msg("workspace.settings.advanced", "Advanced"),
@@ -54123,6 +54470,11 @@ var ChartCell = class {
     /** Latched: the symbol's extended tape wraps midnight (an overnight roll market) —
      *  one extended-hours shading phase instead of the pre/post split. */
     this.sessionOvernightFlag = false;
+    /** Latched: the symbol declares an all-hours tape (`session_all`) — the third session
+     *  choice is offered. Without it a stored `all` session shows the extended tape. */
+    this.sessionAllFlag = false;
+    /** Latched: that tape has hours outside the extended one to shade (the Overnight swatch). */
+    this.sessionAllShadeFlag = false;
     /** The current symbol's metadata, shared by the pickers and quick entry. */
     this.timeframeMetadata = null;
     this.timeframeChoicesRevision = 0;
@@ -54236,8 +54588,8 @@ var ChartCell = class {
       this.syncStatuslineColors();
       this.syncPlotOverlayTokens();
     });
-    this.inner.on("theme:changed", (t34) => {
-      this.appTheme = t34;
+    this.inner.on("theme:changed", (t35) => {
+      this.appTheme = t35;
       this.syncPlotOverlayTokens();
     });
     this.syncPlotOverlayTokens();
@@ -54419,9 +54771,20 @@ var ChartCell = class {
   get sessionAvailable() {
     return this.sessionAvailableFlag;
   }
-  /** This cell's shown session (`regular` when unset — the provider default). */
+  /** Does this cell's symbol declare an all-hours tape (the `all` session choice)?
+   *  Asynchronous like {@link sessionAvailable}, and only ever true alongside it. */
+  get sessionAllAvailable() {
+    return this.sessionAllFlag;
+  }
+  /** This cell's chosen session (`regular` when unset — the provider default). */
   get session() {
     return normalizeSession(this.state.session) ?? "regular";
+  }
+  /** The session actually on screen: a chosen `all` on a symbol that declares no
+   *  all-hours tape is the extended one (the choice itself is kept for a symbol that does). */
+  get shownSession() {
+    const session = this.session;
+    return session === "all" && !this.sessionAllFlag ? "extended" : session;
   }
   /** Switch this cell's shown session in place (a reload — RTH and ETH are different bars). */
   setSession(session) {
@@ -54473,16 +54836,21 @@ var ChartCell = class {
       }
       if (this.state.symbol !== symbol) return;
       const available = typeof si?.session === "string" && si.session !== "" && si.session !== "24x7";
-      const overnight = parseSessionSpec(si)?.overnight === true;
+      const spec = parseSessionSpec(si);
+      const overnight = spec?.overnight === true;
+      const all = available && declaresAllSession(si);
+      const allShade = all && spec?.all !== void 0;
       const zone = typeof si?.timezone === "string" && si.timezone !== "" ? si.timezone : void 0;
       const zoneChanged = zone !== this.exchangeZone;
       if (zoneChanged) {
         this.exchangeZone = zone;
         this.applyTimezone();
       }
-      if (available !== this.sessionAvailableFlag || overnight !== this.sessionOvernightFlag || zoneChanged) {
+      if (available !== this.sessionAvailableFlag || overnight !== this.sessionOvernightFlag || all !== this.sessionAllFlag || allShade !== this.sessionAllShadeFlag || zoneChanged) {
         this.sessionAvailableFlag = available;
         this.sessionOvernightFlag = overnight;
+        this.sessionAllFlag = all;
+        this.sessionAllShadeFlag = allShade;
         this.deps.onMarketChanged(this.id);
         this.pushSettingsSections();
       }
@@ -54502,8 +54870,8 @@ var ChartCell = class {
     const resolved3 = chart.data.resolve(symbol);
     const provider = resolved3 ? chart.data.providerInstance(resolved3.provider) : void 0;
     const providerInfo = provider?.info?.();
-    const providerHasTicks = providerInfo?.supportedTimeframes?.some((t34) => isTickTimeframe(t34)) === true;
-    const siList = si?.timeframes?.list?.map((t34) => chartTimeframeOf(t34)).filter((t34) => t34 !== null);
+    const providerHasTicks = providerInfo?.supportedTimeframes?.some((t35) => isTickTimeframe(t35)) === true;
+    const siList = si?.timeframes?.list?.map((t35) => chartTimeframeOf(t35)).filter((t35) => t35 !== null);
     const siFinestMs = si?.timeframes?.finest !== void 0 ? timeframeMs(si.timeframes.finest) : NaN;
     const siHasTicks = si?.timeframes?.ticks === true || si?.["has_ticks"] === true;
     return async (tf) => {
@@ -54539,13 +54907,13 @@ var ChartCell = class {
     const metadata = this.timeframeMetadata;
     const symbol = this.symbol;
     if (!chart || metadata?.symbol !== symbol) return;
-    const session = this.session;
+    const session = this.shownSession;
     const revision = ++this.timeframeChoicesRevision;
     const isAvailable = this.timeframeAvailabilityFor(chart, symbol, metadata.info, session);
     const next = [];
     for (const tf of this.deps.timeframes?.() ?? []) {
       if (!await isAvailable(tf)) next.push(tf);
-      if (revision !== this.timeframeChoicesRevision || this.inner !== chart || this.metadataProbeSymbol !== symbol || this.session !== session) return;
+      if (revision !== this.timeframeChoicesRevision || this.inner !== chart || this.metadataProbeSymbol !== symbol || this.shownSession !== session) return;
     }
     const previous = this.unavailableTimeframes();
     if (next.length === previous.length && next.every((v, i) => v === previous[i])) return;
@@ -54568,7 +54936,7 @@ var ChartCell = class {
     if (!isCurrent()) return void 0;
     const info = await chart.data.symbolInfo(symbol).catch(() => void 0);
     if (!isCurrent()) return void 0;
-    const isAvailable = this.timeframeAvailabilityFor(chart, symbol, info, market.session ?? "regular");
+    const isAvailable = this.timeframeAvailabilityFor(chart, symbol, info, effectiveSession(market.session ?? "regular", info));
     const available = await isAvailable(tf);
     return isCurrent() ? available : void 0;
   }
@@ -54583,7 +54951,7 @@ var ChartCell = class {
     const requestedSpan = Math.max(this.state.bars ?? 1e3, this.rangeBars) * timeframeMs(this.timeframe);
     const fallbackSpan = Number.isFinite(requestedSpan) ? Math.max(3 * 864e5, requestedSpan) : 3 * 864e5;
     const range = chart.getVisibleRange() ?? { from: now2 - fallbackSpan, to: now2 };
-    this.sessionShading.track(chart.data, symbol, { session: this.session, timeframe: this.timeframe, range });
+    this.sessionShading.track(chart.data, symbol, { session: this.shownSession, timeframe: this.timeframe, range });
   }
   /** The session-shade colors live in the renderer CONFIG (persisted with it, edited
    *  live by the dialog swatch) — the cell only proxies them into its settings rows. */
@@ -54599,9 +54967,10 @@ var ChartCell = class {
   /**
    * (Re)contribute this cell's settings-dialog sections: status line parts, the
    * per-cell fetch depth, the watermark toggle, and — only while the cell's symbol
-   * HAS sessions — the Trading session group (RTH/ETH switch + the session shading
-   * colors: pre/post-market on day-split tapes, one extended-hours swatch on
-   * overnight roll markets) inside the Symbol tab. Bars/watermark/titles are
+   * HAS sessions — the Trading session group (RTH/ETH switch, with All hours on a
+   * symbol that declares that tape, + the session shading colors: pre/post-market on
+   * day-split tapes, joined by Overnight when the all-hours tape adds hours to shade,
+   * one extended-hours swatch on overnight roll markets) inside the Symbol tab. Bars/watermark/titles are
    * persistable cell state; a depth-only reload is silent, so mark dirty here.
    * Re-run whenever a gate changes (the dialog reads the sections on open).
    */
@@ -54611,7 +54980,7 @@ var ChartCell = class {
     const shadeRows = this.sessionOvernightFlag ? [
       {
         kind: "color",
-        label: TEXT37.extendedColor,
+        label: TEXT38.extendedColor,
         id: "extended-color",
         get: () => this.sessionShadeColor("extendedColor"),
         set: (v) => this.setSessionShadeColor("extendedColor", v)
@@ -54619,46 +54988,56 @@ var ChartCell = class {
     ] : [
       {
         kind: "color",
-        label: TEXT37.premarketColor,
+        label: TEXT38.premarketColor,
         id: "premarket-color",
         get: () => this.sessionShadeColor("premarketColor"),
         set: (v) => this.setSessionShadeColor("premarketColor", v)
       },
       {
         kind: "color",
-        label: TEXT37.postmarketColor,
+        label: TEXT38.postmarketColor,
         id: "postmarket-color",
         get: () => this.sessionShadeColor("postmarketColor"),
         set: (v) => this.setSessionShadeColor("postmarketColor", v)
-      }
+      },
+      ...this.sessionAllShadeFlag ? [
+        {
+          kind: "color",
+          label: TEXT38.overnightColor,
+          id: "overnight-color",
+          get: () => this.sessionShadeColor("overnightColor"),
+          set: (v) => this.setSessionShadeColor("overnightColor", v)
+        }
+      ] : []
     ];
     const sessionSection = {
-      title: TEXT37.tradingSession,
+      title: TEXT38.tradingSession,
       id: "trading-session",
       placement: "symbol",
       rows: [
         {
           kind: "select",
-          label: TEXT37.session,
+          label: TEXT38.session,
           id: "session",
           options: [
-            ["regular", TEXT37.regularHours],
-            ["extended", TEXT37.extendedHours]
+            ["regular", TEXT38.regularHours],
+            ["extended", TEXT38.extendedHours],
+            ...this.sessionAllFlag ? [["all", TEXT38.allHours]] : []
           ],
-          get: () => this.session === "extended" ? "extended" : "regular",
-          set: (v) => this.setSession(v === "extended" ? "extended" : "regular")
+          get: () => this.shownSession,
+          set: (v) => this.setSession(normalizeSession(v) ?? "regular")
         },
         ...shadeRows
       ]
     };
     const advanced = {
-      title: TEXT37.advanced,
+      title: TEXT38.advanced,
       id: "advanced",
       placement: "end",
       rows: [
         {
           kind: "select",
-          label: TEXT37.barsToFetch,
+          label: TEXT38.barsToFetch,
           id: "bars",
           options: ["500", "1000", "2000", "5000", "10000", "20000", "50000", "60000", "80000", "100000"],
           get: () => String(this.state.bars ?? 1e3),
@@ -54671,13 +55050,13 @@ var ChartCell = class {
       ]
     };
     const timezoneSection = {
-      title: TEXT37.timeZone,
+      title: TEXT38.timeZone,
       id: "time-zone",
       placement: "symbol",
       rows: [
         {
           kind: "select",
-          label: TEXT37.timeZoneRow,
+          label: TEXT38.timeZoneRow,
           id: "zone",
           options: timezoneMenuRows(this.deps.timezone(), chart.i18n).map((r) => [r.value, r.label]),
           get: () => {
@@ -54689,20 +55068,20 @@ var ChartCell = class {
       ]
     };
     const watermarkSection = {
-      title: TEXT37.watermark,
+      title: TEXT38.watermark,
       id: "watermark",
       placement: "symbol",
       rows: [
         {
           kind: "toggle",
-          label: TEXT37.symbolWatermark,
+          label: TEXT38.symbolWatermark,
           id: "visible",
           get: () => this.watermarkOn,
           set: (v) => this.setWatermarkVisible(v)
         },
         {
           kind: "toggle",
-          label: TEXT37.replayWatermark,
+          label: TEXT38.replayWatermark,
           id: "replay",
           get: () => this.replayWatermarkOn,
           set: (v) => this.setReplayWatermarkVisible(v)
@@ -54713,10 +55092,10 @@ var ChartCell = class {
     if (this.statusline) {
       const sl = this.statusline;
       sections.push({
-        title: TEXT37.statusLine,
+        title: TEXT38.statusLine,
         id: "status-line",
         rows: [
-          { kind: "heading", label: TEXT37.statusLineParts, id: "parts" },
+          { kind: "heading", label: TEXT38.statusLineParts, id: "parts" },
           {
             kind: "toggle",
             label: STATUSLINE_PART_LABELS.name,
@@ -54745,17 +55124,17 @@ var ChartCell = class {
             get: () => sl.partVisible("change"),
             set: (v) => this.setStatuslinePart("change", v)
           },
-          { kind: "heading", label: TEXT37.indicators, id: "indicators" },
+          { kind: "heading", label: TEXT38.indicators, id: "indicators" },
           {
             kind: "toggle",
-            label: TEXT37.indicatorTitles,
+            label: TEXT38.indicatorTitles,
             id: "indicator-titles",
             get: () => this.indicatorTitlesOn,
             set: (v) => this.setIndicatorTitlesVisible(v)
           },
           {
             kind: "toggle",
-            label: TEXT37.indicatorValues,
+            label: TEXT38.indicatorValues,
             id: "indicator-values",
             get: () => this.indicatorValuesOn,
             set: (v) => this.setIndicatorValuesVisible(v)
@@ -54872,7 +55251,7 @@ var ChartCell = class {
   /** The workspace timeframe choices the cell's current symbol cannot serve. */
   unavailableTimeframes() {
     const unavailable = this.unavailableTfs;
-    return unavailable?.symbol === this.symbol && unavailable.session === this.session ? unavailable.choices : [];
+    return unavailable?.symbol === this.symbol && unavailable.session === this.shownSession ? unavailable.choices : [];
   }
   /** The style ids the symbol's data cannot draw — greyed in the style pickers. Empty while
    *  the symbol's facts are unknown. */
@@ -54931,7 +55310,7 @@ var ChartCell = class {
     const to = chartTimeframeOf(e.default) ?? chartTimeframeOf(e.finest);
     const again = this.fallback !== null && this.fallback.symbol === e.symbol && this.fallback.timeframe === e.timeframe;
     if (to === null || again || to === e.timeframe || timeframeMs(to) === timeframeMs(e.timeframe)) {
-      this.deps.toast(textOf(i18n, TEXT37.unavailable, { symbol, timeframe: asked }), "error", 6e3);
+      this.deps.toast(textOf(i18n, TEXT38.unavailable, { symbol, timeframe: asked }), "error", 6e3);
       return;
     }
     this.fallback = { symbol: e.symbol, timeframe: to };
@@ -54941,7 +55320,7 @@ var ChartCell = class {
     void chart.setMarket({ timeframe: to, bars: this.state.bars });
     this.projectMarket(e.symbol, to);
     this.deps.onMarketChanged(this.id);
-    this.deps.toast(textOf(i18n, TEXT37.unavailableFallback, { symbol, timeframe: asked, shown: timeframeLabel(to, i18n) }), "info", 5e3);
+    this.deps.toast(textOf(i18n, TEXT38.unavailableFallback, { symbol, timeframe: asked, shown: timeframeLabel(to, i18n) }), "info", 5e3);
   }
   /** Applied live (renderer feature) — no reload. */
   setPriceStyle(style) {
@@ -55117,7 +55496,7 @@ var ChartCell = class {
       ...this.supportedNatives().map((n) => ({
         name: n.title,
         ...nativeAliases(n.type, this.inner?.i18n),
-        category: textOf(this.inner?.i18n, TEXT37.builtIn),
+        category: textOf(this.inner?.i18n, TEXT38.builtIn),
         native: true,
         nativeType: n.type,
         beta: n.beta
@@ -55725,8 +56104,8 @@ var WorkspaceReplay = class {
     const cells = this.host.cells();
     let next = Infinity;
     for (const c of cells) {
-      const t34 = c.chart.replay.state.nextTime;
-      if (t34 != null) next = Math.min(next, barClose(t34, c.chart.market.timeframe));
+      const t35 = c.chart.replay.state.nextTime;
+      if (t35 != null) next = Math.min(next, barClose(t35, c.chart.market.timeframe));
     }
     if (!Number.isFinite(next)) return false;
     this.stepping = true;
@@ -55734,8 +56113,8 @@ var WorkspaceReplay = class {
       for (const c of cells) {
         const tf = c.chart.market.timeframe;
         for (let n = 0; n < MAX_BARS_PER_STEP; n += 1) {
-          const t34 = c.chart.replay.state.nextTime;
-          if (t34 == null || barClose(t34, tf) > next) break;
+          const t35 = c.chart.replay.state.nextTime;
+          if (t35 == null || barClose(t35, tf) > next) break;
           if (!c.chart.replay.step()) break;
         }
       }
@@ -56140,10 +56519,10 @@ var SplitterLayer = class {
     this.container.appendChild(el);
     return el;
   }
-  place(el, axis, index, css36) {
+  place(el, axis, index, css37) {
     el.dataset.axis = axis;
     el.dataset.index = String(index);
-    el.style.cssText = `position:absolute;z-index:30;${css36}`;
+    el.style.cssText = `position:absolute;z-index:30;${css37}`;
   }
   onDown(el, e) {
     const axis = el.dataset.axis;
@@ -56234,7 +56613,7 @@ var GAP_PX = 2;
 var POOL_CAP = 16;
 var TIME_AXIS_H4 = 22;
 var ALERT_CAP = 50;
-var STYLE_ID30 = "vela-workspace";
+var STYLE_ID31 = "vela-workspace";
 var CSS25 = css.css`@layer vela.chrome {
 
 .vela-workspace { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; background: ${t.t.bg}; }
@@ -56326,7 +56705,7 @@ function declaredOrder(cells) {
   }
   return names.filter((n) => !/^\d+$/.test(n));
 }
-var TEXT38 = {
+var TEXT39 = {
   syncSymbol: msg("workspace.sync.symbol", "Symbol"),
   syncInterval: msg("workspace.sync.interval", "Interval"),
   syncCrosshair: msg("workspace.sync.crosshair", "Crosshair"),
@@ -56621,7 +57000,7 @@ var VelaWorkspace = class {
     this.order = boot?.charts ? boot.charts.map((c) => c.id) : declaredOrder(opts.cells);
     const bootActive = boot?.activeCellId ?? null;
     const doc = hostEl.ownerDocument;
-    injectChromeStyles(STYLE_ID30, CSS25, doc);
+    injectChromeStyles(STYLE_ID31, CSS25, doc);
     this.root = doc.createElement("div");
     this.root.className = "vela-workspace";
     theme.ensureUIHost(this.root, resolveTheme(opts.theme));
@@ -56843,7 +57222,7 @@ var VelaWorkspace = class {
         this.bottombar?.setActiveRange(preset.id);
       },
       onTimezone: (zone) => this.setTimezone(zone),
-      // RTH/ETH acts on the ACTIVE cell (like the range chips): sessions
+      // RTH/ETH/ALL acts on the ACTIVE cell (like the range chips): sessions
       // are a per-chart market dimension, not a shell preference.
       onSession: (session) => this.active.setSession(session),
       onSettingsClick: () => this.active.chart.renderer.openSettings()
@@ -57370,12 +57749,12 @@ var VelaWorkspace = class {
    */
   setTheme(theme$1) {
     if (this.destroyed) return;
-    const t34 = resolveTheme(theme$1);
+    const t35 = resolveTheme(theme$1);
     this.opts.theme = theme$1;
-    theme.ensureUIHost(this.root, t34);
-    this.drawToolbar?.setTheme(t34);
-    if (this.attributionMark) applyAttributionMarkTheme(this.attributionMark, t34.background);
-    for (const cell of this.cellsById.values()) cell.chart.setTheme(t34);
+    theme.ensureUIHost(this.root, t35);
+    this.drawToolbar?.setTheme(t35);
+    if (this.attributionMark) applyAttributionMarkTheme(this.attributionMark, t35.background);
+    for (const cell of this.cellsById.values()) cell.chart.setTheme(t35);
   }
   // ── layout ──────────────────────────────────────────────────
   get layout() {
@@ -57472,7 +57851,7 @@ var VelaWorkspace = class {
     } else {
       delete this.root.dataset.fullscreen;
       doc.defaultView?.removeEventListener("keydown", this.onFullscreenEscape, true);
-      this.toastHost.hideIf(this.t(TEXT38.fullscreenHint));
+      this.toastHost.hideIf(this.t(TEXT39.fullscreenHint));
       const panel = this.fullscreenPanel;
       this.fullscreenPanel = null;
       if (panel && this.dock.openId === null) this.dock.toggle(panel, true);
@@ -57483,7 +57862,7 @@ var VelaWorkspace = class {
   toggleFullscreen() {
     const on = !this.fullscreenOn;
     this.setFullscreen(on);
-    if (on && this.fullscreenOn) this.toastHost.show(this.t(TEXT38.fullscreenHint), "info");
+    if (on && this.fullscreenOn) this.toastHost.show(this.t(TEXT39.fullscreenHint), "info");
   }
   /** Whether this Esc belongs to something other than full screen. */
   escapeIsSpent(ev) {
@@ -57637,7 +58016,7 @@ var VelaWorkspace = class {
     this.objectTree.setSymbol(cell.symbol);
     this.dock.onChart(cell.chart);
     this.bottombar?.setActiveRange(cell.activeRangeId);
-    this.bottombar?.setSession({ session: cell.session, enabled: cell.sessionAvailable });
+    this.bottombar?.setSession({ session: cell.shownSession, enabled: cell.sessionAvailable, all: cell.sessionAllAvailable });
     this.projectTimezone();
     this.indicatorPicker?.sync();
     this.glider.stop();
@@ -57945,9 +58324,9 @@ var VelaWorkspace = class {
     chart.on("priceStyle:change", ({ from, to }) => this.events.emit("cell:priceStyle", { id: cell.id, from, to }));
     chart.on("alert", (alert) => {
       const source = [parseSymbol(cell.symbol).ticker || cell.symbol, timeframeLabel(cell.timeframe, this.localeState), alert.indicator].filter(Boolean).join(" ");
-      this.alerts.unshift({ cellId: cell.id, source, title: alert.title ?? this.t(TEXT38.alert), message: alert.message, time: alert.time });
+      this.alerts.unshift({ cellId: cell.id, source, title: alert.title ?? this.t(TEXT39.alert), message: alert.message, time: alert.time });
       if (this.alerts.length > this.alertCap) this.alerts.pop();
-      toast.toast(alert.title ?? this.t(TEXT38.alert), { description: this.t(TEXT38.alertToastDescription, { source, message: alert.message }), icon: "bell" });
+      toast.toast(alert.title ?? this.t(TEXT39.alert), { description: this.t(TEXT39.alertToastDescription, { source, message: alert.message }), icon: "bell" });
       this.topbar.setAlertCount(this.alerts.length);
     });
     chart.on("drawing:favorites", ({ favorites }) => {
@@ -58029,7 +58408,7 @@ var VelaWorkspace = class {
     chart.on("drawing:selected", ({ ids }) => this.drawingSelections.set(cell, ids.length));
     chart.on("viewport:changed", (range) => this.propagateViewport(cell.id, range));
     chart.renderer.onConfigChanged(() => this.propagateStylePrefs(cell.id));
-    chart.on("theme:changed", (t34) => this.setTheme(t34));
+    chart.on("theme:changed", (t35) => this.setTheme(t35));
     chart.on("pane:changed", () => {
       if (cell.id === this.activeId) this.syncMobileMaximize();
     });
@@ -58615,7 +58994,7 @@ var VelaWorkspace = class {
     this.mobileBar?.setSymbol(cell.symbol);
     this.mobileBar?.setTimeframe(cell.timeframe);
     this.objectTree.setSymbol(cell.symbol);
-    this.bottombar?.setSession({ session: cell.session, enabled: cell.sessionAvailable });
+    this.bottombar?.setSession({ session: cell.shownSession, enabled: cell.sessionAvailable, all: cell.sessionAllAvailable });
     this.projectTimezone();
     this.bottombar?.setActiveRange(cell.activeRangeId);
   }
@@ -58789,7 +59168,7 @@ var VelaWorkspace = class {
       onPriceStyle: (id) => this.active.setPriceStyle(id),
       panels: () => has("panels") ? [...this.dock.list()] : [],
       onTogglePanel: (id) => this.dock.toggle(id),
-      ...has("alerts") ? { alerts: () => this.alerts.map((a) => ({ title: this.t(TEXT38.alertDrawerTitle, { source: a.source, title: a.title }), message: a.message, time: a.time })) } : {},
+      ...has("alerts") ? { alerts: () => this.alerts.map((a) => ({ title: this.t(TEXT39.alertDrawerTitle, { source: a.source, title: a.title }), message: a.message, time: a.time })) } : {},
       // Actions placed on the bottom bar (left-aligned by default) have their stop
       // there — only the menu-placed ones land in the drawer, or they would appear
       // twice: left (primary) ones with the primary rows, right ones at the end.
@@ -58833,10 +59212,10 @@ var VelaWorkspace = class {
   /** The layout SYNC switches (the topbar dropdown and the mobile drawer list the same). */
   syncRows() {
     return [
-      { id: "symbol", label: this.t(TEXT38.syncSymbol), checked: this.syncOpts.symbol === true },
-      { id: "timeframe", label: this.t(TEXT38.syncInterval), checked: this.syncOpts.timeframe === true },
-      { id: "crosshair", label: this.t(TEXT38.syncCrosshair), checked: this.syncOpts.crosshair === true },
-      { id: "style", label: this.t(TEXT38.syncStyle), checked: this.syncOpts.style === true }
+      { id: "symbol", label: this.t(TEXT39.syncSymbol), checked: this.syncOpts.symbol === true },
+      { id: "timeframe", label: this.t(TEXT39.syncInterval), checked: this.syncOpts.timeframe === true },
+      { id: "crosshair", label: this.t(TEXT39.syncCrosshair), checked: this.syncOpts.crosshair === true },
+      { id: "style", label: this.t(TEXT39.syncStyle), checked: this.syncOpts.style === true }
     ];
   }
   openTimezoneDrawer() {
@@ -58864,8 +59243,8 @@ var VelaWorkspace = class {
     this.alertsMenu?.destroy();
     const items = this.alerts.length ? this.alerts.map((a, i) => ({
       id: String(i),
-      label: sliceGraphemes(this.t(TEXT38.alertRow, { source: a.source, time: eventTimeText(a.time, this.localeState), title: a.title, message: a.message }), ALERT_ROW_MAX)
-    })) : [{ id: "none", label: this.t(TEXT38.noAlerts), disabled: true }];
+      label: sliceGraphemes(this.t(TEXT39.alertRow, { source: a.source, time: eventTimeText(a.time, this.localeState), title: a.title, message: a.message }), ALERT_ROW_MAX)
+    })) : [{ id: "none", label: this.t(TEXT39.noAlerts), disabled: true }];
     this.alertsMenu = new dropdownMenu.DropdownMenu({
       host: this.root,
       items,
@@ -58900,8 +59279,8 @@ var VelaWorkspace = class {
     this.screenshotKeyOff = this.keymap.register({
       id: "chart.screenshot",
       keys: "mod+alt+s",
-      label: ov ? ov.label : TEXT38.screenshot,
-      category: TEXT38.categoryChart,
+      label: ov ? ov.label : TEXT39.screenshot,
+      category: TEXT39.categoryChart,
       run: ov ? () => this.runOverride(ov) : () => this.downloadScreenshot()
     });
   }
@@ -58911,8 +59290,8 @@ var VelaWorkspace = class {
     this.fullscreenKeyOff = this.keymap.register({
       id: "chart.fullscreen",
       keys: "alt+enter",
-      label: TEXT38.fullscreen,
-      category: TEXT38.categoryChart,
+      label: TEXT39.fullscreen,
+      category: TEXT39.categoryChart,
       run: (ev) => {
         if (!ev.repeat) this.toggleFullscreen();
       }
@@ -58922,12 +59301,12 @@ var VelaWorkspace = class {
   registerDefaultKeys() {
     this.registerScreenshotKey();
     this.registerFullscreenKey();
-    this.keymap.register({ id: "chart.reset-view", keys: "alt+r", label: TEXT38.resetView, category: TEXT38.categoryChart, run: () => this.active.resetView() });
+    this.keymap.register({ id: "chart.reset-view", keys: "alt+r", label: TEXT39.resetView, category: TEXT39.categoryChart, run: () => this.active.resetView() });
     this.keymap.register({
       id: "chart.toggle-log",
       keys: "alt+l",
-      label: TEXT38.toggleLog,
-      category: TEXT38.categoryChart,
+      label: TEXT39.toggleLog,
+      category: TEXT39.categoryChart,
       run: () => {
         const next = !this.active.chart.renderer.get("logScale");
         if (next && this.active.chart.renderer.get("scaleMode") !== "price") this.active.chart.renderer.set("scaleMode", "price");
@@ -58937,20 +59316,20 @@ var VelaWorkspace = class {
     this.keymap.register({
       id: "chart.toggle-percent",
       keys: "alt+p",
-      label: TEXT38.togglePercent,
-      category: TEXT38.categoryChart,
+      label: TEXT39.togglePercent,
+      category: TEXT39.categoryChart,
       run: () => {
         const nextPct = this.active.chart.renderer.get("scaleMode") !== "percent";
         if (nextPct && this.active.chart.renderer.get("logScale")) this.active.chart.renderer.set("logScale", false);
         this.active.chart.renderer.set("scaleMode", nextPct ? "percent" : "price");
       }
     });
-    this.keymap.register({ id: "drawings.trendline", keys: "alt+t", label: TEXT38.trendline, category: TEXT38.categoryDrawings, run: () => this.active.chart.drawings.setTool("trendline") });
+    this.keymap.register({ id: "drawings.trendline", keys: "alt+t", label: TEXT39.trendline, category: TEXT39.categoryDrawings, run: () => this.active.chart.drawings.setTool("trendline") });
     this.keymap.register({
       id: "drawings.hline-cursor",
       keys: "alt+h",
-      label: TEXT38.hlineCursor,
-      category: TEXT38.categoryDrawings,
+      label: TEXT39.hlineCursor,
+      category: TEXT39.categoryDrawings,
       run: () => {
         const c = this.active;
         if (c.lastCrossTime != null && c.lastCrossPrice != null) c.chart.drawings.add("hline", { anchors: [{ time: c.lastCrossTime, price: c.lastCrossPrice }] });
@@ -58959,30 +59338,30 @@ var VelaWorkspace = class {
     this.keymap.register({
       id: "drawings.vline-cursor",
       keys: "alt+v",
-      label: TEXT38.vlineCursor,
-      category: TEXT38.categoryDrawings,
+      label: TEXT39.vlineCursor,
+      category: TEXT39.categoryDrawings,
       run: () => {
         const c = this.active;
         if (c.lastCrossTime != null && c.lastCrossPrice != null) c.chart.drawings.add("vline", { anchors: [{ time: c.lastCrossTime, price: c.lastCrossPrice }] });
       }
     });
-    this.keymap.register({ id: "history.undo", keys: ["mod+z"], label: TEXT38.undo, category: TEXT38.categoryEdit, run: () => this.active.history.undo() });
-    this.keymap.register({ id: "history.redo", keys: ["mod+y", "mod+shift+z"], label: TEXT38.redo, category: TEXT38.categoryEdit, run: () => this.active.history.redo() });
-    this.keymap.register({ id: "view.zoom-in", keys: "mod+arrowup", label: TEXT38.zoomIn, category: TEXT38.categoryChart, run: () => this.glider.zoom(ZOOM_IN) });
-    this.keymap.register({ id: "view.zoom-out", keys: "mod+arrowdown", label: TEXT38.zoomOut, category: TEXT38.categoryChart, run: () => this.glider.zoom(ZOOM_OUT) });
-    this.keymap.register({ id: "view.pan-left", keys: "mod+arrowleft", label: TEXT38.panLeft, category: TEXT38.categoryChart, run: () => this.active.chart.panBy(-PAN_FAST) });
-    this.keymap.register({ id: "view.pan-right", keys: "mod+arrowright", label: TEXT38.panRight, category: TEXT38.categoryChart, run: () => this.active.chart.panBy(PAN_FAST) });
+    this.keymap.register({ id: "history.undo", keys: ["mod+z"], label: TEXT39.undo, category: TEXT39.categoryEdit, run: () => this.active.history.undo() });
+    this.keymap.register({ id: "history.redo", keys: ["mod+y", "mod+shift+z"], label: TEXT39.redo, category: TEXT39.categoryEdit, run: () => this.active.history.redo() });
+    this.keymap.register({ id: "view.zoom-in", keys: "mod+arrowup", label: TEXT39.zoomIn, category: TEXT39.categoryChart, run: () => this.glider.zoom(ZOOM_IN) });
+    this.keymap.register({ id: "view.zoom-out", keys: "mod+arrowdown", label: TEXT39.zoomOut, category: TEXT39.categoryChart, run: () => this.glider.zoom(ZOOM_OUT) });
+    this.keymap.register({ id: "view.pan-left", keys: "mod+arrowleft", label: TEXT39.panLeft, category: TEXT39.categoryChart, run: () => this.active.chart.panBy(-PAN_FAST) });
+    this.keymap.register({ id: "view.pan-right", keys: "mod+arrowright", label: TEXT39.panRight, category: TEXT39.categoryChart, run: () => this.active.chart.panBy(PAN_FAST) });
     const indOv = this.indicatorsOverride;
     if (indOv && topbarHas(this.topbarComp, "indicators")) {
-      this.keymap.register({ id: "indicators.open", keys: "/", label: indOv.label, category: TEXT38.categoryIndicators, run: () => this.runOverride(indOv) });
+      this.keymap.register({ id: "indicators.open", keys: "/", label: indOv.label, category: TEXT39.categoryIndicators, run: () => this.runOverride(indOv) });
     } else if (this.indicatorPicker) {
-      this.keymap.register({ id: "indicators.open", keys: "/", label: TEXT38.openIndicators, category: TEXT38.categoryIndicators, run: () => this.indicatorPicker?.open() });
+      this.keymap.register({ id: "indicators.open", keys: "/", label: TEXT39.openIndicators, category: TEXT39.categoryIndicators, run: () => this.indicatorPicker?.open() });
     }
     this.keymap.register({
       id: "help.shortcuts",
       keys: "?",
-      label: TEXT38.showShortcuts,
-      category: TEXT38.categoryHelp,
+      label: TEXT39.showShortcuts,
+      category: TEXT39.categoryHelp,
       run: () => {
         this.shortcutsHelp ?? (this.shortcutsHelp = new ShortcutsHelp(this.keymap, this.root, (open) => this.trackDialog(open), () => this.localeState, { symbolMenuFromKey: this.symbolMenuFromKey }));
         this.shortcutsHelp.open();
