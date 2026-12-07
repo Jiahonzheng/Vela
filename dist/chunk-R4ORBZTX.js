@@ -1,4 +1,4 @@
-import { icon, iconAt, SESSION_PRE, SESSION_POST, SESSION_OVERNIGHT, NEUTRAL, INFO, WARNING, BULLISH, BEARISH, CATEGORICAL, isVariableDurationTimeframe, timeframeToMs, matchSeriesAdapter, isDataUnavailableError, chartTypes, chartType, priceStyleApplies, rendererLayers, SecondClock, clockCorrection, isSameBar, isNewerBar, closedBarIndex, shownPriceStyle, isLineLikeSeries, seriesShownOn, foldBaseModulation, pinPlotCanvas, registerChartType, stableSeriesId, rendererDefaults, DataUnavailableError, dataUnavailableMessage, beginPlotFrame, readableText, normalizeTimezone, settingsRowVisible, normalizeSettingsRow, TIMEZONES, tzMenuLabel, injectChromeStyles, reportDrawingError, getDrawingType, deserializeDrawing, reviveDrawing, shownOnTimeframe, Magnifier, TextLabel, namedFontSize, Callout, labelLineHeight, TEXT_FRAME_INSET, TEXT_FRAME_RISE, resetDrawingSettings, applyToolDefaults, captureToolDefaults, contrastColor, parseColor, registerNativeIndicator, ACCENT, DrawingController, nativeIndicatorEntry, sameBarValues, nativeIndicatorEntries, nativeInstanceChannel, SERIES_LINE, CHIP_PLATE, CROSSHAIR, TRADE_EXIT, TRADE_SHORT, TRADE_LONG, extendEndpoints, dashPattern, autoFontSize, iconMarkup, settingsRowValueKeys, measureLines, RegressionChannel, FixedRangeVolumeProfile, DEFAULT_DRAWING_COLOR, usableShapes, shapeContext, SLATE_DEEP, SLATE, SegmentDrawing, ArrowMark, GlyphStamp, RadialFib, FibSpiral, DedekindTessellation, MachFigure, GannSquare, FibRatios, MeasureBox, PositionTool, AnchoredVwap, PriceActionZone, Liquidity, PatternDrawing, Comment, PriceNote, Signpost, Note, PriceLabel, Box, TrendLine, GANN_SQUARE_ARCS, magnifierTimeframeLabel, isTransparentStrokeColor, effectiveFillColor, lineSegmentIntersection, VALID_FILL, INVALID_FILL, TEXT_SIZE_OPTIONS, LINE_STYLE_OPTIONS, GLYPH_OPTIONS, STAMP_SIZE_OPTIONS, magnifierTimeframesBelow, DEDEKIND_CURVATURE_OPTIONS, MACH_NUMBER_OPTIONS, MACH_WAVE_COUNT_OPTIONS, createDrawing, parseMultiValue, seriesInScale, tickerModifierIds, uprightLineAngle, clonePlain, FibRetracement, FIB_PRESETS, matchFibPreset, FibLevels, timeframeBandOf, TIMEFRAME_BANDS, svg24, inputVisible, priceUnits, priceInUnit, priceFromUnit, svg24Solid, joinMultiValue, shapeFontSize, textAngle, DIRECTION_OPTIONS, MAX_EMBED_DEPTH } from './chunk-ZR65VNAE.js';
+import { icon, iconAt, SESSION_PRE, SESSION_POST, SESSION_OVERNIGHT, NEUTRAL, INFO, WARNING, BULLISH, BEARISH, CATEGORICAL, isVariableDurationTimeframe, timeframeToMs, matchSeriesAdapter, isDataUnavailableError, chartTypes, chartType, priceStyleApplies, rendererLayers, SecondClock, clockCorrection, isSameBar, isNewerBar, closedBarIndex, shownPriceStyle, isLineLikeSeries, seriesShownOn, foldBaseModulation, pinPlotCanvas, registerChartType, stableSeriesId, rendererDefaults, DataUnavailableError, dataUnavailableMessage, beginPlotFrame, readableText, normalizeTimezone, settingsRowVisible, normalizeSettingsRow, TIMEZONES, tzMenuLabel, injectChromeStyles, reportDrawingError, getDrawingType, deserializeDrawing, reviveDrawing, shownOnTimeframe, Magnifier, TextLabel, namedFontSize, Callout, labelLineHeight, TEXT_FRAME_INSET, TEXT_FRAME_RISE, resetDrawingSettings, applyToolDefaults, captureToolDefaults, contrastColor, parseColor, registerNativeIndicator, ACCENT, DrawingController, nativeIndicatorEntry, sameBarValues, nativeIndicatorEntries, nativeInstanceChannel, SERIES_LINE, CHIP_PLATE, CROSSHAIR, TRADE_EXIT, TRADE_SHORT, TRADE_LONG, extendEndpoints, dashPattern, autoFontSize, iconMarkup, settingsRowValueKeys, measureLines, RegressionChannel, FixedRangeVolumeProfile, DEFAULT_DRAWING_COLOR, usableShapes, shapeContext, SLATE_DEEP, SLATE, SegmentDrawing, ArrowMark, GlyphStamp, RadialFib, FibSpiral, DedekindTessellation, MachFigure, GannSquare, FibRatios, MeasureBox, PositionTool, AnchoredVwap, PriceActionZone, Liquidity, PatternDrawing, Comment, PriceNote, Signpost, Note, PriceLabel, Box, TrendLine, GANN_SQUARE_ARCS, magnifierTimeframeLabel, isTransparentStrokeColor, effectiveFillColor, lineSegmentIntersection, VALID_FILL, INVALID_FILL, TEXT_SIZE_OPTIONS, LINE_STYLE_OPTIONS, GLYPH_OPTIONS, STAMP_SIZE_OPTIONS, magnifierTimeframesBelow, DEDEKIND_CURVATURE_OPTIONS, MACH_NUMBER_OPTIONS, MACH_WAVE_COUNT_OPTIONS, createDrawing, parseMultiValue, seriesInScale, tickerModifierIds, uprightLineAngle, clonePlain, FibRetracement, FIB_PRESETS, matchFibPreset, FibLevels, timeframeBandOf, TIMEFRAME_BANDS, svg24, inputVisible, priceUnits, priceInUnit, priceFromUnit, svg24Solid, joinMultiValue, shapeFontSize, textAngle, DIRECTION_OPTIONS, MAX_EMBED_DEPTH } from './chunk-RD3I22C7.js';
 import { msg, withValues, sourceText, textOf, upperCase, englishTranslator, tickDecimals, ENGLISH_FORMAT, LocaleState, pickLocalization, localizeNumberText, sliceGraphemes, zoneOffsetMs, textSegmenter } from './chunk-QFAGOXE7.js';
 import { DARK_CHART, LIGHT_CHART, applyTheme } from '@luxalgo/vela-ui/theme';
 import { announceSurface } from '@luxalgo/vela-ui/surface-events';
@@ -182,6 +182,15 @@ var RendererControl = class {
   openIndicatorSettings(indicatorId) {
     this.renderer.openIndicatorSettings?.(indicatorId);
     return this;
+  }
+  /**
+   * Wire the HOST-CONTRIBUTED settings surfaces (the shells route the plugin registry
+   * through this; see `registerIndicatorSettings`). Silent on a renderer without the
+   * seam — every indicator keeps the built-in dialog there, same graceful degradation
+   * as {@link setLegendActions}.
+   */
+  setIndicatorSettingsOpener(opener) {
+    this.renderer.setIndicatorSettingsOpener?.(opener);
   }
   /**
    * Export the current chart as a PNG data URL, or null if the active renderer
@@ -3868,6 +3877,8 @@ var InputsUI = class {
     this.legendActions = null;
     /** Host-contributed callout bubbles, resolved PER ROW at render time (see setLegendCallouts). */
     this.legendCallouts = null;
+    /** Host opener of an indicator's settings, asked before the dialog opens (see setSettingsOpener). */
+    this.settingsOpener = null;
     /** Chrome-tooltip disposers, per row id — a tip open at removal must not outlive its row. */
     this.rowTips = /* @__PURE__ */ new Map();
     /** Same, for the contributed extras only (rebuilt independently by setLegendActions). */
@@ -3984,6 +3995,14 @@ var InputsUI = class {
    *  no-op for an unknown id. */
   openSettingsFor(id) {
     if (this.rows.has(id)) this.openDialog(id);
+  }
+  /**
+   * Let the host open an indicator's settings itself: the opener is asked each time the
+   * gear, a double-click on the row or {@link openSettingsFor} would open the dialog,
+   * and `true` means it showed a surface of its own. `null` restores the dialog for all.
+   */
+  setSettingsOpener(opener) {
+    this.settingsOpener = opener;
   }
   /** Attach a themed chrome tooltip to a control, recording its disposer under `id`. */
   tip(store, id, anchor, text, wrap2 = false) {
@@ -4710,7 +4729,9 @@ var InputsUI = class {
   }
   openDialog(id) {
     const row2 = this.rows.get(id);
-    if (row2) this.inputsDialog.open(row2);
+    if (!row2) return;
+    if (this.settingsOpener?.(id)) return;
+    this.inputsDialog.open(row2);
   }
   /** Idle legend-row fill — a translucent wash of the chart background, so the title keeps
    *  contrast when candles reach it without laying a solid block over the plot. */
@@ -21649,6 +21670,8 @@ var NativeRenderer = class {
     this.legendCalloutsProvider = null;
     /** Host override of the legend's fold toggle — held here so a remount re-applies it. */
     this.legendOverviewAction = null;
+    /** Host opener of indicator settings — held here so a rebuild of the legend re-wires it. */
+    this.indicatorSettingsOpener = null;
     // ── keyboard navigation / accessibility (item 11) ──
     this.keyboard = null;
     this.keyboardEnabled = true;
@@ -23049,6 +23072,7 @@ var NativeRenderer = class {
     this.inputsUI.setLegendActions(this.legendActionsProvider);
     this.inputsUI.setLegendCallouts(this.legendCalloutsProvider);
     this.inputsUI.setLegendOverviewAction(this.legendOverviewAction);
+    this.inputsUI.setSettingsOpener(this.indicatorSettingsOpener);
     this.inputsUI.setOnChange((c) => {
       for (const cb of this.inputChangeCbs) cb({ indicatorId: c.indicatorId, key: c.key, value: c.value, ...c.kind ? { kind: c.kind } : {} });
     });
@@ -23693,6 +23717,10 @@ var NativeRenderer = class {
   }
   openIndicatorSettings(indicatorId) {
     this.inputsUI?.openSettingsFor(indicatorId);
+  }
+  setIndicatorSettingsOpener(opener) {
+    this.indicatorSettingsOpener = opener;
+    this.inputsUI?.setSettingsOpener(opener);
   }
   /**
    * Hide/show a mounted indicator. Hiding drops its model from the scene (so every paint path —
@@ -26782,7 +26810,8 @@ var EngineOrchestrator = class _EngineOrchestrator {
       let idx = bars.length - 1;
       while (idx > 0 && bars[idx].time > carried.right) idx -= 1;
       const from = bars[Math.max(0, idx - (carriedCount - 1))].time;
-      this.renderer.setVisibleRange({ from, to: Math.max(carried.right, bars[idx].time + 1) });
+      const to = Math.min(Math.max(carried.right, bars[idx].time + 1), bars[bars.length - 1].time + 1);
+      this.renderer.setVisibleRange({ from, to });
     }
     const carry = replayCarry && !replayCarry.cancelled ? replayCarry : null;
     const carryFrom = carry ? carry.revealedEnd - this.barIntervalMs() : 0;

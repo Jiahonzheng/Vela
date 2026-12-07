@@ -1,4 +1,4 @@
-import { BEARISH, BULLISH, registerRendererLayer, registerNativeIndicator, unregisterNativeIndicator, unregisterRendererLayer, parseColor2, parseColor, beginPlotFrame } from './chunk-ZR65VNAE.js';
+import { BEARISH, BULLISH, registerRendererLayer, registerNativeIndicator, unregisterNativeIndicator, unregisterRendererLayer, parseColor2, parseColor, beginPlotFrame } from './chunk-RD3I22C7.js';
 export { iconMarkup, registerIcon } from '@luxalgo/vela-ui/icons';
 
 // src/heatmap/grid.ts
@@ -492,6 +492,8 @@ var HeatFramer = class {
     this.xmap = new Float32Array(0);
     this.ymap = new Float32Array(0);
     this.xRuns = new Int32Array(0);
+    /** The frame's columns that are followed by a stretch without one (see `compute`). */
+    this.breaks = [];
   }
   /** Let go of the window and the buffers (the heatmap they were for is gone). */
   reset() {
@@ -518,7 +520,19 @@ var HeatFramer = class {
     if (i1 < i0) return null;
     const maxSide = Math.max(256, input.maxSide);
     const slotX = (t) => coords.logicalToX(coords.timeToLogical(t) - 0.5) * dpr;
-    const spanX = Math.min(wPx, slotX(grid.endAt(i1, coords.barInterval))) - Math.max(0, slotX(grid.timeAt(i0)));
+    const breaks = this.breaks;
+    breaks.length = 0;
+    let emptyPx = 0;
+    for (let i = i0; i <= i1 && i < last; i += 1) {
+      const end = grid.endAt(i, coords.barInterval);
+      const next = grid.timeAt(i + 1);
+      if (!(end < next)) continue;
+      breaks.push(i);
+      if (i === i1) continue;
+      const width = Math.min(wPx, slotX(next)) - Math.max(0, slotX(end));
+      if (width > 0) emptyPx += width;
+    }
+    const spanX = Math.min(wPx, slotX(grid.endAt(i1, coords.barInterval))) - Math.max(0, slotX(grid.timeAt(i0))) - emptyPx;
     const acrossPx = Number.isFinite(spanX) ? Math.max(1, Math.min(wPx, Math.ceil(spanX))) : wPx;
     let level = 0;
     while (Math.ceil((i1 - i0 + 1) / 2 ** level) + 1 > Math.max(2, Math.min(acrossPx, maxSide))) level += 1;
@@ -550,10 +564,7 @@ var HeatFramer = class {
     const ymap = this.ymap;
     xmap.fill(-1, 0, wPx * 2);
     const gx = input.gap[0] * dpr;
-    for (let b = bv0; b <= bv1; b += 1) {
-      const g0 = Math.max(b * 2 ** level, first);
-      const g1 = Math.min((b + 1) * 2 ** level - 1, last);
-      if (g1 < g0) continue;
+    const place = (c, g0, g1) => {
       let x0 = slotX(grid.timeAt(g0));
       let x1 = slotX(grid.endAt(g1, coords.barInterval));
       if (gx > 0 && x1 - x0 > gx * 3) {
@@ -565,11 +576,24 @@ var HeatFramer = class {
       let pb = Math.min(wPx, Math.round(x1));
       if (pb <= pa && x1 > x0 && pa < wPx && x1 > 0) pb = pa + 1;
       const width = Math.max(1, x1 - x0);
-      const c = b - win.b0;
       for (let px = pa; px < pb; px += 1) {
         xmap[px * 2] = c + Math.min(0.999, Math.max(0, (px + 0.5 - x0) / width));
         xmap[px * 2 + 1] = width;
       }
+    };
+    let br = 0;
+    for (let b = bv0; b <= bv1; b += 1) {
+      const g0 = Math.max(b * 2 ** level, first);
+      const g1 = Math.min((b + 1) * 2 ** level - 1, last);
+      if (g1 < g0) continue;
+      const c = b - win.b0;
+      while (br < breaks.length && breaks[br] < g0) br += 1;
+      let from = g0;
+      for (; br < breaks.length && breaks[br] < g1; br += 1) {
+        place(c, from, breaks[br]);
+        from = breaks[br] + 1;
+      }
+      place(c, from, g1);
     }
     const xRuns = this.xRuns;
     let xRunCount = 0;
@@ -1246,12 +1270,12 @@ var CanvasHeatPainter = class {
     }
     const cellIndex = this.cellIndex;
     const cellBand = this.cellBand;
-    if (this.cellRx.length < cols) {
-      this.cellRx = new Float64Array(cols);
-      this.cellRy = new Float64Array(cols);
-      this.cellReach = new Float64Array(cols);
-      this.cellIrx = new Float64Array(cols);
-      this.cellIry = new Float64Array(cols);
+    if (this.cellRx.length < xRunCount) {
+      this.cellRx = new Float64Array(xRunCount);
+      this.cellRy = new Float64Array(xRunCount);
+      this.cellReach = new Float64Array(xRunCount);
+      this.cellIrx = new Float64Array(xRunCount);
+      this.cellIry = new Float64Array(xRunCount);
     }
     const cellRx = this.cellRx;
     const cellRy = this.cellRy;
@@ -1271,11 +1295,11 @@ var CanvasHeatPainter = class {
     const reaching = widest >= 3;
     if (reaching && this.rowInk.length < wPx) this.rowInk = new Float64Array(wPx);
     const rowInk = reaching ? this.rowInk : null;
-    const inkEllipse = (off, xa, xb, lo, hi, c, dy, color, alpha) => {
-      const rx = cellRx[c];
-      const irx = cellIrx[c];
-      const iry = cellIry[c];
-      const least = rx < cellRy[c] ? rx : cellRy[c];
+    const inkEllipse = (off, run, xa, xb, lo, hi, c, dy, color, alpha) => {
+      const rx = cellRx[run];
+      const irx = cellIrx[run];
+      const iry = cellIry[run];
+      const least = rx < cellRy[run] ? rx : cellRy[run];
       const band = ELLIPSE_FEATHER > 1 / least ? ELLIPSE_FEATHER : 1 / least;
       const reach = ELLIPSE_EDGE + 0.5 * band;
       const core = ELLIPSE_EDGE - 0.5 * band;
@@ -1385,17 +1409,17 @@ var CanvasHeatPainter = class {
           cellIndex[c] = t * (LUT_SIZE - 1) + 0.5 | 0;
           const strength = rampStrength(scale, t);
           if (rowPx < 3) {
-            cellReach[c] = Infinity;
+            cellReach[i] = Infinity;
             continue;
           }
           const rx = Math.max(0.75, 0.5 * xmap[xRuns[i * 3 + 1] * 2 + 1] * ellipseWidth(strength));
           const ry = Math.max(ELLIPSE_MIN_RADIUS, 0.5 * rowPx * ellipseHeight(strength));
-          cellRx[c] = rx;
-          cellRy[c] = ry;
-          cellIrx[c] = 1 / rx;
-          cellIry[c] = 1 / ry;
+          cellRx[i] = rx;
+          cellRy[i] = ry;
+          cellIrx[i] = 1 / rx;
+          cellIry[i] = 1 / ry;
           const least = rx < ry ? rx : ry;
-          cellReach[c] = ry * (ELLIPSE_EDGE + 0.5 * (ELLIPSE_FEATHER > 1 / least ? ELLIPSE_FEATHER : 1 / least));
+          cellReach[i] = ry * (ELLIPSE_EDGE + 0.5 * (ELLIPSE_FEATHER > 1 / least ? ELLIPSE_FEATHER : 1 / least));
         }
       }
       if (bands) bands.fill(NO_BAND, off, off + wPx);
@@ -1406,12 +1430,12 @@ var CanvasHeatPainter = class {
         if (bands) bands.fill(cellBand[c], off + xa, off + xb);
         const idx = cellIndex[c];
         if (idx < 0) continue;
-        if (Math.abs(dy) >= cellReach[c]) continue;
+        if (Math.abs(dy) >= cellReach[i]) continue;
         const color = lut[lutOff + idx];
-        if (cellReach[c] !== Infinity) {
+        if (cellReach[i] !== Infinity) {
           if (xmap[xa * 2 + 1] < 3) {
-            const irx = cellIrx[c];
-            const iry = cellIry[c];
+            const irx = cellIrx[i];
+            const iry = cellIry[i];
             const qy = dy * iry;
             const qy2 = qy * qy;
             const gy = qy * iry;
@@ -1432,7 +1456,7 @@ var CanvasHeatPainter = class {
           }
           const lo = i > 0 && xRuns[i * 3 - 1] === xa ? xRuns[i * 3 - 2] : xa;
           const hi = i + 1 < xRunCount && xRuns[i * 3 + 4] === xb ? xRuns[i * 3 + 5] : xb;
-          inkEllipse(off, xa, xb, lo, hi, c, dy, color, src[(lutOff + idx) * 4 + 3]);
+          inkEllipse(off, i, xa, xb, lo, hi, c, dy, color, src[(lutOff + idx) * 4 + 3]);
           continue;
         }
         if (xb - xa < FILL_FROM) for (let x = off + xa; x < off + xb; x += 1) buf[x] = color;

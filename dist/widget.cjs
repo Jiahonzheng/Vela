@@ -2813,7 +2813,8 @@ function legendInfoOf(h) {
     id: h.id,
     title: h.title,
     ...h.source !== void 0 ? { source: h.source } : {},
-    ...h.language !== void 0 ? { language: h.language } : {}
+    ...h.language !== void 0 ? { language: h.language } : {},
+    ...h.nativeType !== void 0 ? { nativeType: h.nativeType } : {}
   };
 }
 function legendActionsProviderFor(chart, context) {
@@ -2823,6 +2824,21 @@ function legendActionsProviderFor(chart, context) {
     if (!handle) return [];
     const info = legendInfoOf(handle);
     return legendActions().filter((d) => !d.when || d.when(info)).map((d) => ({ id: d.id, icon: d.icon, tooltip: textOf(chart.i18n, d.tooltip), run: () => d.run(context(), legendInfoOf(find() ?? handle)) }));
+  };
+}
+var indicatorSettingsRegistry = /* @__PURE__ */ new Map();
+function indicatorSettings() {
+  return [...indicatorSettingsRegistry.values()].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+}
+function indicatorSettingsOpenerFor(chart, context) {
+  return (indicatorId) => {
+    const handle = chart.indicators().find((h) => h.id === indicatorId);
+    if (!handle) return false;
+    const info = legendInfoOf(handle);
+    const surface = indicatorSettings().find((d) => !d.when || d.when(info));
+    if (!surface) return false;
+    surface.open(context(), info);
+    return true;
   };
 }
 var calloutRegistry = /* @__PURE__ */ new Map();
@@ -21336,7 +21352,8 @@ var EngineOrchestrator = class _EngineOrchestrator {
       let idx = bars.length - 1;
       while (idx > 0 && bars[idx].time > carried.right) idx -= 1;
       const from = bars[Math.max(0, idx - (carriedCount - 1))].time;
-      this.renderer.setVisibleRange({ from, to: Math.max(carried.right, bars[idx].time + 1) });
+      const to = Math.min(Math.max(carried.right, bars[idx].time + 1), bars[bars.length - 1].time + 1);
+      this.renderer.setVisibleRange({ from, to });
     }
     const carry = replayCarry && !replayCarry.cancelled ? replayCarry : null;
     const carryFrom = carry ? carry.revealedEnd - this.barIntervalMs() : 0;
@@ -23612,6 +23629,15 @@ var RendererControl = class {
     return this;
   }
   /**
+   * Wire the HOST-CONTRIBUTED settings surfaces (the shells route the plugin registry
+   * through this; see `registerIndicatorSettings`). Silent on a renderer without the
+   * seam — every indicator keeps the built-in dialog there, same graceful degradation
+   * as {@link setLegendActions}.
+   */
+  setIndicatorSettingsOpener(opener) {
+    this.renderer.setIndicatorSettingsOpener?.(opener);
+  }
+  /**
    * Export the current chart as a PNG data URL, or null if the active renderer
    * doesn't support it (warns). DOM overlays (tables, legend) are not included.
    */
@@ -25637,6 +25663,8 @@ var InputsUI = class {
     this.legendActions = null;
     /** Host-contributed callout bubbles, resolved PER ROW at render time (see setLegendCallouts). */
     this.legendCallouts = null;
+    /** Host opener of an indicator's settings, asked before the dialog opens (see setSettingsOpener). */
+    this.settingsOpener = null;
     /** Chrome-tooltip disposers, per row id — a tip open at removal must not outlive its row. */
     this.rowTips = /* @__PURE__ */ new Map();
     /** Same, for the contributed extras only (rebuilt independently by setLegendActions). */
@@ -25753,6 +25781,14 @@ var InputsUI = class {
    *  no-op for an unknown id. */
   openSettingsFor(id) {
     if (this.rows.has(id)) this.openDialog(id);
+  }
+  /**
+   * Let the host open an indicator's settings itself: the opener is asked each time the
+   * gear, a double-click on the row or {@link openSettingsFor} would open the dialog,
+   * and `true` means it showed a surface of its own. `null` restores the dialog for all.
+   */
+  setSettingsOpener(opener) {
+    this.settingsOpener = opener;
   }
   /** Attach a themed chrome tooltip to a control, recording its disposer under `id`. */
   tip(store, id, anchor, text, wrap2 = false) {
@@ -26479,7 +26515,9 @@ var InputsUI = class {
   }
   openDialog(id) {
     const row2 = this.rows.get(id);
-    if (row2) this.inputsDialog.open(row2);
+    if (!row2) return;
+    if (this.settingsOpener?.(id)) return;
+    this.inputsDialog.open(row2);
   }
   /** Idle legend-row fill — a translucent wash of the chart background, so the title keeps
    *  contrast when candles reach it without laying a solid block over the plot. */
@@ -43007,6 +43045,8 @@ var NativeRenderer = class {
     this.legendCalloutsProvider = null;
     /** Host override of the legend's fold toggle — held here so a remount re-applies it. */
     this.legendOverviewAction = null;
+    /** Host opener of indicator settings — held here so a rebuild of the legend re-wires it. */
+    this.indicatorSettingsOpener = null;
     // ── keyboard navigation / accessibility (item 11) ──
     this.keyboard = null;
     this.keyboardEnabled = true;
@@ -44407,6 +44447,7 @@ var NativeRenderer = class {
     this.inputsUI.setLegendActions(this.legendActionsProvider);
     this.inputsUI.setLegendCallouts(this.legendCalloutsProvider);
     this.inputsUI.setLegendOverviewAction(this.legendOverviewAction);
+    this.inputsUI.setSettingsOpener(this.indicatorSettingsOpener);
     this.inputsUI.setOnChange((c) => {
       for (const cb of this.inputChangeCbs) cb({ indicatorId: c.indicatorId, key: c.key, value: c.value, ...c.kind ? { kind: c.kind } : {} });
     });
@@ -45051,6 +45092,10 @@ var NativeRenderer = class {
   }
   openIndicatorSettings(indicatorId) {
     this.inputsUI?.openSettingsFor(indicatorId);
+  }
+  setIndicatorSettingsOpener(opener) {
+    this.indicatorSettingsOpener = opener;
+    this.inputsUI?.setSettingsOpener(opener);
   }
   /**
    * Hide/show a mounted indicator. Hiding drops its model from the scene (so every paint path —
@@ -54676,6 +54721,7 @@ var ChartCell = class {
     this.inner.renderer.setLegendActions(legendActionsProviderFor(this.inner, () => deps.context()));
     this.inner.renderer.setLegendCallouts(legendCalloutsProviderFor(this.inner, () => deps.context()));
     this.inner.renderer.setDrawingActions(drawingActionsProviderFor(this.inner, () => deps.context()));
+    this.inner.renderer.setIndicatorSettingsOpener(indicatorSettingsOpenerFor(this.inner, () => deps.context()));
     if (this.inner.renderer.supports("historyChords")) this.inner.renderer.set("historyChords", false);
     this.history.onChart(this.inner);
     this.inner.renderer.onConfigChanged(() => {

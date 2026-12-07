@@ -1,5 +1,5 @@
-import { a as SymbolDescriptor, D as DataProvider, W as WallClock, V as VisibleRangePreset, M as MarketSession } from './DataProvider-BqExFXCi.js';
-import { S as ScriptingEngine, T as TopbarComposition, a as SidebarComposition, V as Vela } from './contributions-iYwi7APd.js';
+import { a as SymbolDescriptor, D as DataProvider, W as WallClock, V as VisibleRangePreset, M as MarketSession } from './DataProvider-m9BUBpii.js';
+import { S as ScriptingEngine, T as TopbarComposition, a as SidebarComposition, V as Vela } from './contributions-BMkYsqXq.js';
 import { M as MessageLike, T as Translator } from './types-BHpzcb34.js';
 
 /** The linkable dimensions. `crosshair` mirrors the pointer time onto same-group
