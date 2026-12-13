@@ -1,4 +1,4 @@
-import { M as MessageLike, T as Translator, m as TextDirection, b as LocalizationOptions } from './types-BHpzcb34.cjs';
+import { M as MessageLike, T as Translator, m as TextDirection, b as LocalizationOptions } from './types-BHpzcb34.js';
 import { ThemeSettings, UiTheme } from '@luxalgo/vela-ui/theme';
 
 /**
@@ -13,6 +13,8 @@ type Millis = number;
 /** A single price bar. `time` is the bar's open time in epoch ms. */
 interface OHLCV {
     time: Millis;
+    /** Exclusive end of this bar in epoch ms, when the source supplies it. */
+    closeTime?: Millis;
     open: number;
     high: number;
     low: number;

@@ -1,4 +1,4 @@
-import { K as Millis, aW as InputSchema, aR as IndicatorMeta, S as SymbolInfo, i as PriceStyle, O as OHLCV, B as BarRange, I as InputValue, s as IndicatorModel, r as MoveTarget, d as MarketDataFeed, D as DataProvider, P as ProviderInfo, a as SymbolDescriptor, Z as ProviderCapabilities, bh as PaneAxis, bG as SeriesSpec, aL as Fill, a4 as Background, bs as PriceLine, ar as DrawingLine, ak as DrawingBox, aq as DrawingLabel, av as DrawingPolyline, as as DrawingLinefill, aD as DrawingTable, b as VisibleRange, U as Unsubscribe, m as IndicatorStatus, h as SerializedDrawing, n as SymbolFacts, e as VelaTheme, X as DrawingTypeKey, Q as SnapMode, at as DrawingMode, F as MarkClickEvent, j as IChartRenderer, R as RendererCapabilities, u as LegendActionView, v as DrawingActionView, w as LegendCalloutView, C as CrosshairEvent, y as ClickEvent, A as AxisLongPressEvent, H as DataWindowReadout, f as SymbolPickerFn, W as WallClock, cm as PaneInfo, aG as DrawingsOption, ay as DrawingSeriesGateway, cn as DrawingToolDefaults, co as DrawingToolTemplate, g as Drawing, aw as DrawingReadoutRow, aB as DrawingSnapSource, z as TimelineMark, E as MarkGroup, c as VelaOptions, a0 as AddIndicatorOptions, bg as MarketSwitch, $ as MarketSnapshot, V as VisibleRangePreset } from './DataProvider-BcXnztbL.cjs';
+import { K as Millis, aW as InputSchema, aR as IndicatorMeta, S as SymbolInfo, i as PriceStyle, O as OHLCV, B as BarRange, I as InputValue, s as IndicatorModel, r as MoveTarget, d as MarketDataFeed, D as DataProvider, P as ProviderInfo, a as SymbolDescriptor, Z as ProviderCapabilities, bh as PaneAxis, bG as SeriesSpec, aL as Fill, a4 as Background, bs as PriceLine, ar as DrawingLine, ak as DrawingBox, aq as DrawingLabel, av as DrawingPolyline, as as DrawingLinefill, aD as DrawingTable, b as VisibleRange, U as Unsubscribe, m as IndicatorStatus, h as SerializedDrawing, n as SymbolFacts, e as VelaTheme, X as DrawingTypeKey, Q as SnapMode, at as DrawingMode, F as MarkClickEvent, j as IChartRenderer, R as RendererCapabilities, u as LegendActionView, v as DrawingActionView, w as LegendCalloutView, C as CrosshairEvent, y as ClickEvent, A as AxisLongPressEvent, H as DataWindowReadout, f as SymbolPickerFn, W as WallClock, cm as PaneInfo, aG as DrawingsOption, ay as DrawingSeriesGateway, cn as DrawingToolDefaults, co as DrawingToolTemplate, g as Drawing, aw as DrawingReadoutRow, aB as DrawingSnapSource, z as TimelineMark, E as MarkGroup, c as VelaOptions, a0 as AddIndicatorOptions, bg as MarketSwitch, $ as MarketSnapshot, V as VisibleRangePreset } from './DataProvider-C9Vjlx80.cjs';
 import { M as MessageLike, T as Translator, c as LocaleChangedEvent, b as LocalizationOptions } from './types-BHpzcb34.cjs';
 
 /**
@@ -837,12 +837,16 @@ interface ReplayState {
     playing: boolean;
     /** Open time (epoch ms) of the newest bar on screen; null when replay is off. */
     cursorTime: number | null;
+    /** Explicit close time of the cursor bar, if supplied by the data source. */
+    cursorCloseTime?: number;
     /** Bars still hidden to the right of the cursor. */
     remaining: number;
     /** Open time (epoch ms) of the next bar a step completes — the one forming tick by tick,
      *  else the next hidden one; null when nothing is left or replay is off. Lets a host
      *  keep several charts on one clock (see `VelaWorkspace.replay`). */
     nextTime: number | null;
+    /** Explicit close time of the next bar, if supplied by the data source. */
+    nextCloseTime?: number;
     /** Delay between two updates while playing (ms) — two bars, or two ticks with {@link ReplayControl.setTicks}. */
     intervalMs: number;
 }
@@ -854,6 +858,9 @@ interface ReplayStartOptions {
      * oldest bar the source serves).
      */
     from: number;
+    /** When set, bars with explicit close times are kept if they closed by this epoch ms.
+     *  For bars without a close time, `from` still sets the inclusive open-time cutoff. */
+    closedBy?: number;
 }
 /** Why a replay ended (`replay:end`). */
 type ReplayEndReason = 'stopped' | 'finished' | 'market';
@@ -897,6 +904,8 @@ interface ReplayController {
 interface ReplayBounds {
     first: number;
     last: number;
+    /** Explicit close time of the newest bar, if supplied by the data source. */
+    lastCloseTime?: number;
 }
 /**
  * The chart's bar-replay control surface (`chart.replay`) — sibling of `chart.data` /
@@ -1278,7 +1287,7 @@ interface VelaEventMap extends Record<string, unknown> {
         oldestTime: number;
         barsLoaded: number;
     };
-    /** Replay mode began (or seeked): the chart shows history up to `cursorTime`, `remaining` bars are hidden. */
+    /** Replay mode began or seeked. `cursorTime` is the newest visible bar's open or the requested replay clock when no bars are visible. */
     "replay:start": {
         cursorTime: number;
         remaining: number;

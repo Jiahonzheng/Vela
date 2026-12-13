@@ -34,7 +34,7 @@ function closedBarIndex(bars, bar) {
   return -1;
 }
 function sameBarValues(a, b) {
-  return a.time === b.time && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
+  return a.time === b.time && a.closeTime === b.closeTime && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
 }
 
 // src/core/model/series.ts

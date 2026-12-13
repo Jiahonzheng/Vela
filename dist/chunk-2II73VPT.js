@@ -1,4 +1,4 @@
-import { BEARISH, BULLISH, registerRendererLayer, registerNativeIndicator, unregisterNativeIndicator, unregisterRendererLayer, parseColor2, parseColor, beginPlotFrame } from './chunk-RD3I22C7.js';
+import { BEARISH, BULLISH, registerRendererLayer, registerNativeIndicator, unregisterNativeIndicator, unregisterRendererLayer, parseColor2, parseColor, beginPlotFrame } from './chunk-SIE6TXF2.js';
 export { iconMarkup, registerIcon } from '@luxalgo/vela-ui/icons';
 
 // src/heatmap/grid.ts

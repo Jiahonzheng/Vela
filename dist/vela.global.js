@@ -192,7 +192,7 @@ var Vela = (function (exports) {
     return -1;
   }
   function sameBarValues(a, b) {
-    return a.time === b.time && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
+    return a.time === b.time && a.closeTime === b.closeTime && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
   }
 
   // src/core/model/series.ts
@@ -11723,6 +11723,9 @@ ${STATIC_DECLS}
   var REFILL_MAX_MS = 6e4;
   var REFILL_MAX_ATTEMPTS = 8;
   var MIN_TICK_UPDATE_MS = 16;
+  function replayKeepsBar(bar, { from, closedBy }) {
+    return closedBy !== void 0 && bar.closeTime !== void 0 ? bar.closeTime <= closedBy : bar.time <= from;
+  }
   var EngineOrchestrator = class _EngineOrchestrator {
     constructor(container, renderer, feed, engines, config, dataControl) {
       this.renderer = renderer;
@@ -11746,8 +11749,8 @@ ${STATIC_DECLS}
       this.live = null;
       /**
        * The chart's bar VIEW — what the renderer, engines, and natives consume. With no bar
-       * transform active it IS {@link rawBars} (same reference, zero cost); under a transforming
-       * price style (Heikin Ashi) it's the derived series, index-aligned 1:1 with the raw one.
+       * transform or pending replay cut it aliases {@link rawBars}. A pending replay cut can
+       * limit the view to the closed prefix. A price transform derives a 1:1 view of those bars.
        */
       this.bars = [];
       /** The RAW market data, exactly as the feed served it — the source of truth. The `'bar'`
@@ -11795,6 +11798,8 @@ ${STATIC_DECLS}
       // ── bar replay: `rawBars` holds the history up to the cursor, the rest waits here ──
       /** Bars still hidden right of the replay cursor, oldest first; null ≡ replay off. */
       this.replayQueue = null;
+      /** The replay clock when the cut precedes the first bar's explicit close. */
+      this.replayEmptyClock = null;
       this.replayTimer = null;
       this.replayPlaying = false;
       this.replayIntervalMs = 1e3;
@@ -12177,6 +12182,7 @@ ${STATIC_DECLS}
      *  market the source refused (nothing would ever stream). */
     startLive() {
       if (!this.config.live || this.unavailableGen === this.generation) return;
+      if (this.replayCarrying && this.rawBars.length > this.bars.length) return;
       this.historyMissing = this.rawBars.length === 0 && !this.config.market.data?.length;
       this.live = new LiveSession(this.feed, this.config.market, (bar) => this.onBar(bar));
       this.live.start();
@@ -12260,7 +12266,9 @@ ${STATIC_DECLS}
           this.events.emit("replay:end", { reason: "market" });
         }
       }
-      const replayCarry = this.replayQueue && sameClock && this.rawBars.length > 0 ? { revealedEnd: this.rawBars[this.rawBars.length - 1].time + this.barIntervalMs(), playing: this.replayPlaying, cancelled: false } : pending && sameClock ? { revealedEnd: pending.revealedEnd, playing: pending.playing, cancelled: false } : null;
+      const cursor = this.rawBars[this.rawBars.length - 1];
+      const revealedEnd = cursor ? cursor.closeTime ?? cursor.time + this.barIntervalMs() : this.replayEmptyClock;
+      const replayCarry = this.replayQueue && sameClock && revealedEnd !== null ? { revealedEnd, playing: this.replayPlaying, cancelled: false } : pending && sameClock ? { revealedEnd: pending.revealedEnd, playing: pending.playing, cancelled: false } : null;
       if (pending) pending.cancelled = true;
       if (replayCarry) this.replayCarrying = replayCarry;
       if (replayCarry && this.replayQueue) {
@@ -12346,9 +12354,9 @@ ${STATIC_DECLS}
         this.renderer.setVisibleRange({ from, to });
       }
       const carry = replayCarry && !replayCarry.cancelled ? replayCarry : null;
-      const carryFrom = carry ? carry.revealedEnd - this.barIntervalMs() : 0;
-      const carryNow = carry != null && this.rawBars.length > 0 && carryFrom >= this.rawBars[0].time;
-      const replayBack = carryNow && this.resumeCarriedReplay(this.replayStart({ from: carryFrom }), carry);
+      const cut = carry ? { from: carry.revealedEnd - this.barIntervalMs(), closedBy: carry.revealedEnd } : null;
+      const carryNow = cut != null && this.rawBars.length > 0 && replayKeepsBar(this.rawBars[0], cut);
+      const replayBack = carry && cut && carryNow && this.resumeCarriedReplay(this.replayStart(cut), carry);
       if (!depthOnly && !replayBack) {
         this.restartNativeIndicators();
         this.restartChartTypeEngine();
@@ -12359,7 +12367,7 @@ ${STATIC_DECLS}
       if (identityChanged) {
         this.events.emit("market:changed", { symbol: m.symbol ?? "TEST", timeframe: m.timeframe ?? "60", prev: prev3 });
       }
-      if (carry && !carryNow) this.resumeCarriedReplay(this.replayStart({ from: carryFrom }), carry);
+      if (carry && cut && !carryNow) this.resumeCarriedReplay(this.replayStart(cut), carry);
     }
     /**
      * Restart every native indicator over the new market: a `NativeIndicatorContext`
@@ -12510,19 +12518,21 @@ ${STATIC_DECLS}
      * active chart-type engine is rebuilt without live data.
      */
     async replayStart(opts) {
-      if (this.rawBars.length === 0) {
+      const first2 = () => this.rawBars[0] ?? this.replayQueue?.[0];
+      let head = first2();
+      if (!head) {
         console.warn("[vela] chart.replay.start() ignored \u2014 the chart has no bars yet");
         return;
       }
       let gen = this.generation;
-      if (opts.from < this.rawBars[0].time) {
+      if (!replayKeepsBar(head, opts)) {
         await this.historyCompletePromise;
-        if (this.generation !== gen || this.rawBars.length === 0) return;
+        head = first2();
+        if (this.generation !== gen || !head) return;
       }
-      const oldest = this.rawBars[0].time;
-      if (opts.from < oldest && this.canHeal() && typeof this.feed.loadRange === "function") {
+      if (!replayKeepsBar(head, opts) && this.canHeal() && typeof this.feed.loadRange === "function") {
         const held = this.rawBars.length + (this.replayQueue?.length ?? 0);
-        const bars = held + Math.ceil((oldest - opts.from) / this.barIntervalMs()) + 1;
+        const bars = held + Math.max(1, Math.ceil((head.time - opts.from) / this.barIntervalMs())) + 1;
         const seek = this.replayQueue !== null;
         if (seek) this.endReplay(null, { restore: true, resume: false });
         this.replayDepth ?? (this.replayDepth = { bars: this.config.market.bars });
@@ -12538,8 +12548,8 @@ ${STATIC_DECLS}
       this.dropTickFetches();
       const tape = this.replayQueue ? [...this.rawBars, ...this.replayQueue] : this.rawBars;
       let cut = 0;
-      while (cut < tape.length && tape[cut].time <= opts.from) cut += 1;
-      cut = Math.max(1, cut);
+      while (cut < tape.length && replayKeepsBar(tape[cut], opts)) cut += 1;
+      if (cut === 0 && (opts.closedBy === void 0 || tape[0]?.closeTime === void 0)) cut = 1;
       if (cut >= tape.length) {
         console.warn("[vela] chart.replay.start() ignored \u2014 no bar opens after the requested time");
         return;
@@ -12548,10 +12558,12 @@ ${STATIC_DECLS}
       this.clearReplayTimer();
       if (!this.replayQueue) this.stopLive();
       this.replayQueue = tape.slice(cut);
+      this.replayEmptyClock = cut === 0 ? opts.closedBy ?? null : null;
       this.setBarSeries(tape.slice(0, cut));
       this.restartBarConsumers({ blank: true });
       if (wasPlaying) this.events.emit("replay:pause", void 0);
-      this.events.emit("replay:start", { cursorTime: tape[cut - 1].time, remaining: this.replayQueue.length });
+      const cursorTime = tape[cut - 1]?.time ?? this.replayEmptyClock ?? opts.from;
+      this.events.emit("replay:start", { cursorTime, remaining: this.replayQueue.length });
       this.prefetchTicks();
     }
     /** Reveal the next queued bar through the live-bar path — or complete the bar forming
@@ -12640,6 +12652,13 @@ ${STATIC_DECLS}
       if (carrying) {
         carrying.cancelled = true;
         this.replayCarrying = null;
+        if (this.rawBars.length > this.bars.length) {
+          this.setBarSeries(this.rawBars, { preserveView: true });
+          if (!this.switchingMarket && !this.replayLoading) {
+            this.restartBarConsumers({ blank: false });
+            this.startLive();
+          }
+        }
         this.events.emit("replay:end", { reason: "stopped" });
       }
       if (this.replayLoading) {
@@ -12659,20 +12678,24 @@ ${STATIC_DECLS}
     }
     replayState() {
       const active = this.replayQueue !== null;
+      const cursor = active ? this.rawBars[this.rawBars.length - 1] : void 0;
+      const next2 = this.replayForming?.bar ?? this.replayQueue?.[0];
       return {
         active: active || this.replayCarrying !== null,
         // a replay carried over a switch stays on while the new bars load
         playing: this.replayCarrying?.playing ?? this.replayPlaying,
-        cursorTime: active ? this.rawBars[this.rawBars.length - 1]?.time ?? null : null,
+        cursorTime: cursor?.time ?? null,
+        ...cursor?.closeTime === void 0 ? {} : { cursorCloseTime: cursor.closeTime },
         remaining: this.replayQueue?.length ?? 0,
-        nextTime: this.replayForming?.bar.time ?? this.replayQueue?.[0]?.time ?? null,
+        nextTime: next2?.time ?? null,
+        ...next2?.closeTime === void 0 ? {} : { nextCloseTime: next2.closeTime },
         intervalMs: this.replayIntervalMs
       };
     }
     replayBounds() {
-      const first2 = this.rawBars[0];
+      const first2 = this.rawBars[0] ?? this.replayQueue?.[0];
       const last2 = this.replayQueue?.[this.replayQueue.length - 1] ?? this.rawBars[this.rawBars.length - 1];
-      return first2 && last2 ? { first: first2.time, last: last2.time } : null;
+      return first2 && last2 ? { first: first2.time, last: last2.time, ...last2.closeTime === void 0 ? {} : { lastCloseTime: last2.closeTime } } : null;
     }
     scheduleReplayStep(delayMs = this.replayIntervalMs) {
       this.replayTimer = setTimeout(() => {
@@ -12795,6 +12818,7 @@ ${STATIC_DECLS}
     completeReveal(bar) {
       const queue = this.replayQueue;
       if (!queue) return;
+      this.replayEmptyClock = null;
       this.events.emit("replay:step", { cursorTime: bar.time, remaining: queue.length });
       if (queue.length === 0) this.endReplay("finished", { restore: true, resume: true });
     }
@@ -12855,6 +12879,7 @@ ${STATIC_DECLS}
       else this.replayForming = null;
       this.dropTickFetches();
       this.replayQueue = null;
+      this.replayEmptyClock = null;
       const depth = reason ? this.replayDepth : null;
       if (reason) this.replayDepth = null;
       if (depth) {
@@ -13098,10 +13123,17 @@ ${STATIC_DECLS}
      * (engines via `getBars`, natives, visible-range presets) reads `this.bars` — the view.
      */
     setBarSeries(raw, opts) {
+      const carry = this.replayQueue ? null : this.replayCarrying;
+      let shown = raw;
+      if (carry && raw.some((bar) => bar.closeTime !== void 0 && bar.closeTime > carry.revealedEnd)) {
+        const cut = { from: carry.revealedEnd - this.barIntervalMs(), closedBy: carry.revealedEnd };
+        shown = raw.slice(0, raw.findIndex((bar) => !replayKeepsBar(bar, cut)));
+      }
+      const preserveView = shown !== raw && this.bars.length === 0 ? false : opts?.preserveView;
       this.rawBars = raw;
-      this.bars = this.barTransform ? this.barTransform.full(raw) : raw;
+      this.bars = this.barTransform ? this.barTransform.full(shown) : shown;
       this.renderer.setBars(this.bars, {
-        preserveView: opts?.preserveView,
+        preserveView,
         variableDuration: isVariableDurationTimeframe(this.config.market.timeframe ?? "")
       });
       if (!opts?.clearing && this.bars.length > 0) this.endLoad();
@@ -13654,6 +13686,7 @@ ${STATIC_DECLS}
       this.resolveHistoryComplete();
       this.clearReplayTimer();
       this.replayQueue = null;
+      this.replayEmptyClock = null;
       this.replayForming = null;
       this.replayCarrying = null;
       this.dropTickFetches();
@@ -57154,12 +57187,11 @@ ${timeZone}`;
     const haClose = (raw.open + raw.high + raw.low + raw.close) / 4;
     const haOpen = prevHa ? (prevHa.open + prevHa.close) / 2 : (raw.open + raw.close) / 2;
     return {
-      time: raw.time,
+      ...raw,
       open: haOpen,
       high: Math.max(raw.high, haOpen, haClose),
       low: Math.min(raw.low, haOpen, haClose),
-      close: haClose,
-      ...raw.volume != null ? { volume: raw.volume } : {}
+      close: haClose
     };
   }
   function heikinAshiFull(raw) {

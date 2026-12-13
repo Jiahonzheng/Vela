@@ -1,5 +1,5 @@
-import { LEGEND_AT_TOP_ATTR, priceStyleMessage, parseSymbol, priceStyleIds, PRICE_STYLE_UNAVAILABLE, BUILTIN_PRICE_STYLES, isGroupRow, defaultMemberOf, groupKeyOf, groupMembers, normalizeSession, Vela, declaresAllSession, effectiveSession, compareDescriptor, TypedEventBus, MultiProviderFeed, registerBuiltinChartTypes, resolveTheme, createCustomMark, createAttributionMark, DrawingToolbar, relabelAttributionMark, applyAttributionMarkTheme, sharedBarStore, CANDLE_OVERRIDE_KEYS, withAlpha } from './chunk-R4ORBZTX.js';
-import { resolveTopbarComposition, injectChromeStyles, topbarActionOverride, TOPBAR_BUILTIN_IDS, widgetActions, tzButtonLabel, SecondClock, resolveTimezone, timezoneMenuRows, clockCorrection, SidePanel, sidePanels, DEFAULT_PANEL_ORDER, symbolRanking, iconAt, SESSION_OFF, SESSION_OVERNIGHT, SESSION_POST, SESSION_PRE, paneScaleAt, drawingMenuItems, drawingActions, composeMenu, priceAxisItems, scaleChoiceOf, priceOnlyState, timeAxisItems, bodyItems, DRAWING_ACTION_PREFIX, drawingMenuActions, scaleWrites, invertWrite, settingsSectionOf, resolveEngines, legendActionsProviderFor, legendCalloutsProviderFor, drawingActionsProviderFor, indicatorSettingsOpenerFor, normalizeTimezone, isTickTimeframe, matchSeriesAdapter, isExchangeTimezone, priceStyleApplies, CATEGORICAL, inputDeltas, statePersistenceHandlers, timeframeToMs, topbarHas, buildToolbar, shellDefaults, rendererDefaults, toolbarWithActions, getDrawingType, mobilePlacement, widgetAttachments, chartType, isVariableDurationTimeframe, icon, nativeIndicatorEntry, svg16 as svg16$1, composeSidebar, categoricalColor } from './chunk-RD3I22C7.js';
+import { LEGEND_AT_TOP_ATTR, priceStyleMessage, parseSymbol, priceStyleIds, PRICE_STYLE_UNAVAILABLE, BUILTIN_PRICE_STYLES, isGroupRow, defaultMemberOf, groupKeyOf, groupMembers, normalizeSession, Vela, declaresAllSession, effectiveSession, compareDescriptor, TypedEventBus, MultiProviderFeed, registerBuiltinChartTypes, resolveTheme, createCustomMark, createAttributionMark, DrawingToolbar, relabelAttributionMark, applyAttributionMarkTheme, sharedBarStore, CANDLE_OVERRIDE_KEYS, withAlpha } from './chunk-VGXXPJVA.js';
+import { resolveTopbarComposition, injectChromeStyles, topbarActionOverride, TOPBAR_BUILTIN_IDS, widgetActions, tzButtonLabel, SecondClock, resolveTimezone, timezoneMenuRows, clockCorrection, SidePanel, sidePanels, DEFAULT_PANEL_ORDER, symbolRanking, iconAt, SESSION_OFF, SESSION_OVERNIGHT, SESSION_POST, SESSION_PRE, paneScaleAt, drawingMenuItems, drawingActions, composeMenu, priceAxisItems, scaleChoiceOf, priceOnlyState, timeAxisItems, bodyItems, DRAWING_ACTION_PREFIX, drawingMenuActions, scaleWrites, invertWrite, settingsSectionOf, resolveEngines, legendActionsProviderFor, legendCalloutsProviderFor, drawingActionsProviderFor, indicatorSettingsOpenerFor, normalizeTimezone, isTickTimeframe, matchSeriesAdapter, isExchangeTimezone, priceStyleApplies, CATEGORICAL, inputDeltas, statePersistenceHandlers, timeframeToMs, topbarHas, buildToolbar, shellDefaults, rendererDefaults, toolbarWithActions, getDrawingType, mobilePlacement, widgetAttachments, chartType, isVariableDurationTimeframe, icon, nativeIndicatorEntry, svg16 as svg16$1, composeSidebar, categoricalColor } from './chunk-SIE6TXF2.js';
 import { registerIcon, svg16, applyPlotOverlayTokens, ensureUIHost, KeymapManager, isEditableTarget } from './chunk-LSLQHLRG.js';
 import { msg, sourceText, textOf, localizeNumberText, englishTranslator, sliceGraphemes, tickDecimals, LocaleState, pickLocalization, eventTimeText, withValues } from './chunk-QFAGOXE7.js';
 import { baseOf } from './chunk-W4EJWLEO.js';
@@ -8035,9 +8035,9 @@ var WorkspaceReplay = class {
     if (this.playing) this.pause();
     this.rejoining.clear();
     await ref.chart.replay.start({ from: opts.from });
-    const cursor = ref.chart.replay.state.cursorTime;
+    const { cursorTime: cursor, cursorCloseTime } = ref.chart.replay.state;
     if (cursor == null) return;
-    const session = { clock: barClose(cursor, ref.chart.market.timeframe) };
+    const session = { clock: cursorCloseTime ?? barClose(cursor, ref.chart.market.timeframe) };
     this.session = session;
     await Promise.all(this.host.cells().filter((c) => c.id !== ref.id).map((c) => this.startCell(c, session.clock)));
     if (this.session !== session) return;
@@ -8090,8 +8090,10 @@ var WorkspaceReplay = class {
       active: this.session !== null,
       playing: this.playing,
       cursorTime: s?.cursorTime ?? null,
+      ...s?.cursorCloseTime === void 0 ? {} : { cursorCloseTime: s.cursorCloseTime },
       remaining: s?.remaining ?? 0,
       nextTime: s?.nextTime ?? null,
+      ...s?.nextCloseTime === void 0 ? {} : { nextCloseTime: s.nextCloseTime },
       intervalMs: this.intervalMs
     };
   }
@@ -8126,8 +8128,8 @@ var WorkspaceReplay = class {
     const replay = cell.chart.replay;
     const from = lastOpenClosedBy(clock, cell.chart.market.timeframe);
     const bounds = replay.bounds;
-    if (!bounds || bounds.last <= from) return;
-    await replay.start({ from });
+    if (!bounds || (bounds.lastCloseTime === void 0 ? bounds.last <= from : bounds.lastCloseTime <= clock)) return;
+    await replay.start({ from, closedBy: clock });
   }
   /** Move the clock to the next bar close on any chart; each chart reveals what closed by then. */
   stepGroup() {
@@ -8136,8 +8138,8 @@ var WorkspaceReplay = class {
     const cells = this.host.cells();
     let next = Infinity;
     for (const c of cells) {
-      const t24 = c.chart.replay.state.nextTime;
-      if (t24 != null) next = Math.min(next, barClose(t24, c.chart.market.timeframe));
+      const { nextTime, nextCloseTime } = c.chart.replay.state;
+      if (nextTime != null) next = Math.min(next, nextCloseTime ?? barClose(nextTime, c.chart.market.timeframe));
     }
     if (!Number.isFinite(next)) return false;
     this.stepping = true;
@@ -8145,8 +8147,8 @@ var WorkspaceReplay = class {
       for (const c of cells) {
         const tf = c.chart.market.timeframe;
         for (let n = 0; n < MAX_BARS_PER_STEP; n += 1) {
-          const t24 = c.chart.replay.state.nextTime;
-          if (t24 == null || barClose(t24, tf) > next) break;
+          const { nextTime, nextCloseTime } = c.chart.replay.state;
+          if (nextTime == null || (nextCloseTime ?? barClose(nextTime, tf)) > next) break;
           if (!c.chart.replay.step()) break;
         }
       }
