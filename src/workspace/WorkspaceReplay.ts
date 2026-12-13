@@ -94,9 +94,9 @@ export class WorkspaceReplay {
         if (this.playing) this.pause();
         this.rejoining.clear();
         await ref.chart.replay.start({ from: opts.from });
-        const cursor = ref.chart.replay.state.cursorTime;
+        const { cursorTime: cursor, cursorCloseTime } = ref.chart.replay.state;
         if (cursor == null) return; // nothing to replay there — the chart warned
-        const session = { clock: barClose(cursor, ref.chart.market.timeframe) };
+        const session = { clock: cursorCloseTime ?? barClose(cursor, ref.chart.market.timeframe) };
         this.session = session;
         await Promise.all(this.host.cells().filter((c) => c.id !== ref.id).map((c) => this.startCell(c, session.clock)));
         if (this.session !== session) return; // stopped or superseded meanwhile
@@ -155,8 +155,10 @@ export class WorkspaceReplay {
             active: this.session !== null,
             playing: this.playing,
             cursorTime: s?.cursorTime ?? null,
+            ...(s?.cursorCloseTime === undefined ? {} : { cursorCloseTime: s.cursorCloseTime }),
             remaining: s?.remaining ?? 0,
             nextTime: s?.nextTime ?? null,
+            ...(s?.nextCloseTime === undefined ? {} : { nextCloseTime: s.nextCloseTime }),
             intervalMs: this.intervalMs,
         };
     }
@@ -198,8 +200,8 @@ export class WorkspaceReplay {
         const replay = cell.chart.replay;
         const from = lastOpenClosedBy(clock, cell.chart.market.timeframe);
         const bounds = replay.bounds;
-        if (!bounds || bounds.last <= from) return; // no bar after the shared time (a market paused, or not loaded)
-        await replay.start({ from });
+        if (!bounds || (bounds.lastCloseTime === undefined ? bounds.last <= from : bounds.lastCloseTime <= clock)) return;
+        await replay.start({ from, closedBy: clock });
     }
 
     /** Move the clock to the next bar close on any chart; each chart reveals what closed by then. */
@@ -209,8 +211,8 @@ export class WorkspaceReplay {
         const cells = this.host.cells();
         let next = Infinity;
         for (const c of cells) {
-            const t = c.chart.replay.state.nextTime;
-            if (t != null) next = Math.min(next, barClose(t, c.chart.market.timeframe));
+            const { nextTime, nextCloseTime } = c.chart.replay.state;
+            if (nextTime != null) next = Math.min(next, nextCloseTime ?? barClose(nextTime, c.chart.market.timeframe));
         }
         if (!Number.isFinite(next)) return false;
         this.stepping = true;
@@ -218,8 +220,8 @@ export class WorkspaceReplay {
             for (const c of cells) {
                 const tf = c.chart.market.timeframe;
                 for (let n = 0; n < MAX_BARS_PER_STEP; n += 1) {
-                    const t = c.chart.replay.state.nextTime;
-                    if (t == null || barClose(t, tf) > next) break;
+                    const { nextTime, nextCloseTime } = c.chart.replay.state;
+                    if (nextTime == null || (nextCloseTime ?? barClose(nextTime, tf)) > next) break;
                     if (!c.chart.replay.step()) break;
                 }
             }

@@ -10,6 +10,8 @@ All notable changes to Vela, newest first.
   in `start()` to plan the first data load for the chart's current view.
 - **Configurable symbol search categories.** Hosts can add, hide, and reorder tabs in the built-in
   symbol picker and define which symbols each tab includes. All stays available for the whole catalog.
+- **Replay can use the source's bar close times.** When a data source supplies them, charts wait
+  for bars to close at their actual time during timeframe switches and synchronized replay.
 
 ### Fixed
 
