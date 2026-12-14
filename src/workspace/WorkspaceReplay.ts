@@ -84,8 +84,8 @@ export class WorkspaceReplay {
     /**
      * Enter replay on every cell (or seek, when already replaying) — paused. Resolves once
      * every chart shows its rewound history (a chart whose history does not reach that far
-     * loads older bars first). A chart with nothing to replay after the shared time stays
-     * as it is.
+     * loads older bars first). A chart with nothing left after the shared time shows
+     * its complete history, even if it had hidden bars before the seek.
      */
     async start(opts: WorkspaceReplayStartOptions): Promise<void> {
         const cells = this.host.cells();
@@ -200,7 +200,18 @@ export class WorkspaceReplay {
         const replay = cell.chart.replay;
         const from = lastOpenClosedBy(clock, cell.chart.market.timeframe);
         const bounds = replay.bounds;
-        if (!bounds || (bounds.lastCloseTime === undefined ? bounds.last <= from : bounds.lastCloseTime <= clock)) return;
+        if (!bounds) return;
+        if (bounds.lastCloseTime === undefined ? bounds.last <= from : bounds.lastCloseTime <= clock) {
+            // A previous seek may still be loading history before its queue becomes
+            // active. Cancel it too, or its late result can move the shared clock back.
+            this.stopping = true;
+            try {
+                replay.stop();
+            } finally {
+                this.stopping = false;
+            }
+            return;
+        }
         await replay.start({ from, closedBy: clock });
     }
 

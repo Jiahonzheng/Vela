@@ -1779,6 +1779,15 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
         });
     }
 
+    /** Keep the full tape for history loads and the replay queue. Renderers and bar
+     *  transforms see only the closed prefix, even in a synchronous load callback. */
+    private replayPrefix(raw: OHLCV[]): OHLCV[] {
+        const carry = this.replayQueue ? null : this.replayCarrying;
+        if (!carry || !raw.some((bar) => bar.closeTime !== undefined && bar.closeTime > carry.revealedEnd)) return raw;
+        const cut = { from: carry.revealedEnd - this.barIntervalMs(), closedBy: carry.revealedEnd };
+        return raw.slice(0, raw.findIndex((bar) => !replayKeepsBar(bar, cut)));
+    }
+
     /**
      * Apply (or drop) the style's bar transform. The transform field flips SYNCHRONOUSLY —
      * a pre-load style change is picked up by init's `setBarSeries`. With bars loaded, the
@@ -1793,7 +1802,8 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
         if (transform === this.barTransform) return; // singletons per style — identity is enough
         this.barTransform = transform;
         if (this.rawBars.length === 0) return;
-        this.bars = transform ? transform.full(this.rawBars) : this.rawBars;
+        const shown = this.replayPrefix(this.rawBars);
+        this.bars = transform ? transform.full(shown) : shown;
         this.renderer.setBars(this.bars, { preserveView: true });
         this.reexecuteIndicators();
         if (this.switchingMarket) return; // the restart after the load computes over the new view anyway
@@ -1868,14 +1878,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
      * (engines via `getBars`, natives, visible-range presets) reads `this.bars` — the view.
      */
     private setBarSeries(raw: OHLCV[], opts?: { preserveView?: boolean; clearing?: boolean }): void {
-        // The loader keeps the whole tape for backfill and the replay queue. Publish only the
-        // cut prefix while a carry is pending, including to synchronous load listeners.
-        const carry = this.replayQueue ? null : this.replayCarrying;
-        let shown = raw;
-        if (carry && raw.some((bar) => bar.closeTime !== undefined && bar.closeTime > carry.revealedEnd)) {
-            const cut = { from: carry.revealedEnd - this.barIntervalMs(), closedBy: carry.revealedEnd };
-            shown = raw.slice(0, raw.findIndex((bar) => !replayKeepsBar(bar, cut)));
-        }
+        const shown = this.replayPrefix(raw);
         const preserveView = shown !== raw && this.bars.length === 0 ? false : opts?.preserveView;
         this.rawBars = raw;
         this.bars = this.barTransform ? this.barTransform.full(shown) : shown;

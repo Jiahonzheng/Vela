@@ -140,6 +140,54 @@ describe('bar close arithmetic', () => {
 });
 
 describe('WorkspaceReplay', () => {
+    it('clears a queued early close when seeking the shared clock beyond it', async () => {
+        const bar = (start: number, end: number) => ({ time: T0 + start * MIN, closeTime: T0 + end * MIN, open: 1, high: 1, low: 1, close: 1 });
+        const active = [bar(0, 5), bar(40, 45), bar(45, 50), bar(50, 55)];
+        const early = [bar(-60, 0), bar(0, 30)];
+        const a = cell('a', 'AAA', '5', { load: async () => active, subscribe: () => () => {} });
+        const b = cell('b', 'BBB', '60', { load: async () => early, subscribe: () => () => {} });
+        const { replay } = workspace([a, b]);
+        await Promise.all([a.chart.ready(), b.chart.ready()]);
+        await replay.start({ from: T0, cell: 'a' });
+        expect(b.renderer.bars).toEqual(early.slice(0, 1));
+        await replay.start({ from: T0 + 40 * MIN, cell: 'a' });
+        expect(b.renderer.bars).toEqual(early);
+        expect(replay.state.active).toBe(true);
+        expect(replay.step()).toBe(true);
+        expect(a.renderer.bars).toEqual(active.slice(0, 3));
+    });
+
+    it('cancels a pending history load when a newer seek passes the last close', async () => {
+        const bar = (start: number, end: number) => ({ time: T0 + start * MIN, closeTime: T0 + end * MIN, open: 1, high: 1, low: 1, close: 1 });
+        const active = [bar(0, 5), bar(40, 45), bar(45, 50), bar(50, 55)];
+        const early = [bar(10, 30), bar(30, 40)];
+        let loading!: () => void;
+        let release!: () => void;
+        const requested = new Promise<void>((resolve) => { loading = resolve; });
+        const pending = new Promise<void>((resolve) => { release = resolve; });
+        const a = cell('a', 'AAA', '5', { load: async () => active, subscribe: () => () => {} });
+        const b = cell('b', 'BBB', '60', {
+            load: async () => early,
+            loadRange: async () => {
+                loading();
+                await pending;
+                return [bar(-60, 0)];
+            },
+            subscribe: () => () => {},
+        });
+        const { replay } = workspace([a, b]);
+        await Promise.all([a.chart.ready(), b.chart.ready()]);
+        const first = replay.start({ from: T0, cell: 'a' });
+        await requested;
+        await replay.start({ from: T0 + 40 * MIN, cell: 'a' });
+        release();
+        await first;
+        expect(b.renderer.bars.slice(-1)).toEqual(early.slice(-1));
+        expect(replay.step()).toBe(true);
+        expect(a.renderer.bars).toEqual(active.slice(0, 3));
+        expect(b.renderer.bars.slice(-1)).toEqual(early.slice(-1));
+    });
+
     it('waits for the explicit close when starting and stepping across timeframes', async () => {
         const fridayOpen = Date.parse('2026-12-04T21:00:00+08:00');
         const mondayOpen = Date.parse('2026-12-07T09:00:00+08:00');

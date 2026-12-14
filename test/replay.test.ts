@@ -14,7 +14,7 @@ import type {
 } from '../src/core/ports/IChartRenderer';
 import type { ScriptingEngine, EngineCapabilities, PreparedScript, ExecutionRequest, ExecutionHandlers, ExecutionSession } from '../src/core/ports/ScriptingEngine';
 import type { MarketDataFeed, BarRange } from '../src/core/ports/MarketDataFeed';
-import type { MarketConfig, VelaTheme } from '../src/core/options';
+import type { MarketConfig, PriceStyle, VelaTheme } from '../src/core/options';
 import type { OHLCV } from '../src/core/model/ohlcv';
 import type { Pane } from '../src/core/model/scene';
 import type { IndicatorModel } from '../src/core/model/indicator';
@@ -84,6 +84,11 @@ class FakeRenderer implements IChartRenderer {
     readonly name = 'fake';
     readonly features: readonly string[] = [];
     priceStyleFeature: unknown = undefined;
+    changeStyle?: (style: PriceStyle) => void;
+    onPriceStyleChange(cb: (style: PriceStyle) => void): Unsubscribe {
+        this.changeStyle = cb;
+        return () => { this.changeStyle = undefined; };
+    }
     bars: OHLCV[] = [];
     setBarsCalls: { n: number; preserveView: boolean }[] = [];
     updated: OHLCV[] = [];
@@ -607,12 +612,18 @@ describe('chart.replay', () => {
         const switching = chart.setMarket({ timeframe: 'D', bars: 6_000 });
         await vi.waitFor(() => expect(loadingFull).toBe(true));
         const preview = renderer.bars.slice();
+        renderer.changeStyle!('heikinashi');
+        const transformed = renderer.bars.map((b) => b.time);
+        renderer.changeStyle!('candles');
+        const untransformed = renderer.bars.slice();
         if (stop) chart.replay.stop();
         const previewAfterStop = renderer.bars.slice();
         release();
         await switching;
 
         expect(preview).toEqual([previous]);
+        expect(transformed).toEqual([previous.time]);
+        expect(untransformed).toEqual([previous]);
         const expected = stop ? [previous, overnight] : [previous];
         expect(previewAfterStop).toEqual(expected);
         expect(renderer.bars).toEqual(expected);

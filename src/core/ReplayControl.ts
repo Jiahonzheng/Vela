@@ -8,7 +8,7 @@ export interface ReplayState {
     active: boolean;
     /** Bars are being revealed on a timer (`play`), as opposed to paused / stepped by hand. */
     playing: boolean;
-    /** Open time (epoch ms) of the newest bar on screen; null when replay is off. */
+    /** Open time (epoch ms) of the newest visible bar, or null when replay is off or no bar has closed yet. */
     cursorTime: number | null;
     /** Explicit close time of the cursor bar, if supplied by the data source. */
     cursorCloseTime?: number;
