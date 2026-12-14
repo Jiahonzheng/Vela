@@ -1,6 +1,6 @@
 import { M as MessageLike, i as MessageDescriptor, a as MessageArgs, L as LocalePack, b as LocalizationOptions, T as Translator } from './types-BHpzcb34.js';
 import { aN as FreeAxis, au as DrawingPoint, bN as ShapeBar, aC as DrawingStyle, aE as DrawingText, bK as SettingsField, bQ as ShapeContext, aA as DrawingShape, al as DrawingData, bu as Projector, aw as DrawingReadoutRow, bZ as SnapTarget, g as Drawing, h as SerializedDrawing, ao as DrawingHost, an as DrawingHit, bL as SettingsSchema, X as DrawingTypeKey, a1 as AnchorSlot, bC as SegmentGeometry, O as OHLCV, n as SymbolFacts, D as DataProvider, S as SymbolInfo, B as BarRange, U as Unsubscribe, bE as SeriesKind, e as VelaTheme, aW as InputSchema, I as InputValue, m as IndicatorStatus, b as VisibleRange } from './DataProvider-3jXkEp8_.js';
-import { h as DataControl, a as SidebarComposition, a2 as NativeIndicatorOutput } from './contributions-BY1w7bgX.js';
+import { h as DataControl, a as SidebarComposition, a2 as NativeIndicatorOutput } from './contributions-BPgkZ0Bn.js';
 import './side-panel-xfyl4Qih.js';
 import '@luxalgo/vela-ui/icons';
 import './keymap-E0Za7O4w.js';

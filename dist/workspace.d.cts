@@ -1,8 +1,8 @@
 import { O as OHLCV, V as VisibleRangePreset, b as VisibleRange, c as VelaOptions, I as InputValue, d as MarketDataFeed, e as VelaTheme, N as NativeBackend, f as SymbolPickerFn, M as MarketSession } from './DataProvider-C9Vjlx80.cjs';
-import { S as SyncSetting, V as VelaStorage, C as CellState, W as WidgetHistory, R as ResolvedIndicator, a as StatuslinePart, b as RangePreset, T as TrackSizes, c as VelaShellOptions, d as SyncOptions, e as SyncKind, f as WorkspaceState } from './statusline-model-CfhMPsKn.cjs';
-export { g as ChartState, D as DrawingToolsState, P as PanelsState, h as SYMBOL_PICKER_DEFAULT_CATEGORIES, i as SymbolPickerCategory, j as SymbolPickerConfig, k as decodeState, l as encodeState, s as sanitizeState } from './statusline-model-CfhMPsKn.cjs';
+import { S as SyncSetting, V as VelaStorage, C as CellState, W as WidgetHistory, R as ResolvedIndicator, a as StatuslinePart, b as RangePreset, T as TrackSizes, c as VelaShellOptions, d as SyncOptions, e as SyncKind, f as WorkspaceState } from './statusline-model-tM_tktXn.cjs';
+export { g as ChartState, D as DrawingToolsState, P as PanelsState, h as SYMBOL_PICKER_DEFAULT_CATEGORIES, i as SymbolPickerCategory, j as SymbolPickerConfig, k as decodeState, l as encodeState, s as sanitizeState } from './statusline-model-tM_tktXn.cjs';
 import { a as KeymapManager } from './keymap-DjYKFzmV.cjs';
-import { I as IndicatorHandle, S as ScriptingEngine, W as WidgetContext, V as Vela, E as ExternalIndicatorEntry, R as ReplayState, b as ReplayBounds, c as VelaEventMap, d as ScriptRun } from './contributions-BIp2q1pg.cjs';
+import { I as IndicatorHandle, S as ScriptingEngine, W as WidgetContext, V as Vela, E as ExternalIndicatorEntry, R as ReplayState, b as ReplayBounds, c as VelaEventMap, d as ScriptRun } from './contributions-9IW5mNUs.cjs';
 import { b as LocalizationOptions, M as MessageLike, T as Translator, c as LocaleChangedEvent } from './types-BHpzcb34.cjs';
 import '@luxalgo/vela-ui/theme';
 
@@ -633,8 +633,8 @@ declare class WorkspaceReplay {
     /**
      * Enter replay on every cell (or seek, when already replaying) — paused. Resolves once
      * every chart shows its rewound history (a chart whose history does not reach that far
-     * loads older bars first). A chart with nothing to replay after the shared time stays
-     * as it is.
+     * loads older bars first). A chart with nothing left after the shared time shows
+     * its complete history, even if it had hidden bars before the seek.
      */
     start(opts: WorkspaceReplayStartOptions): Promise<void>;
     /** Reveal the next bar(s): the clock moves to the next bar close on any chart. Returns false when nothing is left. */

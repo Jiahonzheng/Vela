@@ -22056,6 +22056,14 @@ var EngineOrchestrator = class _EngineOrchestrator {
       }
     });
   }
+  /** Keep the full tape for history loads and the replay queue. Renderers and bar
+   *  transforms see only the closed prefix, even in a synchronous load callback. */
+  replayPrefix(raw) {
+    const carry = this.replayQueue ? null : this.replayCarrying;
+    if (!carry || !raw.some((bar) => bar.closeTime !== void 0 && bar.closeTime > carry.revealedEnd)) return raw;
+    const cut = { from: carry.revealedEnd - this.barIntervalMs(), closedBy: carry.revealedEnd };
+    return raw.slice(0, raw.findIndex((bar) => !replayKeepsBar(bar, cut)));
+  }
   /**
    * Apply (or drop) the style's bar transform. The transform field flips SYNCHRONOUSLY —
    * a pre-load style change is picked up by init's `setBarSeries`. With bars loaded, the
@@ -22070,7 +22078,8 @@ var EngineOrchestrator = class _EngineOrchestrator {
     if (transform === this.barTransform) return;
     this.barTransform = transform;
     if (this.rawBars.length === 0) return;
-    this.bars = transform ? transform.full(this.rawBars) : this.rawBars;
+    const shown = this.replayPrefix(this.rawBars);
+    this.bars = transform ? transform.full(shown) : shown;
     this.renderer.setBars(this.bars, { preserveView: true });
     this.reexecuteIndicators();
     if (this.switchingMarket) return;
@@ -22132,12 +22141,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
    * (engines via `getBars`, natives, visible-range presets) reads `this.bars` — the view.
    */
   setBarSeries(raw, opts) {
-    const carry = this.replayQueue ? null : this.replayCarrying;
-    let shown = raw;
-    if (carry && raw.some((bar) => bar.closeTime !== void 0 && bar.closeTime > carry.revealedEnd)) {
-      const cut = { from: carry.revealedEnd - this.barIntervalMs(), closedBy: carry.revealedEnd };
-      shown = raw.slice(0, raw.findIndex((bar) => !replayKeepsBar(bar, cut)));
-    }
+    const shown = this.replayPrefix(raw);
     const preserveView = shown !== raw && this.bars.length === 0 ? false : opts?.preserveView;
     this.rawBars = raw;
     this.bars = this.barTransform ? this.barTransform.full(shown) : shown;
@@ -37947,7 +37951,7 @@ var INTRADAY = ["s", "1", "5", "15", "60", "240"];
 var HIGHER = ["60", "240", "D", "W", "M"];
 var openFolds = /* @__PURE__ */ new Map();
 var STYLE_ID26 = "vela-dsp-styles";
-var STYLE_REV2 = "3";
+var STYLE_REV2 = "4";
 var CHEVRON = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 2.5 3.5 3.5-3.5 3.5"/></svg>';
 var CHEVRON_DOWN = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>';
 var EXTEND_ICONS = {
@@ -37969,6 +37973,7 @@ function ensureStyles6() {
 
 .vela-dsp-pass { pointer-events: none !important; }
 .vela-dialog.vela-dsp { pointer-events: auto; width: 360px; min-width: 0; max-width: calc(100% - 24px); max-height: calc(100% - 24px); font-size: 13px; }
+[data-layout='mobile'] .vela-dialog.vela-dsp { width: 100%; max-width: 100%; }
 .vela-dsp .vela-dialog-header { padding: 8px 8px 8px 16px; gap: 6px; }
 .vela-dsp .vela-dialog-title { font-size: 15px; line-height: 22px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vela-dsp .vela-dialog-footer { padding: 10px 12px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid ${t.t.border}; }
@@ -56174,8 +56179,8 @@ var WorkspaceReplay = class {
   /**
    * Enter replay on every cell (or seek, when already replaying) — paused. Resolves once
    * every chart shows its rewound history (a chart whose history does not reach that far
-   * loads older bars first). A chart with nothing to replay after the shared time stays
-   * as it is.
+   * loads older bars first). A chart with nothing left after the shared time shows
+   * its complete history, even if it had hidden bars before the seek.
    */
   async start(opts) {
     const cells = this.host.cells();
@@ -56277,7 +56282,16 @@ var WorkspaceReplay = class {
     const replay = cell.chart.replay;
     const from = lastOpenClosedBy(clock, cell.chart.market.timeframe);
     const bounds = replay.bounds;
-    if (!bounds || (bounds.lastCloseTime === void 0 ? bounds.last <= from : bounds.lastCloseTime <= clock)) return;
+    if (!bounds) return;
+    if (bounds.lastCloseTime === void 0 ? bounds.last <= from : bounds.lastCloseTime <= clock) {
+      this.stopping = true;
+      try {
+        replay.stop();
+      } finally {
+        this.stopping = false;
+      }
+      return;
+    }
     await replay.start({ from, closedBy: clock });
   }
   /** Move the clock to the next bar close on any chart; each chart reveals what closed by then. */

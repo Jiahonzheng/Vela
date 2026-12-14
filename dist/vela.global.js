@@ -13047,6 +13047,14 @@ ${STATIC_DECLS}
         }
       });
     }
+    /** Keep the full tape for history loads and the replay queue. Renderers and bar
+     *  transforms see only the closed prefix, even in a synchronous load callback. */
+    replayPrefix(raw) {
+      const carry = this.replayQueue ? null : this.replayCarrying;
+      if (!carry || !raw.some((bar) => bar.closeTime !== void 0 && bar.closeTime > carry.revealedEnd)) return raw;
+      const cut = { from: carry.revealedEnd - this.barIntervalMs(), closedBy: carry.revealedEnd };
+      return raw.slice(0, raw.findIndex((bar) => !replayKeepsBar(bar, cut)));
+    }
     /**
      * Apply (or drop) the style's bar transform. The transform field flips SYNCHRONOUSLY —
      * a pre-load style change is picked up by init's `setBarSeries`. With bars loaded, the
@@ -13061,7 +13069,8 @@ ${STATIC_DECLS}
       if (transform === this.barTransform) return;
       this.barTransform = transform;
       if (this.rawBars.length === 0) return;
-      this.bars = transform ? transform.full(this.rawBars) : this.rawBars;
+      const shown = this.replayPrefix(this.rawBars);
+      this.bars = transform ? transform.full(shown) : shown;
       this.renderer.setBars(this.bars, { preserveView: true });
       this.reexecuteIndicators();
       if (this.switchingMarket) return;
@@ -13123,12 +13132,7 @@ ${STATIC_DECLS}
      * (engines via `getBars`, natives, visible-range presets) reads `this.bars` — the view.
      */
     setBarSeries(raw, opts) {
-      const carry = this.replayQueue ? null : this.replayCarrying;
-      let shown = raw;
-      if (carry && raw.some((bar) => bar.closeTime !== void 0 && bar.closeTime > carry.revealedEnd)) {
-        const cut = { from: carry.revealedEnd - this.barIntervalMs(), closedBy: carry.revealedEnd };
-        shown = raw.slice(0, raw.findIndex((bar) => !replayKeepsBar(bar, cut)));
-      }
+      const shown = this.replayPrefix(raw);
       const preserveView = shown !== raw && this.bars.length === 0 ? false : opts?.preserveView;
       this.rawBars = raw;
       this.bars = this.barTransform ? this.barTransform.full(shown) : shown;
@@ -47194,7 +47198,7 @@ ${timeZone}`;
   var HIGHER = ["60", "240", "D", "W", "M"];
   var openFolds = /* @__PURE__ */ new Map();
   var STYLE_ID4 = "vela-dsp-styles";
-  var STYLE_REV2 = "3";
+  var STYLE_REV2 = "4";
   var CHEVRON = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 2.5 3.5 3.5-3.5 3.5"/></svg>';
   var CHEVRON_DOWN = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>';
   var EXTEND_ICONS = {
@@ -47216,6 +47220,7 @@ ${timeZone}`;
 
 .vela-dsp-pass { pointer-events: none !important; }
 .vela-dialog.vela-dsp { pointer-events: auto; width: 360px; min-width: 0; max-width: calc(100% - 24px); max-height: calc(100% - 24px); font-size: 13px; }
+[data-layout='mobile'] .vela-dialog.vela-dsp { width: 100%; max-width: 100%; }
 .vela-dsp .vela-dialog-header { padding: 8px 8px 8px 16px; gap: 6px; }
 .vela-dsp .vela-dialog-title { font-size: 15px; line-height: 22px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vela-dsp .vela-dialog-footer { padding: 10px 12px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid ${t.border}; }

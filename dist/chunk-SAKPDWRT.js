@@ -1,4 +1,4 @@
-import { LEGEND_AT_TOP_ATTR, priceStyleMessage, parseSymbol, priceStyleIds, PRICE_STYLE_UNAVAILABLE, BUILTIN_PRICE_STYLES, isGroupRow, defaultMemberOf, groupKeyOf, groupMembers, normalizeSession, Vela, declaresAllSession, effectiveSession, compareDescriptor, TypedEventBus, MultiProviderFeed, registerBuiltinChartTypes, resolveTheme, createCustomMark, createAttributionMark, DrawingToolbar, relabelAttributionMark, applyAttributionMarkTheme, sharedBarStore, CANDLE_OVERRIDE_KEYS, withAlpha } from './chunk-VGXXPJVA.js';
+import { LEGEND_AT_TOP_ATTR, priceStyleMessage, parseSymbol, priceStyleIds, PRICE_STYLE_UNAVAILABLE, BUILTIN_PRICE_STYLES, isGroupRow, defaultMemberOf, groupKeyOf, groupMembers, normalizeSession, Vela, declaresAllSession, effectiveSession, compareDescriptor, TypedEventBus, MultiProviderFeed, registerBuiltinChartTypes, resolveTheme, createCustomMark, createAttributionMark, DrawingToolbar, relabelAttributionMark, applyAttributionMarkTheme, sharedBarStore, CANDLE_OVERRIDE_KEYS, withAlpha } from './chunk-FEYYXEEZ.js';
 import { resolveTopbarComposition, injectChromeStyles, topbarActionOverride, TOPBAR_BUILTIN_IDS, widgetActions, tzButtonLabel, SecondClock, resolveTimezone, timezoneMenuRows, clockCorrection, SidePanel, sidePanels, DEFAULT_PANEL_ORDER, symbolRanking, iconAt, SESSION_OFF, SESSION_OVERNIGHT, SESSION_POST, SESSION_PRE, paneScaleAt, drawingMenuItems, drawingActions, composeMenu, priceAxisItems, scaleChoiceOf, priceOnlyState, timeAxisItems, bodyItems, DRAWING_ACTION_PREFIX, drawingMenuActions, scaleWrites, invertWrite, settingsSectionOf, resolveEngines, legendActionsProviderFor, legendCalloutsProviderFor, drawingActionsProviderFor, indicatorSettingsOpenerFor, normalizeTimezone, isTickTimeframe, matchSeriesAdapter, isExchangeTimezone, priceStyleApplies, CATEGORICAL, inputDeltas, statePersistenceHandlers, timeframeToMs, topbarHas, buildToolbar, shellDefaults, rendererDefaults, toolbarWithActions, getDrawingType, mobilePlacement, widgetAttachments, chartType, isVariableDurationTimeframe, icon, nativeIndicatorEntry, svg16 as svg16$1, composeSidebar, categoricalColor } from './chunk-SIE6TXF2.js';
 import { registerIcon, svg16, applyPlotOverlayTokens, ensureUIHost, KeymapManager, isEditableTarget } from './chunk-LSLQHLRG.js';
 import { msg, sourceText, textOf, localizeNumberText, englishTranslator, sliceGraphemes, tickDecimals, LocaleState, pickLocalization, eventTimeText, withValues } from './chunk-QFAGOXE7.js';
@@ -8025,8 +8025,8 @@ var WorkspaceReplay = class {
   /**
    * Enter replay on every cell (or seek, when already replaying) — paused. Resolves once
    * every chart shows its rewound history (a chart whose history does not reach that far
-   * loads older bars first). A chart with nothing to replay after the shared time stays
-   * as it is.
+   * loads older bars first). A chart with nothing left after the shared time shows
+   * its complete history, even if it had hidden bars before the seek.
    */
   async start(opts) {
     const cells = this.host.cells();
@@ -8128,7 +8128,16 @@ var WorkspaceReplay = class {
     const replay = cell.chart.replay;
     const from = lastOpenClosedBy(clock, cell.chart.market.timeframe);
     const bounds = replay.bounds;
-    if (!bounds || (bounds.lastCloseTime === void 0 ? bounds.last <= from : bounds.lastCloseTime <= clock)) return;
+    if (!bounds) return;
+    if (bounds.lastCloseTime === void 0 ? bounds.last <= from : bounds.lastCloseTime <= clock) {
+      this.stopping = true;
+      try {
+        replay.stop();
+      } finally {
+        this.stopping = false;
+      }
+      return;
+    }
     await replay.start({ from, closedBy: clock });
   }
   /** Move the clock to the next bar close on any chart; each chart reveals what closed by then. */
