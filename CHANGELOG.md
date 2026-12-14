@@ -15,6 +15,7 @@ All notable changes to Vela, newest first.
 
 ### Fixed
 
+- **Drawing settings have even side margins on mobile.** The panel opens 12 px from each side of the chart, wherever the drawing sits.
 - **Timeframe controls refresh when provider capabilities change.** An open mobile drawer reflects newly available metadata, and registering, replacing, or removing a data provider refreshes the active chart’s timeframe choices.
 
 ## [0.11.2]
