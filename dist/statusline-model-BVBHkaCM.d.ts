@@ -1,6 +1,6 @@
-import { a as SymbolDescriptor, D as DataProvider, W as WallClock, V as VisibleRangePreset, M as MarketSession } from './DataProvider-3jXkEp8_.js';
-import { S as ScriptingEngine, T as TopbarComposition, a as SidebarComposition, V as Vela } from './contributions-BPgkZ0Bn.js';
-import { M as MessageLike, T as Translator } from './types-BHpzcb34.js';
+import { I as IndicatorPresetsState, a as SymbolDescriptor, D as DataProvider, W as WallClock, V as VisibleRangePreset, M as MarketSession } from './DataProvider-CMvi4KEd.js';
+import { S as ScriptingEngine, T as TopbarComposition, a as SidebarComposition, V as Vela } from './contributions-COUbUGAD.js';
+import { M as MessageLike, T as Translator } from './types-BSe6-I5w.js';
 
 /** The linkable dimensions. `crosshair` mirrors the pointer time onto same-group
  *  cells as GHOST crosshairs (renderers without the optional `setExternalCrosshair`
@@ -148,6 +148,10 @@ interface WorkspaceState {
     timeframeFavorites?: string[];
     /** The drawing tools' remembered settings, magnet and stay mode — a SHARED preference. */
     drawingTools?: DrawingToolsState;
+    /** Saved indicator settings — templates and each indicator's default — by indicator key
+     *  (`chart.indicatorPresets`). A SHARED preference. Present (even empty) on restore, it
+     *  replaces the workspace's; absent, the workspace keeps what it has. */
+    indicatorPresets?: IndicatorPresetsState;
     /** The docked side panels: which one is open, and the widths the user dragged. */
     panels?: PanelsState;
     /** Per-chart state, one entry per SLOT (a single `c1` entry for the widget).

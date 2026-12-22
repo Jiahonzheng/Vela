@@ -1,4 +1,4 @@
-import { T as Translator, M as MessageLike, a as MessageArgs } from './types-BHpzcb34.cjs';
+import { T as Translator, M as MessageLike, a as MessageArgs } from './types-BSe6-I5w.js';
 
 /**
  * The rank of every built-in context-menu row, by zone and row id (`settings` is each

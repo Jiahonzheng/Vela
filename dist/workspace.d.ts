@@ -1,9 +1,9 @@
-import { O as OHLCV, V as VisibleRangePreset, b as VisibleRange, c as VelaOptions, I as InputValue, d as MarketDataFeed, e as VelaTheme, N as NativeBackend, f as SymbolPickerFn, M as MarketSession } from './DataProvider-3jXkEp8_.js';
-import { S as SyncSetting, V as VelaStorage, C as CellState, W as WidgetHistory, R as ResolvedIndicator, a as StatuslinePart, b as RangePreset, T as TrackSizes, c as VelaShellOptions, d as SyncOptions, e as SyncKind, f as WorkspaceState } from './statusline-model-6la5vdqh.js';
-export { g as ChartState, D as DrawingToolsState, P as PanelsState, h as SYMBOL_PICKER_DEFAULT_CATEGORIES, i as SymbolPickerCategory, j as SymbolPickerConfig, k as decodeState, l as encodeState, s as sanitizeState } from './statusline-model-6la5vdqh.js';
-import { a as KeymapManager } from './keymap-E0Za7O4w.js';
-import { I as IndicatorHandle, S as ScriptingEngine, W as WidgetContext, V as Vela, E as ExternalIndicatorEntry, R as ReplayState, b as ReplayBounds, c as VelaEventMap, d as ScriptRun } from './contributions-BPgkZ0Bn.js';
-import { b as LocalizationOptions, M as MessageLike, T as Translator, c as LocaleChangedEvent } from './types-BHpzcb34.js';
+import { b as VelaOptions, O as OHLCV, V as VisibleRangePreset, c as VisibleRange, d as InputValue, e as MarketDataFeed, f as VelaTheme, N as NativeBackend, g as SymbolPickerFn, M as MarketSession } from './DataProvider-CMvi4KEd.js';
+import { S as SyncSetting, V as VelaStorage, C as CellState, W as WidgetHistory, R as ResolvedIndicator, a as StatuslinePart, b as RangePreset, T as TrackSizes, c as VelaShellOptions, d as SyncOptions, e as SyncKind, f as WorkspaceState } from './statusline-model-BVBHkaCM.js';
+export { g as ChartState, D as DrawingToolsState, P as PanelsState, h as SYMBOL_PICKER_DEFAULT_CATEGORIES, i as SymbolPickerCategory, j as SymbolPickerConfig, k as decodeState, l as encodeState, s as sanitizeState } from './statusline-model-BVBHkaCM.js';
+import { a as KeymapManager } from './keymap-CqBHx0uQ.js';
+import { I as IndicatorHandle, S as ScriptingEngine, W as WidgetContext, V as Vela, E as ExternalIndicatorEntry, R as ReplayState, b as ReplayBounds, c as VelaEventMap, d as ScriptRun } from './contributions-COUbUGAD.js';
+import { b as LocalizationOptions, M as MessageLike, T as Translator, c as LocaleChangedEvent } from './types-BSe6-I5w.js';
 import '@luxalgo/vela-ui/theme';
 
 /** The cells that follow `originId` under `setting` — PURE (never includes the origin). */
@@ -48,6 +48,8 @@ interface CellSeed {
     bars?: number;
     /** Trading session to show (markets that have one; `regular` is the default). */
     session?: string;
+    /** History loading policy (`eager` or `paged`). */
+    history?: VelaOptions['history'];
     /** Offline bars for this cell — replaces the provider (boot-only). */
     data?: OHLCV[];
     /** Initial visible window (boot-only). */
@@ -58,13 +60,13 @@ interface CellSeed {
 type PooledCellState = CellState;
 /** What a cell BOOTS from: a pooled state (restored slot) or an options seed — plus
  *  the boot-only extras a pooled state never carries (offline bars, initial window). */
-type CellBoot = PooledCellState & Pick<CellSeed, 'data' | 'visibleRange'>;
+type CellBoot = PooledCellState & Pick<CellSeed, 'data' | 'visibleRange' | 'history'>;
 /** Chart options the workspace forwards VERBATIM to every cell's chart — the widget
  *  vocabulary minus what the grid manages itself: `height` (the grid sizes cells),
  *  `nativeBackend` (the WebGL budget policy, explicit value resolved upstream), the
  *  market/view seeds (those flow through {@link CellSeed}), and `drawings`' toolbar
  *  sub-key (see {@link cellDrawings}). */
-type CellChartDefaults = Pick<VelaOptions, 'renderer' | 'defaultLanguage' | 'currentPriceLine' | 'logScale' | 'animations' | 'glow' | 'upColor' | 'downColor' | 'drawings' | 'settings' | 'priceAxis' | 'freePan'>;
+type CellChartDefaults = Pick<VelaOptions, 'renderer' | 'defaultLanguage' | 'currentPriceLine' | 'logScale' | 'animations' | 'glow' | 'upColor' | 'downColor' | 'drawings' | 'settings' | 'priceAxis' | 'freePan' | 'maxDevicePixelRatio' | 'webglAntialias'>;
 /** A cell's own look prefs as one bundle — the Status line tab's segment toggles (null
  *  when the shell runs without status lines) and indicator legend titles/values, plus
  *  the Symbol tab's watermark toggles. What the workspace's STYLE link mirrors across
@@ -488,6 +490,8 @@ declare class ChartCell {
         inputs?: Record<string, InputValue>;
         props?: Record<string, InputValue>;
         hidden?: boolean;
+        /** A NEW copy the user adds: it starts from their saved default. */
+        presetDefault?: boolean;
     }): void;
     private removeInstance;
     private dropInstance;
@@ -505,6 +509,7 @@ declare class ChartCell {
     addNative(type: string, opts?: {
         confirmInputs?: boolean;
         inputs?: Record<string, InputValue>;
+        presetDefault?: boolean;
     }): boolean;
     /** Active compared symbols on this cell (for the Compare picker's removable chips). */
     compareItems(): ActiveCompareItem[];
@@ -633,8 +638,11 @@ declare class WorkspaceReplay {
     /**
      * Enter replay on every cell (or seek, when already replaying) — paused. Resolves once
      * every chart shows its rewound history (a chart whose history does not reach that far
-     * loads older bars first). A chart with nothing left after the shared time shows
-     * its complete history, even if it had hidden bars before the seek.
+     * loads older bars first). `from` out of the reference chart's reach starts it a screen
+     * of bars into its history, as `chart.replay.start` does (`replay:start` reports
+     * `clamped`); any other chart that cannot reach the shared time shows no bars and waits
+     * for the clock to reach its first close. A chart with nothing left after the shared
+     * time shows its complete history, even if it had hidden bars before the seek.
      */
     start(opts: WorkspaceReplayStartOptions): Promise<void>;
     /** Reveal the next bar(s): the clock moves to the next bar close on any chart. Returns false when nothing is left. */
@@ -655,7 +663,9 @@ declare class WorkspaceReplay {
     /** The one chart of a single-chart layout — it replays on its own, tick replay included. */
     private solo;
     private activeChart;
-    /** Rewind one chart to the shared time: every bar that closed by `clock`, none after. */
+    /** Rewind one chart to the shared time: every bar that closed by `clock`, none after. A
+     *  chart whose history starts after the shared time shows none of it and waits: its
+     *  first bar appears once the clock reaches that bar's close. */
     private startCell;
     /** Move the clock to the next bar close on any chart; each chart reveals what closed by then. */
     private stepGroup;
@@ -967,6 +977,11 @@ declare class VelaWorkspace {
     private toolTemplates;
     /** Re-entrancy guard while one cell's remembered settings fan out to the others. */
     private toolDefsBusy;
+    /** Saved indicator settings (templates, defaults), shared by every cell — the cells keep
+     *  copies; editing them in any cell updates this mirror and the other cells. */
+    private indicatorPresets;
+    /** Set while the mirror is pushed into the cells: their `indicator:presets` echoes are ignored. */
+    private presetsBusy;
     /** Favorite timeframes — the shared topbar's quick-switch chips, one set for the grid. */
     private tfFavs;
     private timeframeSelectionRevision;
@@ -1071,6 +1086,8 @@ declare class VelaWorkspace {
     private extState;
     /** The single grid-wide attribution mark — re-inked on a live theme swap. */
     private attributionMark;
+    /** Explicit workspace-level suspend state (`ws.suspend()` / `ws.resume()`). */
+    private suspendedFlag;
     private readonly onRootKeydown;
     /** Follows the shell's surfaces as they open and close. Side panels are left out: Esc
      *  does not close them. */
@@ -1258,6 +1275,18 @@ declare class VelaWorkspace {
      */
     swapCells(a: string, b: string): void;
     resize(): void;
+    /** Whether the workspace is currently suspended via {@link suspend}. */
+    get suspended(): boolean;
+    /**
+     * Suspend every live cell's chart (stops live sessions and shrinks canvas backing stores)
+     * until {@link resume}. Safe to call repeatedly.
+     */
+    suspend(): this;
+    /**
+     * Resume the workspace: restarts live sessions, heals missed bars, and restores canvases
+     * on visible cells while keeping cells hidden behind a maximized cell renderer-suspended.
+     */
+    resume(): this;
     /** Show a toast over the grid — the same surface the shell's own notices use
      *  (alerts, script errors) and the one contributions reach via `ctx.toast`. */
     toast(message: string, kind?: 'info' | 'success' | 'error', durationMs?: number): void;
@@ -1274,6 +1303,9 @@ declare class VelaWorkspace {
     /** Mirror the shared remembered settings onto every cell but `from` (the cell they came from).
      *  Receiving them is not an edit: the cells' `drawing:defaults` echoes are ignored. */
     private pushToolDefaults;
+    /** Mirror the shared indicator settings onto every cell but `from` (the cell they came from).
+     *  Receiving them is not an edit: the cells' `indicator:presets` echoes are ignored. */
+    private pushIndicatorPresets;
     /** The drawing-tool prefs worth saving; null when every one is at its default. */
     private drawingToolsState;
     /** Debounced dirty mark: one `state:changed` (+ one storage write in persist mode)
@@ -1311,13 +1343,12 @@ declare class VelaWorkspace {
      *  `order[i]` — the identity/position decoupling in one line. */
     private applyGrid;
     /** Overlay the maximize presentation on the freshly applied grid: the maximized cell
-     *  spans the full track grid and its siblings leave the layout (`display: none`).
-     *  Their charts stay alive and keep the canvases they had (the renderer skips a
-     *  0×0 resize), so restoring is instant. They must not span the grid beneath the
-     *  maximized cell: every one of them would resize its canvases to the full grid,
-     *  multiplying the canvas memory by the cell count (a 2×2 phone layout goes past
-     *  iOS Safari's limit and the tab is killed). Out of the layout, they also leave no
-     *  implicit rows behind to steal height from the maximized cell.
+     *  spans the full track grid and its siblings leave the layout (`display: none`) with
+     *  their renderers suspended (canvases shrunk and scheduler paused to reclaim memory).
+     *  Restoring un-suspends them and repaints synchronously. They must not span the grid
+     *  beneath the maximized cell: every one of them would resize its canvases to the full
+     *  grid, multiplying the canvas memory by the cell count. Out of the layout, they also
+     *  leave no implicit rows behind to steal height from the maximized cell.
      *  The splitter strips and the active ring hide via the `data-maximized` rules. */
     private applyMaximizePresentation;
     /** Whether a maximize has taken this cell out of the layout. */
@@ -1502,6 +1533,13 @@ declare class VelaWorkspace {
      *  drawings link; the created copy replaces the ghosts when the placement completes.
      *  One-way by contract (an external ghost never re-emits drafts), so no busy guard. */
     private propagateDraft;
+    /** Mirror a drag of linked drawings in progress (their current shapes, `null` = the drag
+     *  ended) onto their copies on the origin's same-group followers on the same market —
+     *  shown, not edited: the release's `drawing:edited` carries the result to the copies
+     *  ({@link propagateDrawingEdit}), and a cancelled drag's `null` puts them back. Each copy
+     *  keeps its own record but for what an edit would carry (anchors, style, text, props).
+     *  One-way like the ghosts (a mirrored drag never re-emits), so no busy guard. */
+    private propagateDrag;
     /** Push a linked drawing's edited CONTENT (anchors, style, text, per-type props)
      *  onto its same-group peers on the same market — any member propagates, not just
      *  the original. A peer whose chart moved to another symbol keeps its copy as it is;

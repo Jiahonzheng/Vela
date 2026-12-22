@@ -1,4 +1,4 @@
-import { BEARISH, BULLISH, registerRendererLayer, registerNativeIndicator, unregisterNativeIndicator, unregisterRendererLayer, parseColor2, parseColor, beginPlotFrame } from './chunk-SIE6TXF2.js';
+import { BEARISH, BULLISH, registerRendererLayer, registerNativeIndicator, unregisterNativeIndicator, unregisterRendererLayer, parseColor2, parseColor, beginPlotFrame } from './chunk-WJWBTZX2.js';
 export { iconMarkup, registerIcon } from '@luxalgo/vela-ui/icons';
 
 // src/heatmap/grid.ts
@@ -2120,12 +2120,11 @@ var HeatmapLayer = class {
   }
   mount(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
+    this.ctx = null;
   }
   render(args) {
-    const ctx = this.ctx;
     const canvas = this.canvas;
-    if (!ctx || !canvas) return;
+    if (!canvas) return;
     if (!this.home) {
       this.home = args.coords;
       let set = layersByRenderer.get(args.coords);
@@ -2135,8 +2134,11 @@ var HeatmapLayer = class {
     const payload = isPayload(args.data) ? args.data : null;
     this.payload = payload;
     if (this.inked) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const clearCtx = this.ctx ?? (this.ctx = canvas.getContext("2d"));
+      if (clearCtx) {
+        clearCtx.setTransform(1, 0, 0, 1, 0, 0);
+        clearCtx.clearRect(0, 0, canvas.width, canvas.height);
+      }
       this.inked = false;
     }
     this.shown = null;
@@ -2170,6 +2172,8 @@ var HeatmapLayer = class {
       painter = "canvas2d";
     }
     if (!image) return;
+    const ctx = this.ctx ?? (this.ctx = canvas.getContext("2d"));
+    if (!ctx) return;
     this.inked = true;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = Math.min(1, Math.max(0, view.opacity ?? 1));
@@ -2351,7 +2355,7 @@ var HeatmapOverlay = class {
   }
   mount(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
+    this.ctx = null;
   }
   render(args) {
     const first = this.pending === null;
@@ -2372,34 +2376,42 @@ var HeatmapOverlay = class {
     this.pending = null;
     this.canvas = null;
     this.ctx = null;
+    this.inked = false;
   }
   paint() {
     const args = this.pending;
     this.pending = null;
-    const ctx = this.ctx;
     const canvas = this.canvas;
-    if (!args || !ctx || !canvas) return;
+    if (!args || !canvas) return;
     if (this.inked) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const clearCtx = this.ctx ?? (this.ctx = canvas.getContext("2d"));
+      if (clearCtx) {
+        clearCtx.setTransform(1, 0, 0, 1, 0, 0);
+        clearCtx.clearRect(0, 0, canvas.width, canvas.height);
+      }
       this.inked = false;
     }
     const layers = heatmapLayersOn(args.coords);
     if (!layers || layers.size === 0) return;
-    beginPlotFrame(ctx, args.coords.dpr);
+    const colorbars = [];
     let hover = null;
     for (const layer of layers) {
       const shown = layer.shown;
       if (!shown || shown.stamp !== this.dataStamp) continue;
-      if (shown.view.colorbar) {
-        this.paintColorbar(ctx, args, shown);
-        this.inked = true;
-      }
+      if (shown.view.colorbar) colorbars.push(shown);
       const cursor = args.cursor;
       if (cursor && (shown.view.hover ?? "readout") !== "none") {
         const cell = frameCellAt(shown.frame, cursor.x, cursor.y);
         if (cell) hover = { shown, cell };
       }
+    }
+    if (colorbars.length === 0 && !hover) return;
+    const ctx = this.ctx ?? (this.ctx = canvas.getContext("2d"));
+    if (!ctx) return;
+    beginPlotFrame(ctx, args.coords.dpr);
+    for (const shown of colorbars) {
+      this.paintColorbar(ctx, args, shown);
+      this.inked = true;
     }
     if (hover && args.cursor) {
       this.inked = true;

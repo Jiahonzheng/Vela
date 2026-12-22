@@ -1,5 +1,5 @@
-import { D as DataProvider, P as ProviderInfo, B as BarRange, O as OHLCV, S as SymbolInfo, a as SymbolDescriptor, U as Unsubscribe } from '../DataProvider-3jXkEp8_.js';
-import '../types-BHpzcb34.js';
+import { D as DataProvider, P as ProviderInfo, B as BarRange, O as OHLCV, S as SymbolInfo, a as SymbolDescriptor, U as Unsubscribe } from '../DataProvider-CMvi4KEd.js';
+import '../types-BSe6-I5w.js';
 import '@luxalgo/vela-ui/theme';
 
 /**

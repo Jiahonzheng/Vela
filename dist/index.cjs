@@ -7,18 +7,18 @@ var color = require('@luxalgo/vela-ui/color');
 var dropdownMenu = require('@luxalgo/vela-ui/dropdown-menu');
 var contextMenu = require('@luxalgo/vela-ui/context-menu');
 var calloutBubble = require('@luxalgo/vela-ui/callout-bubble');
-var select = require('@luxalgo/vela-ui/select');
-var popover = require('@luxalgo/vela-ui/popover');
-var dialog = require('@luxalgo/vela-ui/dialog');
 var button$1 = require('@luxalgo/vela-ui/button');
+var popover = require('@luxalgo/vela-ui/popover');
+var css = require('@luxalgo/vela-ui/css');
+var t = require('@luxalgo/vela-ui/t');
+var select = require('@luxalgo/vela-ui/select');
+var dialog = require('@luxalgo/vela-ui/dialog');
 var checkbox = require('@luxalgo/vela-ui/checkbox');
 var tabs = require('@luxalgo/vela-ui/tabs');
 var datePicker = require('@luxalgo/vela-ui/date-picker');
 var field = require('@luxalgo/vela-ui/field');
 var styles = require('@luxalgo/vela-ui/styles');
 var kitText = require('@luxalgo/vela-ui/kit-text');
-var css = require('@luxalgo/vela-ui/css');
-var t = require('@luxalgo/vela-ui/t');
 var glyphSelect = require('@luxalgo/vela-ui/glyph-select');
 var dispose = require('@luxalgo/vela-ui/dispose');
 var colorPicker = require('@luxalgo/vela-ui/color-picker');
@@ -76,6 +76,14 @@ function resolveAnimations(animations) {
     animLiveBar: resolveLiveBarEaseMs(cfg.liveBar),
     animIntro: resolveIntro(cfg.intro ?? true)
   };
+}
+function normalizeMaxDevicePixelRatio(value) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+function resolveWebGLAntialias(mode, effectiveDpr) {
+  if (mode === true) return true;
+  if (mode === "auto") return effectiveDpr < 2;
+  return false;
 }
 
 // src/core/format/numbers.ts
@@ -337,7 +345,7 @@ function zoneOffsetMs(ms, timeZone) {
   if (!dtf) return 0;
   try {
     const parts = dtf.formatToParts(new Date(ms));
-    const get = (t11) => Number(parts.find((p) => p.type === t11)?.value);
+    const get = (t12) => Number(parts.find((p) => p.type === t12)?.value);
     const asUTC = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour") % 24, get("minute"), get("second"));
     return asUTC - ms;
   } catch {
@@ -847,8 +855,8 @@ function languageOf(tag) {
 }
 function fallbackChain(tag) {
   const out = [];
-  const add = (t11) => {
-    if (t11 && !out.includes(t11)) out.push(t11);
+  const add = (t12) => {
+    if (t12 && !out.includes(t12)) out.push(t12);
   };
   add(tag);
   const loc = parseLocale(tag);
@@ -1446,6 +1454,15 @@ var _Drawing = class _Drawing {
     return "click";
   }
   /**
+   * Whether the drawing paints at its full strength while it is being placed, instead of the
+   * fainter preview an anchor-placed tool shows until its last point is in. A stroke captured
+   * as you drag is the drawing itself appearing under the pointer: faded, it would jump to its
+   * real color on release. Default: the tools placed by freehand capture.
+   */
+  placesAtFullStrength() {
+    return this.placementMode() === "freehand";
+  }
+  /**
    * Hook run once after interactive placement finishes, before the `create` intent —
    * lets a type finalize its anchors against the live projector (e.g. a position deriving
    * its stop/target/width in pixel space so a bare click drops a default-sized box).
@@ -1552,6 +1569,29 @@ var _Drawing = class _Drawing {
    */
   translateBody(dt, dp, orig) {
     return orig.map((o) => ({ time: o.time + dt, price: o.price + dp }));
+  }
+  /**
+   * The prices this drawing can show on the price scale: its highest and its lowest point
+   * (one price when they are the same), highest first. Empty for a drawing with no price of
+   * its own (a vertical line) and for one whose text is the drawing (a note, a callout).
+   */
+  priceLabelPrices() {
+    if (this.priceRange() === null || this.schema().textIsContent) return [];
+    const prices = this.anchors.map((a) => a.price).filter((p) => Number.isFinite(p));
+    if (prices.length === 0) return [];
+    const high = Math.max(...prices);
+    const low = Math.min(...prices);
+    return high === low ? [high] : [high, low];
+  }
+  /** Whether the drawing shows its prices on the price scale: its own setting, or its
+   *  type's default while it has none. */
+  showsPriceLabels() {
+    return this.style.priceLabels ?? this.priceLabelsByDefault();
+  }
+  /** Whether a drawing of this type shows its prices on the price scale before its own
+   *  setting is changed. Off; a level line turns it on. */
+  priceLabelsByDefault() {
+    return false;
   }
   /**
    * Time span (epoch ms) the drawing occupies, for visible-range culling. Default
@@ -1675,9 +1715,9 @@ function distToSegment(px, py, ax, ay, bx, by) {
   const dy = by - ay;
   const len2 = dx * dx + dy * dy;
   if (len2 <= 1e-9) return Math.hypot(px - ax, py - ay);
-  let t11 = ((px - ax) * dx + (py - ay) * dy) / len2;
-  t11 = t11 < 0 ? 0 : t11 > 1 ? 1 : t11;
-  return Math.hypot(px - (ax + t11 * dx), py - (ay + t11 * dy));
+  let t12 = ((px - ax) * dx + (py - ay) * dy) / len2;
+  t12 = t12 < 0 ? 0 : t12 > 1 ? 1 : t12;
+  return Math.hypot(px - (ax + t12 * dx), py - (ay + t12 * dy));
 }
 function distToPolyline(px, py, pts) {
   let best = Infinity;
@@ -1890,17 +1930,17 @@ function flattenCurve(d, steps = 16) {
     if (c[0] === "L") pts.push([c[1], c[2]]);
     else if (c[0] === "Q") {
       for (let i = 1; i <= steps; i += 1) {
-        const t11 = i / steps;
-        const u = 1 - t11;
-        pts.push([u * u * x0 + 2 * u * t11 * c[1] + t11 * t11 * c[3], u * u * y0 + 2 * u * t11 * c[2] + t11 * t11 * c[4]]);
+        const t12 = i / steps;
+        const u = 1 - t12;
+        pts.push([u * u * x0 + 2 * u * t12 * c[1] + t12 * t12 * c[3], u * u * y0 + 2 * u * t12 * c[2] + t12 * t12 * c[4]]);
       }
     } else {
       for (let i = 1; i <= steps; i += 1) {
-        const t11 = i / steps;
-        const u = 1 - t11;
+        const t12 = i / steps;
+        const u = 1 - t12;
         pts.push([
-          u * u * u * x0 + 3 * u * u * t11 * c[1] + 3 * u * t11 * t11 * c[3] + t11 * t11 * t11 * c[5],
-          u * u * u * y0 + 3 * u * u * t11 * c[2] + 3 * u * t11 * t11 * c[4] + t11 * t11 * t11 * c[6]
+          u * u * u * x0 + 3 * u * u * t12 * c[1] + 3 * u * t12 * t12 * c[3] + t12 * t12 * t12 * c[5],
+          u * u * u * y0 + 3 * u * u * t12 * c[2] + 3 * u * t12 * t12 * c[4] + t12 * t12 * t12 * c[6]
         ]);
       }
     }
@@ -2158,6 +2198,10 @@ var HorizontalLine = class extends Drawing {
   timeExtent() {
     return null;
   }
+  /** A level line is drawn to mark a price, so it shows that price on the scale from the start. */
+  priceLabelsByDefault() {
+    return true;
+  }
   schema() {
     return { fields: [...LINE_FIELDS, ...TEXT_FIELDS] };
   }
@@ -2358,6 +2402,10 @@ var HorizontalRay = class extends Drawing {
   timeExtent() {
     const a = this.anchors[0];
     return a ? { min: a.time, max: Number.POSITIVE_INFINITY } : null;
+  }
+  /** A level line is drawn to mark a price, so it shows that price on the scale from the start. */
+  priceLabelsByDefault() {
+    return true;
   }
   schema() {
     return { fields: [...LINE_FIELDS, ...TEXT_FIELDS] };
@@ -2682,14 +2730,14 @@ var CalloutBase = class extends Drawing {
   }
   /** The target tip + box-center pixels (drives the painter, hit-test, and the tip handle). */
   points(proj) {
-    const t11 = this.anchors[0];
+    const t12 = this.anchors[0];
     const c = this.anchors[1];
-    if (!t11 || !c) return null;
-    const ty = proj.yOf(t11.price, this.paneId);
+    if (!t12 || !c) return null;
+    const ty = proj.yOf(t12.price, this.paneId);
     const cy = proj.yOf(c.price, this.paneId);
     if (ty == null || cy == null) return null;
     return [
-      [proj.xOf(t11.time), ty],
+      [proj.xOf(t12.time), ty],
       [proj.xOf(c.time), cy]
     ];
   }
@@ -2710,11 +2758,11 @@ var CalloutBase = class extends Drawing {
   }
   /** A body drag moves only the box; the pointer tip stays pinned at its target. */
   translateBody(dt, dp, orig) {
-    const t11 = orig[0];
+    const t12 = orig[0];
     const b = orig[1];
-    if (!t11 || !b) return orig.map((o) => ({ time: o.time + dt, price: o.price + dp }));
+    if (!t12 || !b) return orig.map((o) => ({ time: o.time + dt, price: o.price + dp }));
     return [
-      { time: t11.time, price: t11.price },
+      { time: t12.time, price: t12.price },
       { time: b.time + dt, price: b.price + dp }
     ];
   }
@@ -3439,9 +3487,9 @@ function growValueArea(rows, poc, valueAreaFrac) {
   let total = 0;
   let maxTotal = 0;
   for (let k = 0; k < n; k += 1) {
-    const t11 = rows[k].up + rows[k].down;
-    total += t11;
-    if (t11 > maxTotal) maxTotal = t11;
+    const t12 = rows[k].up + rows[k].down;
+    total += t12;
+    if (t12 > maxTotal) maxTotal = t12;
   }
   const target = total * Math.min(1, Math.max(0, valueAreaFrac));
   let vaFrom = poc;
@@ -3475,9 +3523,9 @@ function findPoc(rows) {
   let maxTotal = 0;
   let poc = 0;
   for (let k = 0; k < rows.length; k += 1) {
-    const t11 = rows[k].up + rows[k].down;
-    if (t11 > maxTotal) {
-      maxTotal = t11;
+    const t12 = rows[k].up + rows[k].down;
+    if (t12 > maxTotal) {
+      maxTotal = t12;
       poc = k;
     }
   }
@@ -4016,8 +4064,8 @@ var Ellipse = class extends Drawing {
   perimeter(o) {
     const pts = [];
     for (let i = 0; i <= PERIM_SAMPLES; i += 1) {
-      const t11 = i / PERIM_SAMPLES * Math.PI * 2;
-      pts.push([o.cx + o.rx * Math.cos(t11), o.cy + o.ry * Math.sin(t11)]);
+      const t12 = i / PERIM_SAMPLES * Math.PI * 2;
+      pts.push([o.cx + o.rx * Math.cos(t12), o.cy + o.ry * Math.sin(t12)]);
     }
     return pts;
   }
@@ -4361,9 +4409,9 @@ var Arc = class extends SegmentDrawing {
     const h = Math.abs(off);
     const pts = [];
     for (let i = 0; i <= ARC_SAMPLES; i += 1) {
-      const t11 = i / ARC_SAMPLES * Math.PI;
-      const c = Math.cos(t11);
-      const s = Math.sin(t11);
+      const t12 = i / ARC_SAMPLES * Math.PI;
+      const c = Math.cos(t12);
+      const s = Math.sin(t12);
       pts.push([Mx + c * hx + s * h * nx, My + c * hy + s * h * ny]);
     }
     const segments = [];
@@ -4407,9 +4455,9 @@ var Curve = class extends SegmentDrawing {
     }
     const pts = [];
     for (let i = 0; i <= CURVE_SAMPLES; i += 1) {
-      const t11 = i / CURVE_SAMPLES;
-      const u = 1 - t11;
-      pts.push([u * u * P0[0] + 2 * u * t11 * C[0] + t11 * t11 * P2[0], u * u * P0[1] + 2 * u * t11 * C[1] + t11 * t11 * P2[1]]);
+      const t12 = i / CURVE_SAMPLES;
+      const u = 1 - t12;
+      pts.push([u * u * P0[0] + 2 * u * t12 * C[0] + t12 * t12 * P2[0], u * u * P0[1] + 2 * u * t12 * C[1] + t12 * t12 * P2[1]]);
     }
     const segments = [];
     for (let i = 1; i < pts.length; i += 1) segments.push([pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]]);
@@ -5829,9 +5877,9 @@ var DedekindTessellation = class extends Drawing {
       if (ks.length === 0) continue;
       const tLo = Math.floor(xMin) - 1;
       const tHi = Math.ceil(xMax) + 1;
-      for (let t11 = tLo; t11 <= tHi; t11 += 1) {
+      for (let t12 = tLo; t12 <= tHi; t12 += 1) {
         for (const k of ks) {
-          const c = k / n + t11;
+          const c = k / n + t12;
           if (c + r < xMin || c - r > xMax) continue;
           const cx = left + (c - x0) * unitPx;
           if (cx + rPx < left - 1 || cx - rPx > right + 1) continue;
@@ -6898,13 +6946,13 @@ var _PositionTool = class _PositionTool extends Drawing {
     const ex = proj.xOf(e.time);
     const ey = proj.yOf(e.price, this.paneId);
     if (ey == null) return;
-    const t11 = this.anchors[1];
-    const ty = t11 ? proj.yOf(t11.price, this.paneId) : null;
+    const t12 = this.anchors[1];
+    const ty = t12 ? proj.yOf(t12.price, this.paneId) : null;
     let targetPx;
     let endPx;
-    if (t11 && ty != null && Math.abs(ty - ey) >= _PositionTool.MIN_DRAG_PX) {
+    if (t12 && ty != null && Math.abs(ty - ey) >= _PositionTool.MIN_DRAG_PX) {
       targetPx = ty;
-      endPx = ex + Math.max(Math.abs(proj.xOf(t11.time) - ex), _PositionTool.MIN_WIDTH_PX);
+      endPx = ex + Math.max(Math.abs(proj.xOf(t12.time) - ex), _PositionTool.MIN_WIDTH_PX);
     } else {
       targetPx = ey - _PositionTool.DEFAULT_RISK_PX * _PositionTool.DEFAULT_RR;
       endPx = ex + _PositionTool.DEFAULT_WIDTH_PX;
@@ -8607,7 +8655,7 @@ function toolsByRegistryGroup(allowed) {
 }
 function resolveSection(source, byGroup, toolMap) {
   if ("registryGroup" in source) return byGroup.get(source.registryGroup) ?? [];
-  return source.types.map((type) => toolMap.get(type)).filter((t11) => t11 != null);
+  return source.types.map((type) => toolMap.get(type)).filter((t12) => t12 != null);
 }
 var SECTION_OF_GROUP = {
   fibonacci: ["fibonacci-gann", 0],
@@ -8692,18 +8740,18 @@ function groupTools(tools) {
 function resolveGroups(groups) {
   const out = [];
   for (const g of groups) {
-    const source = hostGroup(g.id, g.tools.map(toolFor).filter((t11) => t11 != null), g.label);
+    const source = hostGroup(g.id, g.tools.map(toolFor).filter((t12) => t12 != null), g.label);
     if (source) out.push(source);
   }
   return { groups: out };
 }
 function resolveToolbar(source, i18n) {
   const tools = /* @__PURE__ */ new Map();
-  const tool = (t11) => {
-    let out = tools.get(t11);
+  const tool = (t12) => {
+    let out = tools.get(t12);
     if (!out) {
-      out = { type: t11.type, label: textOf(i18n, t11.label), icon: t11.icon };
-      tools.set(t11, out);
+      out = { type: t12.type, label: textOf(i18n, t12.label), icon: t12.icon };
+      tools.set(t12, out);
     }
     return out;
   };
@@ -9047,16 +9095,28 @@ function captureToolDefaults(d) {
   if (props !== void 0) out.props = clonePlain(props);
   return out;
 }
+function captureToolTemplate(d) {
+  const out = captureToolDefaults(d);
+  const words = d.text?.value;
+  if (out.text && hasWords(words)) out.text.value = words;
+  return out;
+}
+function hasWords(value) {
+  return typeof value === "string" && value.trim() !== "";
+}
 function applyToolDefaults(d, defaults8) {
   if (!defaults8) return;
   if (defaults8.style) d.style = { ...d.style, ...defaults8.style };
-  if (defaults8.text) d.text = { ...d.text ?? defaultText(), ...defaults8.text, value: d.text?.value ?? "" };
+  if (defaults8.text) {
+    const value = hasWords(defaults8.text.value) ? defaults8.text.value : d.text?.value ?? "";
+    d.text = { ...d.text ?? defaultText(), ...defaults8.text, value };
+  }
   if (defaults8.props) d.applyProps(clonePlain(defaults8.props));
 }
 function sameToolDefaults(a, b) {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
-function sanitizeToolDefaults(raw) {
+function sanitizeToolDefaults(raw, keepWords = false) {
   if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const r = raw;
   const obj = (v) => v != null && typeof v === "object" && !Array.isArray(v) ? v : void 0;
@@ -9065,8 +9125,8 @@ function sanitizeToolDefaults(raw) {
   if (style) out.style = style;
   const text = obj(r.text);
   if (text) {
-    const { value: _value, ...styling } = text;
-    out.text = styling;
+    const { value, ...styling } = text;
+    out.text = keepWords && hasWords(value) ? { ...styling, value } : styling;
   }
   const props = obj(r.props);
   if (props) out.props = props;
@@ -9080,7 +9140,7 @@ function sanitizeToolTemplates(raw) {
     if (entry == null || typeof entry !== "object") continue;
     const e = entry;
     const name = typeof e.name === "string" ? e.name.trim().slice(0, TEMPLATE_NAME_MAX) : "";
-    const settings = sanitizeToolDefaults(e.settings);
+    const settings = sanitizeToolDefaults(e.settings, true);
     if (name && settings) byName.set(name, { name, settings });
   }
   return [...byName.values()];
@@ -9156,10 +9216,10 @@ var DrawingController = class {
     this.port?.setToolbar(buildToolbar(this.toolbarOption, this.i18n()).definition);
     if (this.activeTool && !getDrawingType(this.activeTool)) this.setTool(null);
     this.store.refreshTypes();
-    const known = [...this.favs].filter((t11) => getDrawingType(t11) != null);
-    const waiting = [...this.pendingFavs].filter((t11) => getDrawingType(t11) != null);
-    for (const t11 of this.favs) if (!getDrawingType(t11)) this.pendingFavs.add(t11);
-    for (const t11 of waiting) this.pendingFavs.delete(t11);
+    const known = [...this.favs].filter((t12) => getDrawingType(t12) != null);
+    const waiting = [...this.pendingFavs].filter((t12) => getDrawingType(t12) != null);
+    for (const t12 of this.favs) if (!getDrawingType(t12)) this.pendingFavs.add(t12);
+    for (const t12 of waiting) this.pendingFavs.delete(t12);
     if (waiting.length > 0 || known.length !== this.favs.size) {
       this.favs = /* @__PURE__ */ new Set([...known, ...waiting]);
       this.pushFavorites();
@@ -9236,10 +9296,10 @@ var DrawingController = class {
   /** Replace the whole favorite set (bulk restore) — unknown types are left out, and
    *  starred if their type is registered later (a plugin that loads after the restore). */
   setFavorites(types) {
-    const next = types.filter((t11) => getDrawingType(t11) != null);
+    const next = types.filter((t12) => getDrawingType(t12) != null);
     this.pendingFavs.clear();
-    for (const t11 of types) if (!getDrawingType(t11)) this.pendingFavs.add(t11);
-    if (next.length === this.favs.size && next.every((t11) => this.favs.has(t11))) return;
+    for (const t12 of types) if (!getDrawingType(t12)) this.pendingFavs.add(t12);
+    if (next.length === this.favs.size && next.every((t12) => this.favs.has(t12))) return;
     this.favs = new Set(next);
     this.pushFavorites();
   }
@@ -9275,9 +9335,9 @@ var DrawingController = class {
    *  start from the factory defaults again. */
   resetToolDefaults(type) {
     const types = type ? this.defaults.has(type) ? [type] : [] : [...this.defaults.keys()];
-    for (const t11 of types) {
-      this.defaults.delete(t11);
-      this.events.emit("drawing:defaults", { type: t11 });
+    for (const t12 of types) {
+      this.defaults.delete(t12);
+      this.events.emit("drawing:defaults", { type: t12 });
     }
   }
   /** Every tool's saved looks, by type (plain JSON — persist it as-is). */
@@ -9296,28 +9356,30 @@ var DrawingController = class {
       if (list.length > 0) next.set(type, list);
     }
     const changed2 = [.../* @__PURE__ */ new Set([...this.templates.keys(), ...next.keys()])].filter(
-      (t11) => JSON.stringify(this.templates.get(t11) ?? []) !== JSON.stringify(next.get(t11) ?? [])
+      (t12) => JSON.stringify(this.templates.get(t12) ?? []) !== JSON.stringify(next.get(t12) ?? [])
     );
     if (changed2.length === 0) return;
     this.templates = next;
     this.pushTemplates();
     for (const type of changed2) this.events.emit("drawing:templates", { type });
   }
-  /** Save the given settings as a named look for a tool (a same-named one is replaced). */
+  /** Save the given settings as a named look for a tool. A same-named one is replaced where
+   *  it stands in the list; a new name goes last. */
   saveToolTemplate(type, name, settings) {
     if (!getDrawingType(type)) return;
     const [entry] = sanitizeToolTemplates([{ name, settings }]);
     if (!entry) return;
-    const list = (this.templates.get(type) ?? []).filter((t11) => t11.name !== entry.name);
-    this.templates.set(type, [...list, clonePlain(entry)]);
+    const list = this.templates.get(type) ?? [];
+    const at = list.findIndex((t12) => t12.name === entry.name);
+    this.templates.set(type, at < 0 ? [...list, clonePlain(entry)] : list.map((t12, i) => i === at ? clonePlain(entry) : t12));
     this.pushTemplates();
     this.events.emit("drawing:templates", { type });
   }
   /** Delete a tool's saved look by name. */
   removeToolTemplate(type, name) {
     const list = this.templates.get(type);
-    if (!list?.some((t11) => t11.name === name)) return;
-    const rest = list.filter((t11) => t11.name !== name);
+    if (!list?.some((t12) => t12.name === name)) return;
+    const rest = list.filter((t12) => t12.name !== name);
     if (rest.length > 0) this.templates.set(type, rest);
     else this.templates.delete(type);
     this.pushTemplates();
@@ -9338,6 +9400,11 @@ var DrawingController = class {
    *  inert on a renderer without the optional `setExternalGhost` seam. */
   setExternalGhost(doc) {
     this.port?.setExternalGhost?.(doc);
+  }
+  /** Display (or clear) another chart's drag of drawings this chart also holds — silently
+   *  inert on a renderer without the optional `setExternalDrag` seam. */
+  setExternalDrag(docs) {
+    this.port?.setExternalDrag?.(docs);
   }
   /** Push per-tool shortcut hints (pre-formatted display strings) to the toolbar flyouts. */
   setToolShortcuts(map2) {
@@ -9666,6 +9733,9 @@ var DrawingController = class {
         break;
       case "draft":
         this.events.emit("drawing:draft", { doc: i.doc });
+        break;
+      case "drag":
+        this.events.emit("drawing:dragging", { docs: i.docs });
         break;
       case "create": {
         const before = this.store.serialize();
@@ -10119,7 +10189,7 @@ function defaultMemberOf(pool, groupRow) {
 
 // src/data/ProviderRegistry.ts
 var normName = (n) => n.trim().toLowerCase();
-var normTicker = (t11) => t11.trim().toUpperCase();
+var normTicker = (t12) => t12.trim().toUpperCase();
 function parseSymbol(raw) {
   const s = raw.trim();
   const m = /^(?:([A-Za-z0-9_.]+):)?(.+)$/.exec(s);
@@ -10482,13 +10552,13 @@ function resolveTheme(theme) {
     return entry ? resolveTheme(entry.theme) : DARK_THEME;
   }
   if ("tokens" in theme) {
-    let t11 = resolved3.get(theme);
-    if (!t11) resolved3.set(theme, t11 = { ...theme.chart, ui: theme.settings });
-    return t11;
+    let t12 = resolved3.get(theme);
+    if (!t12) resolved3.set(theme, t12 = { ...theme.chart, ui: theme.settings });
+    return t12;
   }
   return theme;
 }
-var themeKey = (t11) => JSON.stringify([t11.background, t11.textColor, t11.gridColor, t11.borderColor, t11.upColor, t11.downColor, t11.fontFamily, t11.ui ?? null]);
+var themeKey = (t12) => JSON.stringify([t12.background, t12.textColor, t12.gridColor, t12.borderColor, t12.upColor, t12.downColor, t12.fontFamily, t12.ui ?? null]);
 function registeredThemeIdOf(theme) {
   const key = themeKey(theme);
   for (const entry of registry2.values()) if (themeKey(resolveTheme(entry.theme)) === key) return entry.id;
@@ -10526,6 +10596,200 @@ function localizeInput(input, labels = {}) {
   return out;
 }
 
+// src/core/model/inputs.ts
+function inputVisible(when, values) {
+  if (!when) return true;
+  const conds = Array.isArray(when) ? when : [when];
+  return conds.every((c) => c.anyOf ? c.anyOf.some((x) => x === values[c.key]) : values[c.key] === c.equals);
+}
+function optionList(inp) {
+  return [...new Set((inp.options ?? []).map(String))];
+}
+function parseMultiValue(inp, value) {
+  const options = optionList(inp);
+  const known = new Set(options);
+  const raw = String(value);
+  const sep = inp.multiple?.separator ?? "";
+  const checked = new Set(inp.multiple?.locked ?? []);
+  for (const part of raw === "" ? [] : sep === "" ? [raw] : raw.split(sep)) {
+    if (known.has(part)) checked.add(part);
+    else if (known.has(part.trim())) checked.add(part.trim());
+  }
+  return options.filter((o) => checked.has(o));
+}
+function joinMultiValue(inp, checked) {
+  const picked = /* @__PURE__ */ new Set([...checked, ...inp.multiple?.locked ?? []]);
+  return optionList(inp).filter((o) => picked.has(o)).join(inp.multiple?.separator ?? "");
+}
+function inputDeltas(schema, values) {
+  const out = {};
+  for (const s of schema) {
+    const v = values[s.key];
+    if (v !== void 0 && JSON.stringify(v) !== JSON.stringify(s.defval)) out[s.key] = v;
+  }
+  return Object.keys(out).length > 0 ? out : void 0;
+}
+
+// src/core/indicator-presets.ts
+var PRESET_NAME_MAX = 60;
+var TEMPLATES_MAX = 200;
+function nativePresetKey(type) {
+  return `native:${type}`;
+}
+function scriptPresetKey(language, title) {
+  const t12 = title.trim();
+  return t12 ? `script:${language}:${t12}` : null;
+}
+var isValue = (v) => typeof v === "string" || typeof v === "boolean" || typeof v === "number" && Number.isFinite(v);
+function sanitizeBag(raw) {
+  if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) if (k && isValue(v)) out[k] = v;
+  return out;
+}
+function sanitizePresetValues(raw) {
+  if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw;
+  const inputs = sanitizeBag(r.inputs) ?? {};
+  const props = sanitizeBag(r.props);
+  const out = { inputs };
+  if (props && Object.keys(props).length > 0) out.props = props;
+  return Object.keys(inputs).length > 0 || out.props ? out : null;
+}
+function presetName(raw) {
+  return typeof raw === "string" ? raw.trim().slice(0, PRESET_NAME_MAX) : "";
+}
+var sameName = (a, b) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
+function sanitizeTemplates(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const entry of raw) {
+    if (entry == null || typeof entry !== "object") continue;
+    const name = presetName(entry.name);
+    const values = sanitizePresetValues(entry);
+    if (!name || !values) continue;
+    const at = out.findIndex((t12) => sameName(t12.name, name));
+    if (at >= 0) out[at] = { name, ...values };
+    else out.push({ name, ...values });
+  }
+  return out.slice(0, TEMPLATES_MAX);
+}
+function sanitizeIndicatorPresets(raw) {
+  if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (!key || value == null || typeof value !== "object") continue;
+    const v = value;
+    const entry = {};
+    const templates = sanitizeTemplates(v.templates);
+    if (templates.length > 0) entry.templates = templates;
+    const def = sanitizePresetValues(v.default);
+    if (def) entry.default = def;
+    if (entry.templates || entry.default) out[key] = entry;
+  }
+  return out;
+}
+function samePresetValues(a, b) {
+  if (!a || !b) return a === b;
+  const same = (x = {}, y = {}) => {
+    const kx = Object.keys(x);
+    return kx.length === Object.keys(y).length && kx.every((k) => Object.is(x[k], y[k]));
+  };
+  return same(a.inputs, b.inputs) && same(a.props, b.props);
+}
+function presetValue(inp, value) {
+  if (!isValue(value) || typeof value !== typeof inp.defval) return void 0;
+  if (typeof value === "number") {
+    if (inp.type === "int" && !Number.isInteger(value)) return void 0;
+    if (inp.min != null && value < inp.min) return void 0;
+    if (inp.max != null && value > inp.max) return void 0;
+  }
+  if (inp.options?.length) {
+    if (inp.multiple && inp.type === "string") return joinMultiValue(inp, parseMultiValue(inp, value));
+    if (!inp.options.some((option) => String(option) === String(value))) return void 0;
+  }
+  return value;
+}
+function presetValuesFor(schema, saved, fallback = (inp) => inp.defval) {
+  const out = {};
+  for (const inp of schema) {
+    out[inp.key] = presetValue(inp, saved?.[inp.key]) ?? fallback(inp);
+  }
+  return out;
+}
+var clone = (v) => JSON.parse(JSON.stringify(v));
+var IndicatorPresetStore = class {
+  constructor(onChange) {
+    this.onChange = onChange;
+    this.state = {};
+  }
+  /** Everything saved (a copy). */
+  get() {
+    return clone(this.state);
+  }
+  /** Replace everything saved (restoring persisted settings). Malformed entries are dropped;
+   *  an unchanged set is a no-op and reports nothing. */
+  replace(raw) {
+    const next = sanitizeIndicatorPresets(raw);
+    const changed2 = [.../* @__PURE__ */ new Set([...Object.keys(this.state), ...Object.keys(next)])].filter(
+      (k) => JSON.stringify(this.state[k] ?? null) !== JSON.stringify(next[k] ?? null)
+    );
+    if (changed2.length === 0) return;
+    this.state = next;
+    for (const key of changed2) this.onChange(key);
+  }
+  /** An indicator's templates, in the order they were first saved. */
+  templates(key) {
+    return clone(this.state[key]?.templates ?? []);
+  }
+  /** The settings a freshly added copy of the indicator starts from; null when it has none. */
+  defaultOf(key) {
+    const d = this.state[key]?.default;
+    return d ? clone(d) : null;
+  }
+  /** Save settings under a name. A template with the same name (any case) is replaced in its
+   *  place, taking the new spelling; otherwise the template is added at the end. */
+  saveTemplate(key, name, values) {
+    const n = presetName(name);
+    const v = sanitizePresetValues(values) ?? { inputs: {} };
+    if (!key || !n) return;
+    const list = this.state[key]?.templates ?? [];
+    const at = list.findIndex((t12) => sameName(t12.name, n));
+    const next = at >= 0 ? list.map((t12, i) => i === at ? { name: n, ...v } : t12) : [...list, { name: n, ...v }];
+    this.write(key, { templates: next.slice(0, TEMPLATES_MAX) });
+  }
+  /** Delete a template by name (any case). */
+  removeTemplate(key, name) {
+    const list = this.state[key]?.templates ?? [];
+    const rest = list.filter((t12) => !sameName(t12.name, name));
+    if (rest.length === list.length) return;
+    this.write(key, { templates: rest });
+  }
+  /** Set (or with null, clear) the settings a freshly added copy starts from. */
+  setDefault(key, values) {
+    if (!key) return;
+    const v = values ? sanitizePresetValues(values) ?? { inputs: {} } : null;
+    if (samePresetValues(this.state[key]?.default ?? null, v)) return;
+    this.write(key, { default: v });
+  }
+  write(key, patch) {
+    const entry = { ...this.state[key] };
+    if (patch.templates) {
+      if (patch.templates.length > 0) entry.templates = clone(patch.templates);
+      else delete entry.templates;
+    }
+    if (patch.default !== void 0) {
+      if (patch.default) entry.default = clone(patch.default);
+      else delete entry.default;
+    }
+    const next = { ...this.state };
+    if (entry.templates || entry.default) next[key] = entry;
+    else delete next[key];
+    this.state = next;
+    this.onChange(key);
+  }
+};
+
 // src/core/engine/EngineOrchestrator.ts
 var VIEWPORT_DEBOUNCE_MS = 150;
 var RUN_EMIT_THROTTLE_MS = 1e3;
@@ -10539,6 +10803,8 @@ var REFILL_MIN_MS = 5e3;
 var REFILL_MAX_MS = 6e4;
 var REFILL_MAX_ATTEMPTS = 8;
 var MIN_TICK_UPDATE_MS = 16;
+var REPLAY_CONTEXT_BARS = 300;
+var REPLAY_CONTEXT_MAX_BARS = 2e3;
 function replayKeepsBar(bar, { from, closedBy }) {
   return closedBy !== void 0 && bar.closeTime !== void 0 ? bar.closeTime <= closedBy : bar.time <= from;
 }
@@ -10549,6 +10815,8 @@ var EngineOrchestrator = class _EngineOrchestrator {
     this.config = config;
     this.dataControl = dataControl;
     this.events = new TypedEventBus();
+    /** Saved indicator settings: named templates and each indicator's default. */
+    this.presets = new IndicatorPresetStore((key) => this.events.emit("indicator:presets", { key }));
     this.registry = new IndicatorRegistry();
     /** Top-to-bottom pane display order (price always first). The routing + `chart.panes`
      *  source of truth; the renderer mirrors it via `orderPanes`. */
@@ -10616,6 +10884,9 @@ var EngineOrchestrator = class _EngineOrchestrator {
     this.replayQueue = null;
     /** The replay clock when the cut precedes the first bar's explicit close. */
     this.replayEmptyClock = null;
+    /** A replay started with 'wait' keeps that policy across switches and uses its requested
+     *  open time as the cursor until it has a revealed bar. */
+    this.replayWaitFrom = null;
     this.replayTimer = null;
     this.replayPlaying = false;
     this.replayIntervalMs = 1e3;
@@ -10657,12 +10928,21 @@ var EngineOrchestrator = class _EngineOrchestrator {
     /** `history:complete` fired for the CURRENT load. Each market load re-arms the cycle
      *  (see {@link resetHistoryTracking}) — `historyComplete()` is per-load, not per-chart. */
     this.historyCompleted = false;
+    /** Reason of the most recent history completion or page load — gates paged history growth. */
+    this.lastHistoryReason = null;
+    /** True while a paged-history older page is currently being fetched. */
+    this.pagingHistory = false;
+    /** True while the chart is explicitly suspended via {@link suspend}. */
+    this.suspended = false;
     this.historyCompletePromise = new Promise((resolve) => {
       this.resolveHistoryComplete = resolve;
     });
     /** A setMarket switch is in flight: bar/viewport pokes to the OLD sessions are held
      *  (they must not re-run over the incoming market's bars — re-execution follows the load). */
     this.switchingMarket = false;
+    /** A history reload can supersede or retry a symbol switch. Until it succeeds or a
+     *  different switch replaces it, listeners are still waiting for the market change. */
+    this.pendingPreviousMarket = null;
     /** A load is in flight with nothing painted — the state behind the renderer's loading
      *  affordance and the `load:start`/`load:end` event pair (transition-guarded). */
     this.loadingUp = false;
@@ -10793,6 +11073,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
   onViewportChange(range) {
     this.visibleRange = { left: range.from, right: range.to };
     this.events.emit("viewport:changed", { from: range.from, to: range.to });
+    this.maybePageHistory(range.from);
     if (this.viewportTimer != null) clearTimeout(this.viewportTimer);
     this.viewportTimer = setTimeout(() => {
       this.viewportTimer = null;
@@ -10821,6 +11102,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
    *  superseded setMarket awaiters so their promises resolve instead of hanging. */
   bumpGeneration() {
     const gen = ++this.generation;
+    this.pagingHistory = false;
     this.progressiveAbort?.abort();
     this.progressiveAbort = null;
     for (const w of this.supersedeWaiters.splice(0)) w();
@@ -10901,8 +11183,11 @@ var EngineOrchestrator = class _EngineOrchestrator {
   async loadMarketInner(gen, opts) {
     const market = this.config.market;
     this.syncSymbolFacts();
-    const requested = market.bars ?? 500;
+    const cap = market.bars ?? 500;
     const initialRange = market.visibleRange;
+    const paged = this.pagedConfig();
+    const requested = paged && initialRange == null ? Math.min(paged.cap, paged.pageBars) : cap;
+    const loadCfg = requested !== cap ? { ...market, bars: requested } : market;
     const deep = !market.data?.length && initialRange == null && requested > SINGLE_LOAD_BARS;
     let progressiveServed = false;
     if (!market.data?.length && initialRange == null && this.feed.loadProgressive) {
@@ -10935,7 +11220,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
         };
         abort.signal.addEventListener("abort", () => signal(true), { once: true });
         this.feed.loadProgressive(
-          market,
+          loadCfg,
           (bars) => {
             paint(bars, false);
             if (painted) signal(true);
@@ -10962,7 +11247,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
       });
     }
     if (progressiveServed) ; else if (deep && this.feed.loadRange) {
-      const head = await this.feed.load({ ...market, bars: Math.min(requested, CHUNK_BARS) });
+      const head = await this.feed.load({ ...loadCfg, bars: Math.min(requested, CHUNK_BARS) });
       if (this.generation !== gen) return;
       this.setBarSeries(head);
       if (opts.firstLoad) this.activateBarLayers();
@@ -10973,16 +11258,16 @@ var EngineOrchestrator = class _EngineOrchestrator {
         this.completeHistory("depth");
       }
     } else if (deep) {
-      const preview = await this.feed.load({ ...market, bars: PREVIEW_BARS });
+      const preview = await this.feed.load({ ...loadCfg, bars: PREVIEW_BARS });
       if (this.generation !== gen) return;
       this.setBarSeries(preview);
       if (opts.firstLoad) this.activateBarLayers();
-      const full = await this.feed.load(market);
+      const full = await this.feed.load(loadCfg);
       if (this.generation !== gen) return;
       this.setBarSeries(full, { preserveView: true });
       this.completeHistory("depth");
     } else {
-      const bars = await this.feed.load(market);
+      const bars = await this.feed.load(loadCfg);
       if (this.generation !== gen) return;
       this.setBarSeries(bars);
       if (opts.firstLoad) this.activateBarLayers();
@@ -10995,16 +11280,16 @@ var EngineOrchestrator = class _EngineOrchestrator {
     this.syncSymbolFacts({ refresh: true });
   }
   /** Start the live tick subscription + the tab-restore catch-up listener — never for a
-   *  market the source refused (nothing would ever stream). */
+   *  market the source refused (nothing would ever stream) or while explicitly suspended. */
   startLive() {
-    if (!this.config.live || this.unavailableGen === this.generation) return;
+    if (this.suspended || !this.config.live || this.unavailableGen === this.generation) return;
     if (this.replayCarrying && this.rawBars.length > this.bars.length) return;
     this.historyMissing = this.rawBars.length === 0 && !this.config.market.data?.length;
     this.live = new LiveSession(this.feed, this.config.market, (bar) => this.onBar(bar));
     this.live.start();
     if (typeof document !== "undefined") {
       this.onVisible = () => {
-        if (document.visibilityState !== "visible") return;
+        if (this.suspended || document.visibilityState !== "visible") return;
         const last = this.bars[this.bars.length - 1];
         if (!last || this.healing || !this.canHeal() || Date.now() - this.lastHealAt <= HEAL_COOLDOWN_MS) return;
         void this.healGap(last.time);
@@ -11033,6 +11318,8 @@ var EngineOrchestrator = class _EngineOrchestrator {
   resetHistoryTracking() {
     this.resolveHistoryComplete();
     this.historyCompleted = false;
+    this.lastHistoryReason = null;
+    this.pagingHistory = false;
     this.historyState = "complete";
     this.historyCompletePromise = new Promise((resolve) => {
       this.resolveHistoryComplete = resolve;
@@ -11083,7 +11370,8 @@ var EngineOrchestrator = class _EngineOrchestrator {
       }
     }
     const cursor = this.rawBars[this.rawBars.length - 1];
-    const revealedEnd = cursor ? cursor.closeTime ?? cursor.time + this.barIntervalMs() : this.replayEmptyClock;
+    const waitingEnd = this.replayWaitFrom === null ? null : this.replayWaitFrom + this.barIntervalMs();
+    const revealedEnd = cursor ? cursor.closeTime ?? cursor.time + this.barIntervalMs() : this.replayEmptyClock ?? waitingEnd;
     const replayCarry = this.replayQueue && sameClock && revealedEnd !== null ? { revealedEnd, playing: this.replayPlaying, cancelled: false } : pending && sameClock ? { revealedEnd: pending.revealedEnd, playing: pending.playing, cancelled: false } : null;
     if (pending) pending.cancelled = true;
     if (replayCarry) this.replayCarrying = replayCarry;
@@ -11107,17 +11395,21 @@ var EngineOrchestrator = class _EngineOrchestrator {
     }
     const depthOnly = depthChanged && !identityChanged && this.rawBars.length > 0 && !m.data?.length && ((next.bars ?? 0) <= this.rawBars.length || typeof this.feed.loadRange === "function");
     if (!identityChanged && !depthChanged) {
+      if (next.history !== void 0) m.history = next.history;
       if (typeof next.visibleRange === "string") this.setVisibleRangePreset(next.visibleRange);
       else if (next.visibleRange) this.renderer.setVisibleRange(next.visibleRange);
       return;
     }
-    const prev2 = { symbol: m.symbol ?? "TEST", timeframe: m.timeframe ?? "60" };
-    if (next.symbol !== void 0 && next.symbol !== m.symbol) this.drawings.onSymbolChange();
+    if (next.symbol !== void 0 && next.symbol !== m.symbol) {
+      this.drawings.onSymbolChange();
+      if (this.renderer.features.includes("quote")) this.renderer.applyFeature("quote", null);
+    }
     const sessionOnly = identityChanged && next.session !== void 0 && next.data === void 0 && (next.symbol === void 0 || next.symbol === m.symbol) && (next.timeframe === void 0 || next.timeframe === m.timeframe);
     const carried = sessionOnly && next.visibleRange === void 0 ? this.currentVisibleRange() : void 0;
     const carriedCount = carried ? this.rawBars.filter((b) => b.time >= carried.left && b.time <= carried.right).length : 0;
     const gen = this.bumpGeneration();
     this.switchingMarket = true;
+    if (identityChanged) this.pendingPreviousMarket = { symbol: m.symbol ?? "TEST", timeframe: m.timeframe ?? "60" };
     try {
       this.stopLive();
       if (this.viewportTimer != null) {
@@ -11130,6 +11422,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
       if (next.timeframe !== void 0) m.timeframe = next.timeframe;
       if (next.bars !== void 0) m.bars = next.bars;
       if (next.session !== void 0) m.session = next.session;
+      if (next.history !== void 0) m.history = next.history;
       if (carried) {
         const needed = Math.min(Math.ceil((Date.now() - carried.left) / this.barIntervalMs()) + 50, 5e3);
         if (needed > (m.bars ?? 500)) m.bars = needed;
@@ -11170,9 +11463,14 @@ var EngineOrchestrator = class _EngineOrchestrator {
       this.renderer.setVisibleRange({ from, to });
     }
     const carry = replayCarry && !replayCarry.cancelled ? replayCarry : null;
-    const cut = carry ? { from: carry.revealedEnd - this.barIntervalMs(), closedBy: carry.revealedEnd } : null;
-    const carryNow = cut != null && this.rawBars.length > 0 && replayKeepsBar(this.rawBars[0], cut);
-    const replayBack = carry && cut && carryNow && this.resumeCarriedReplay(this.replayStart(cut), carry);
+    const carryOpts = carry && {
+      from: carry.revealedEnd - this.barIntervalMs(),
+      closedBy: carry.revealedEnd,
+      beforeHistory: this.replayWaitFrom === null ? "clamp" : "wait"
+    };
+    const firstBar = this.rawBars[0];
+    const carryNow = carryOpts !== null && firstBar !== void 0 && replayKeepsBar(firstBar, carryOpts);
+    const replayBack = carry && carryOpts && carryNow && this.resumeCarriedReplay(this.replayStart(carryOpts), carry);
     if (!depthOnly && !replayBack) {
       this.restartNativeIndicators();
       this.restartChartTypeEngine();
@@ -11180,10 +11478,12 @@ var EngineOrchestrator = class _EngineOrchestrator {
     }
     if (depthOnly) this.releaseHeldNatives();
     if (!replayBack) this.startLive();
-    if (identityChanged) {
+    if (this.generation === gen && this.pendingPreviousMarket) {
+      const prev2 = this.pendingPreviousMarket;
+      this.pendingPreviousMarket = null;
       this.events.emit("market:changed", { symbol: m.symbol ?? "TEST", timeframe: m.timeframe ?? "60", prev: prev2 });
     }
-    if (carry && cut && !carryNow) this.resumeCarriedReplay(this.replayStart(cut), carry);
+    if (carry && carryOpts && !carryNow) this.resumeCarriedReplay(this.replayStart(carryOpts), carry);
   }
   /**
    * Restart every native indicator over the new market: a `NativeIndicatorContext`
@@ -11263,17 +11563,55 @@ var EngineOrchestrator = class _EngineOrchestrator {
     this.historyState = "backfill";
     void this.backfillHistory(gen, requested);
   }
+  /** Active paged-history parameters, or null when eager/offline/rangeless. */
+  pagedConfig() {
+    const m = this.config.market;
+    if (m.history?.mode !== "paged") return null;
+    if (m.data?.length || typeof this.feed.loadRange !== "function") return null;
+    const cap = m.bars ?? 500;
+    const pageBars = Math.max(1, Math.floor(m.history.pageBars ?? 2e3));
+    const edgeBars = Math.max(0, Math.floor(m.history.edgeBars ?? 50));
+    return { pageBars, edgeBars, cap };
+  }
+  /**
+   * In `'paged'` history mode, grow history by one page when the visible left edge approaches
+   * the oldest loaded bar — gated on completed history with reason `'depth'`, no replay, no
+   * concurrent page/switch, and below the configured `bars` cap.
+   */
+  maybePageHistory(from) {
+    const paged = this.pagedConfig();
+    if (!paged || this.pagingHistory || this.historyState !== "complete" || this.lastHistoryReason !== "depth") return;
+    if (this.replayQueue || this.replayLoading || this.replayCarrying || this.switchingMarket || this.rawBars.length === 0) return;
+    if (this.rawBars.length >= paged.cap) return;
+    const edgeIdx = Math.min(paged.edgeBars, this.rawBars.length - 1);
+    const edgeTime = this.rawBars[edgeIdx].time;
+    if (from > edgeTime) return;
+    const next = Math.min(paged.cap, this.rawBars.length + paged.pageBars);
+    if (next <= this.rawBars.length) return;
+    this.pagingHistory = true;
+    this.events.emit("history:page", { loaded: this.rawBars.length, cap: paged.cap });
+    void this.backfillHistory(this.generation, next, { paging: true });
+  }
   /**
    * The detached backward backfill: fetch chunks strictly older than the current oldest
-   * bar until the requested depth (reason `'depth'`), the source's genesis (`'genesis'` —
-   * a chunk added nothing older), or a fetch error (`'aborted'` — the chart keeps what
+   * bar until the requested depth (reason `'depth'`), the oldest bar the source serves
+   * (`'genesis'` — a chunk added nothing older: the market's start, or the source's limit), or a fetch error (`'aborted'` — the chart keeps what
    * loaded). Runs BEHIND the interactive chart; every prepend keeps the viewport put and
    * pokes the sessions with `'backfill'` so run policy stays with the engines. The
    * generation check after each await abandons the loop when the chart is superseded.
    */
-  async backfillHistory(gen, requested) {
+  async backfillHistory(gen, requested, opts) {
+    const paging = opts?.paging === true;
+    const finish = (reason) => {
+      if (paging) {
+        this.pagingHistory = false;
+        this.lastHistoryReason = reason;
+        return;
+      }
+      this.completeHistory(reason);
+    };
     try {
-      while (this.generation === gen && this.rawBars.length < requested && this.rawBars.length > 0) {
+      while (this.generation === gen && (!paging || !this.replayQueue) && this.rawBars.length < requested && this.rawBars.length > 0) {
         const remaining = requested - this.rawBars.length;
         const step = CHUNK_BARS;
         const chunk = await this.feed.loadRange(this.config.market, {
@@ -11282,16 +11620,20 @@ var EngineOrchestrator = class _EngineOrchestrator {
           limit: Math.min(step, remaining) + 1
         });
         if (this.generation !== gen) return;
+        if (paging && this.replayQueue) {
+          this.pagingHistory = false;
+          return;
+        }
         const oldest = this.rawBars[0].time;
         const head = chunk.filter((b) => b.time < oldest);
         if (head.length === 0) {
-          this.completeHistory("genesis");
+          finish("genesis");
           return;
         }
         for (let i = 1; i < head.length; i += 1) {
           if (!isNewerBar(head[i], head[i - 1])) {
             console.warn("[vela] non-monotonic history chunk — stopping the backfill");
-            this.completeHistory("aborted");
+            finish("aborted");
             return;
           }
         }
@@ -11299,11 +11641,17 @@ var EngineOrchestrator = class _EngineOrchestrator {
         this.notifySessionsBars("backfill");
         this.events.emit("history:progress", { loaded: this.rawBars.length, target: requested });
       }
-      if (this.generation === gen) this.completeHistory("depth");
+      if (this.generation === gen) {
+        if (paging && this.replayQueue) this.pagingHistory = false;
+        else finish("depth");
+      }
     } catch (e) {
-      if (isDataUnavailableError(e)) return this.marketUnavailable(gen, e);
+      if (isDataUnavailableError(e)) {
+        if (paging && this.generation === gen) this.pagingHistory = false;
+        return this.marketUnavailable(gen, e);
+      }
       console.warn(`[vela] history backfill failed — keeping ${this.rawBars.length} bars (${e instanceof Error ? e.message : String(e)})`);
-      if (this.generation === gen) this.completeHistory("aborted");
+      if (this.generation === gen) finish("aborted");
     }
   }
   /**
@@ -11314,6 +11662,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
   completeHistory(reason) {
     if (this.historyCompleted) return;
     this.historyCompleted = true;
+    this.lastHistoryReason = reason;
     this.historyState = "complete";
     this.notifySessionsBars("complete");
     this.events.emit("history:complete", { reason, oldestTime: this.rawBars[0]?.time ?? 0, barsLoaded: this.rawBars.length });
@@ -11329,26 +11678,32 @@ var EngineOrchestrator = class _EngineOrchestrator {
    * `opts.from` and queueing the rest. A `from` inside the loaded bars cuts at once, even
    * while older history is still streaming in: what lands later joins the tape's head
    * (see {@link mergeHistoryIntoReplay}) and leaves the cut alone. An older `from` waits
-   * for that load, then deepens if it still has to. Consumers restart over the cut exactly
-   * as on a market switch — their models describe bars that are now hidden — and the
-   * active chart-type engine is rebuilt without live data.
+   * for that load, then deepens if it still has to — a screen of bars past `from`, so the
+   * cut opens with candles on its left. Consumers restart over the cut exactly as on a
+   * market switch — their models describe bars that are now hidden — and the active
+   * chart-type engine is rebuilt without live data.
+   *
+   * A `from` the source still cannot reach (its history starts later, or stops at what it
+   * lets this chart load) never cuts at the oldest bar: the replay starts a screen of bars
+   * in and says so on `replay:start` (`clamped`). With `beforeHistory: 'wait'` the chart
+   * shows nothing instead and reveals its first bar on the first step.
    */
   async replayStart(opts) {
-    const first = () => this.rawBars[0] ?? this.replayQueue?.[0];
-    let head = first();
-    if (!head) {
+    let oldest = this.tapeOldest();
+    if (!oldest) {
       console.warn("[vela] chart.replay.start() ignored — the chart has no bars yet");
       return;
     }
     let gen = this.generation;
-    if (!replayKeepsBar(head, opts)) {
+    if (!replayKeepsBar(oldest, opts)) {
       await this.historyCompletePromise;
-      head = first();
-      if (this.generation !== gen || !head) return;
+      oldest = this.tapeOldest();
+      if (this.generation !== gen || !oldest) return;
     }
-    if (!replayKeepsBar(head, opts) && this.canHeal() && typeof this.feed.loadRange === "function") {
+    const context = this.replayContextBars();
+    if (!replayKeepsBar(oldest, opts) && this.canHeal() && typeof this.feed.loadRange === "function") {
       const held = this.rawBars.length + (this.replayQueue?.length ?? 0);
-      const bars = held + Math.max(1, Math.ceil((head.time - opts.from) / this.barIntervalMs())) + 1;
+      const bars = held + Math.max(0, Math.ceil((oldest.time - opts.from) / this.barIntervalMs())) + context;
       const seek = this.replayQueue !== null;
       if (seek) this.endReplay(null, { restore: true, resume: false });
       this.replayDepth ?? (this.replayDepth = { bars: this.config.market.bars });
@@ -11365,7 +11720,11 @@ var EngineOrchestrator = class _EngineOrchestrator {
     const tape = this.replayQueue ? [...this.rawBars, ...this.replayQueue] : this.rawBars;
     let cut = 0;
     while (cut < tape.length && replayKeepsBar(tape[cut], opts)) cut += 1;
-    if (cut === 0 && (opts.closedBy === void 0 || tape[0]?.closeTime === void 0)) cut = 1;
+    const before = cut === 0 && tape.length > 0;
+    const waitsForClose = before && opts.closedBy !== void 0 && tape[0].closeTime !== void 0;
+    const waitForHistory = opts.beforeHistory === "wait";
+    const waiting = before && (waitForHistory || waitsForClose);
+    if (before && !waiting) cut = Math.max(1, Math.min(context, Math.ceil(tape.length / 2)));
     if (cut >= tape.length) {
       console.warn("[vela] chart.replay.start() ignored — no bar opens after the requested time");
       return;
@@ -11373,14 +11732,34 @@ var EngineOrchestrator = class _EngineOrchestrator {
     const wasPlaying = this.replayPlaying;
     this.clearReplayTimer();
     if (!this.replayQueue) this.stopLive();
+    this.replayWaitFrom = waitForHistory || waitsForClose ? opts.from : null;
     this.replayQueue = tape.slice(cut);
-    this.replayEmptyClock = cut === 0 ? opts.closedBy ?? null : null;
+    this.replayEmptyClock = waiting ? opts.closedBy ?? null : null;
     this.setBarSeries(tape.slice(0, cut));
     this.restartBarConsumers({ blank: true });
     if (wasPlaying) this.events.emit("replay:pause", void 0);
+    const remaining = this.replayQueue.length;
     const cursorTime = tape[cut - 1]?.time ?? this.replayEmptyClock ?? opts.from;
-    this.events.emit("replay:start", { cursorTime, remaining: this.replayQueue.length });
+    if (waitsForClose) this.events.emit("replay:start", { cursorTime, remaining });
+    else if (waiting) this.events.emit("replay:start", { cursorTime, remaining, waiting: true, requestedFrom: opts.from, oldest: tape[0].time });
+    else if (before) this.events.emit("replay:start", { cursorTime, remaining, clamped: true, requestedFrom: opts.from, oldest: tape[0].time });
+    else this.events.emit("replay:start", { cursorTime, remaining });
     this.prefetchTicks();
+  }
+  /** Oldest bar a replay can walk — hidden bars included (a chart waiting
+   *  for its first bar holds them all in the queue). */
+  tapeOldest() {
+    return this.rawBars[0] ?? this.replayQueue?.[0];
+  }
+  /** Bars of past a replay that loads older history opens with: what the view shows, at
+   *  least {@link REPLAY_CONTEXT_BARS}, at most {@link REPLAY_CONTEXT_MAX_BARS}. */
+  replayContextBars() {
+    const view = this.currentVisibleRange();
+    let shown = 0;
+    if (view) {
+      for (const b of this.rawBars) if (b.time >= view.left && b.time <= view.right) shown += 1;
+    }
+    return Math.min(REPLAY_CONTEXT_MAX_BARS, Math.max(REPLAY_CONTEXT_BARS, shown));
   }
   /** Reveal the next queued bar through the live-bar path — or complete the bar forming
    *  tick by tick; the last one ends the replay. */
@@ -11393,7 +11772,13 @@ var EngineOrchestrator = class _EngineOrchestrator {
     const bar = queue?.shift();
     if (!queue || !bar) return false;
     this.replayTickFetches.delete(bar.time);
-    this.applyBar(bar);
+    if (this.rawBars.length === 0) {
+      this.setBarSeries([bar]);
+      this.restartBarConsumers({ blank: false });
+      this.events.emit("bar", bar);
+    } else {
+      this.applyBar(bar);
+    }
     this.completeReveal(bar);
     this.prefetchTicks();
     return true;
@@ -11410,10 +11795,15 @@ var EngineOrchestrator = class _EngineOrchestrator {
   resumeCarriedReplay(start, carry) {
     if (this.replayQueue && this.replayCarrying === carry) this.replayCarrying = null;
     void start.then(() => {
-      if (this.replayCarrying === carry) this.replayCarrying = null;
+      const ownsCarry = this.replayCarrying === carry;
+      if (ownsCarry) this.replayCarrying = null;
       if (carry.cancelled) return;
-      if (!this.replayQueue) this.events.emit("replay:end", { reason: "market" });
-      else if (carry.playing) this.replayPlay();
+      if (this.replayQueue) {
+        if (carry.playing) this.replayPlay();
+      } else if (ownsCarry) {
+        if (!this.live) this.startLive();
+        this.events.emit("replay:end", { reason: "market" });
+      }
     });
     return this.replayQueue !== null;
   }
@@ -11425,6 +11815,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
     }
     const bar = this.replayQueue[0];
     if (!bar) return false;
+    if (this.rawBars.length === 0) return this.replayStep();
     const entry = this.replayTickSource ? this.requestTicks(bar) : null;
     if (entry && !entry.ticks) {
       const epoch = this.replayTickAbort;
@@ -11532,7 +11923,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
     }
     const bar = this.replayQueue[0];
     if (!bar) return;
-    const entry = this.replayTickSource ? this.requestTicks(bar) : null;
+    const entry = this.replayTickSource && this.rawBars.length > 0 ? this.requestTicks(bar) : null;
     if (entry && !entry.ticks) {
       const epoch = this.replayTickAbort;
       void entry.done.then(() => {
@@ -11551,7 +11942,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
    *  `count` ticks — default: one timed update's worth). */
   openFormingBar(ticks, count) {
     const bar = this.replayQueue.shift();
-    const volumeEach = ticks.every((t11) => t11.volume === void 0) ? (bar.volume ?? 0) / ticks.length : null;
+    const volumeEach = ticks.every((t12) => t12.volume === void 0) ? (bar.volume ?? 0) / ticks.length : null;
     const forming = { bar, ticks, next: 0, candle: null, volumeEach, batch: 1, delayMs: this.replayIntervalMs, origin: 0 };
     this.paceFormingBar(forming);
     this.replayForming = forming;
@@ -11573,15 +11964,15 @@ var EngineOrchestrator = class _EngineOrchestrator {
     let c = f.candle;
     const stop = Math.min(f.ticks.length, f.next + count);
     for (; f.next < stop; f.next += 1) {
-      const t11 = f.ticks[f.next];
-      const v = f.volumeEach ?? t11.volume ?? 0;
-      const hi = Math.max(t11.high ?? t11.price, t11.price);
-      const lo = Math.min(t11.low ?? t11.price, t11.price);
+      const t12 = f.ticks[f.next];
+      const v = f.volumeEach ?? t12.volume ?? 0;
+      const hi = Math.max(t12.high ?? t12.price, t12.price);
+      const lo = Math.min(t12.low ?? t12.price, t12.price);
       if (c) {
-        c = { ...c, high: Math.max(c.high, hi), low: Math.min(c.low, lo), close: t11.price, volume: (c.volume ?? 0) + v };
+        c = { ...c, high: Math.max(c.high, hi), low: Math.min(c.low, lo), close: t12.price, volume: (c.volume ?? 0) + v };
       } else {
-        const open = t11.open ?? t11.price;
-        c = { time: f.bar.time, open, high: Math.max(open, hi), low: Math.min(open, lo), close: t11.price, volume: v };
+        const open = t12.open ?? t12.price;
+        c = { time: f.bar.time, open, high: Math.max(open, hi), low: Math.min(open, lo), close: t12.price, volume: v };
       }
     }
     f.candle = c;
@@ -12183,16 +12574,28 @@ var EngineOrchestrator = class _EngineOrchestrator {
       console.warn(`[vela] addNativeIndicator("${type}") — no native indicator registered for this type.`);
       return handle;
     }
-    const inputValues = { ...descriptor.defaultInputs(), ...options.inputs ?? {} };
+    const saved = options.presetDefault ? this.presets.defaultOf(nativePresetKey(type)) : null;
+    const declared = descriptor.defaultInputs();
+    const fromPreset = saved ? presetValuesFor(descriptor.inputsSchema(), saved.inputs, (inp) => declared[inp.key] ?? inp.defval) : {};
+    const inputValues = { ...declared, ...fromPreset, ...options.inputs ?? {} };
     this.registry.add({ id, title, source: type, inputValues, propValues: {}, native: { type, instance: descriptor.create(), descriptor } });
     handle.setSchema(descriptor.inputsSchema());
     void this.startNativeIndicator(id, handle);
     return handle;
   }
+  /** The key an indicator's saved settings are filed under (see `presets`): its native type,
+   *  or a script's language and declared title. Null for an unknown id, or a script that has
+   *  not been prepared yet. */
+  presetKeyOf(id) {
+    const record = this.registry.get(id);
+    if (!record) return null;
+    if (record.native) return nativePresetKey(record.native.type);
+    return record.prepared ? scriptPresetKey(record.prepared.language, record.prepared.meta.title) : null;
+  }
   /** The native types present on the chart, one entry per INSTANCE in registry order (a
    *  multi-instance type repeats) — SYNC (registry state; no support probe). */
   presentNativeIndicators() {
-    return this.registry.all().map((r) => r.native?.type).filter((t11) => !!t11);
+    return this.registry.all().map((r) => r.native?.type).filter((t12) => !!t12);
   }
   /**
    * The catalog of registered native-indicator types with their live state on THIS chart: each
@@ -12499,6 +12902,35 @@ var EngineOrchestrator = class _EngineOrchestrator {
     const range = presetToRange(preset, this.bars);
     if (range) this.renderer.setVisibleRange(range, { rightMargin: true });
   }
+  /** Whether this chart is currently suspended via {@link suspend}. */
+  isSuspended() {
+    return this.suspended;
+  }
+  /**
+   * Suspend live data updates and shrink renderer backing stores while pausing frame
+   * scheduling. Live connections will not reopen until {@link resume}.
+   */
+  suspend() {
+    if (this.suspended) return;
+    this.suspended = true;
+    this.stopLive();
+    this.renderer.setSuspended?.(true);
+  }
+  /**
+   * Resume a suspended chart: restore renderer backing stores, restart live updates,
+   * and backfill any bars that closed while suspended without relying on visibility events.
+   */
+  resume() {
+    if (!this.suspended) return;
+    this.suspended = false;
+    this.renderer.setSuspended?.(false);
+    if (this.switchingMarket || this.replayQueue || this.replayCarrying) return;
+    this.startLive();
+    if (this.config.live && this.unavailableGen !== this.generation) {
+      const last = this.rawBars[this.rawBars.length - 1];
+      if (last && !this.healing && this.canHeal()) void this.healGap(last.time);
+    }
+  }
   destroy() {
     this.bumpGeneration();
     this.volumeFactsWait = null;
@@ -12566,12 +12998,14 @@ var EngineOrchestrator = class _EngineOrchestrator {
       if (this.registry.get(id) !== record) return;
       if (record.source !== source) return;
       record.prepared = prepared;
-      const defaults8 = {};
-      for (const input of prepared.inputs) defaults8[input.key] = input.defval;
+      const presetKey = options.presetDefault ? scriptPresetKey(prepared.language, prepared.meta.title) : null;
+      const saved = presetKey ? this.presets.defaultOf(presetKey) : null;
+      const defaults8 = saved ? presetValuesFor(prepared.inputs, saved.inputs) : {};
+      if (!saved) for (const input of prepared.inputs) defaults8[input.key] = input.defval;
       record.inputValues = { ...defaults8, ...record.inputValues };
       handle.setSchema(prepared.inputs);
-      const propDefaults = {};
-      for (const prop of prepared.props ?? []) propDefaults[prop.key] = prop.defval;
+      const propDefaults = saved?.props ? presetValuesFor(prepared.props ?? [], saved.props) : {};
+      if (!saved?.props) for (const prop of prepared.props ?? []) propDefaults[prop.key] = prop.defval;
       record.propValues = { ...propDefaults, ...record.propValues };
       handle.setPropsSchema(prepared.props ?? []);
       this.mountLoadingPlaceholder(id, record);
@@ -12968,12 +13402,17 @@ var EngineOrchestrator = class _EngineOrchestrator {
     for (const r of [...this.registry.all()]) if (r.model?.paneId === paneId) this.removeIndicator(r.id);
   }
   collapsePane(paneId, collapsed) {
+    if (collapsed && this.maximizedPaneId === paneId) {
+      this.maximizedPaneId = null;
+      this.renderer.setPaneMaximized?.(null);
+    }
     if (collapsed) this.collapsedPanes.add(paneId);
     else this.collapsedPanes.delete(paneId);
     this.renderer.setPaneCollapsed?.(paneId, collapsed);
     this.events.emit("pane:changed", void 0);
   }
   maximizePane(paneId) {
+    if (paneId !== null && this.collapsedPanes.delete(paneId)) this.renderer.setPaneCollapsed?.(paneId, false);
     this.maximizedPaneId = paneId;
     this.renderer.setPaneMaximized?.(paneId);
     this.events.emit("pane:changed", void 0);
@@ -13085,10 +13524,12 @@ var EngineOrchestrator = class _EngineOrchestrator {
       case "collapse":
         if (a.collapsed) this.collapsedPanes.add(a.paneId);
         else this.collapsedPanes.delete(a.paneId);
+        if (a.collapsed && this.maximizedPaneId === a.paneId) this.maximizedPaneId = null;
         this.events.emit("pane:changed", void 0);
         break;
       case "maximize":
         this.maximizedPaneId = a.maximized ? a.paneId : null;
+        if (a.maximized) this.collapsedPanes.delete(a.paneId);
         this.events.emit("pane:changed", void 0);
         break;
       case "resize":
@@ -13276,7 +13717,7 @@ function usableTicks(value) {
   if (!Array.isArray(value)) return [];
   const optional = (n) => n === void 0 || Number.isFinite(n);
   return value.filter(
-    (t11) => t11 != null && Number.isFinite(t11.price) && optional(t11.volume) && optional(t11.high) && optional(t11.low) && optional(t11.open)
+    (t12) => t12 != null && Number.isFinite(t12.price) && optional(t12.volume) && optional(t12.high) && optional(t12.low) && optional(t12.open)
   );
 }
 function yieldToPaint() {
@@ -13519,8 +13960,8 @@ var RendererControl = class {
     return this;
   }
   /**
-   * Subscribe to cosmetic-config changes (`applyConfig` — the in-chart settings dialog
-   * commits through it). Host chrome that mirrors a config value (a bottom-bar timezone)
+   * Subscribe to cosmetic-config changes, including settings dialog and price-axis
+   * edits. Host chrome that mirrors a config value (a bottom-bar timezone)
    * re-pulls {@link get}/{@link getConfig} here. Silent no-op unsubscribe on a renderer
    * without a rich config.
    */
@@ -13645,6 +14086,20 @@ var RendererControl = class {
     this.renderer.setWallClock?.(clock);
     return this;
   }
+  /** Whether the renderer's canvases and frame scheduler are currently suspended. */
+  get suspended() {
+    return this.renderer.isSuspended?.() ?? false;
+  }
+  /**
+   * Suspend (`true`) or resume (`false`) the renderer's canvases and frame scheduler.
+   * Suspending shrinks backing stores to minimal size to reclaim GPU/bitmap memory and
+   * pauses scheduled paints; resuming restores backing stores and repaints. Silent no-op
+   * on a renderer without suspend support.
+   */
+  setSuspended(on) {
+    this.renderer.setSuspended?.(on);
+    return this;
+  }
 };
 
 // src/core/renderer-defaults.ts
@@ -13687,12 +14142,15 @@ var PanesControl = class {
     if (this.guard()) this.controller.removePaneAndIndicators(paneId);
     return this;
   }
-  /** Collapse a pane to a thin strip, or restore it. */
+  /** Collapse a pane to a thin strip, or restore it. Collapsing the maximized pane restores the split first. */
   collapse(paneId, collapsed = true) {
     if (this.guard()) this.controller.collapsePane(paneId, collapsed);
     return this;
   }
-  /** Maximize one pane to fill the plot, or restore the split (`null`). */
+  /**
+   * Maximize one pane to fill the plot, or restore the split (`null`). Maximizing a collapsed
+   * pane expands it; it stays expanded after the split is restored.
+   */
   maximize(paneId) {
     if (this.guard()) this.controller.maximizePane(paneId);
     return this;
@@ -13854,6 +14312,30 @@ var CachingDataFeed = class {
       const closed = this.store.merge(key, dropForming(tail));
       return attachForming(closed, tail[tail.length - 1]).slice(-n);
     }
+    const bars = await this.inner.load(cfg);
+    this.store.merge(key, dropForming(bars));
+    return bars;
+  }
+  /**
+   * Warm the cache with `cfg`'s head chunk without switching the chart or evicting the
+   * active symbol's cached bars. Coalesces with concurrent loads for the same series.
+   */
+  async prefetch(cfg) {
+    if (cfg.data && cfg.data.length > 0 || isVariableDurationTimeframe(cfg.timeframe ?? "")) return;
+    const symbol = cfg.symbol ?? "TEST";
+    const key = cacheKey(symbol, cfg.timeframe ?? "60", cfg.session);
+    const n = cfg.bars ?? 500;
+    const cached = this.store.get(key);
+    if (cached && cached.length >= n - 1) return;
+    const flightKey = `${key}|${n}`;
+    let flight = this.loadInflight.get(flightKey);
+    if (!flight) {
+      flight = this.prefetchSeries(cfg, key).finally(() => this.loadInflight.delete(flightKey));
+      this.loadInflight.set(flightKey, flight);
+    }
+    await flight;
+  }
+  async prefetchSeries(cfg, key) {
     const bars = await this.inner.load(cfg);
     this.store.merge(key, dropForming(bars));
     return bars;
@@ -14212,6 +14694,28 @@ var MultiProviderFeed = class {
     return this.cache.loadProgressive(canonical(cfg.session === "all" ? await this.onServedSession(cfg, resolved4) : cfg, resolved4), onBatch, opts);
   }
   /**
+   * Warm the cache with `cfg`'s head chunk (and its symbol metadata) without switching
+   * `primaryProvider` or parking on unresolvable symbols. Matches the head size the
+   * orchestrator requests on initial paint so a follow-up `setMarket` hits the cache.
+   */
+  async prefetch(cfg) {
+    if (cfg.data && cfg.data.length > 0) return;
+    const sym = rawSymbol(cfg);
+    if (!sym) return;
+    let resolved4 = this.registry.resolve(sym, { default: this.primaryProvider });
+    if (!resolved4) {
+      await this.registry.indexReady();
+      resolved4 = this.registry.resolve(sym, { default: this.primaryProvider });
+    }
+    if (!resolved4) return;
+    this.prefetchSymbolInfo(resolved4);
+    const cap = cfg.bars ?? 500;
+    const headBars = cfg.history?.mode === "paged" ? Math.min(cap, Math.max(1, Math.floor(cfg.history.pageBars ?? 2e3))) : Math.min(cap, 1e4);
+    const headCfg = headBars !== cap ? { ...cfg, bars: headBars } : cfg;
+    const served = headCfg.session === "all" ? await this.onServedSession(headCfg, resolved4) : headCfg;
+    await this.cache.prefetch(canonical(served, resolved4));
+  }
+  /**
    * The config with the session its symbol actually serves (see `effectiveSession`): an
    * `all` request on a symbol that declares no `session_all` runs — and caches — as
    * `extended`. Only an `all` request waits on the symbol's metadata, and only when none
@@ -14420,6 +14924,7 @@ var RegistryFetchFeed = class {
 // src/core/DataControl.ts
 var DataControl = class {
   constructor(feed) {
+    this.feed = feed;
     this.registry = feed instanceof MultiProviderFeed ? feed : null;
   }
   /**
@@ -14500,6 +15005,14 @@ var DataControl = class {
   ready() {
     return this.registry?.ready() ?? Promise.resolve();
   }
+  /**
+   * Warm the feed's bar cache (and symbol metadata) with the head chunk of `market`
+   * without switching the active chart or evicting the active symbol's history.
+   * Safe no-op on feeds that do not support prefetching.
+   */
+  prefetch(market) {
+    return this.feed.prefetch?.(market) ?? Promise.resolve();
+  }
 };
 
 // src/core/DrawingsControl.ts
@@ -14573,6 +15086,15 @@ var DrawingsControl = class {
    *  Silently inert on a renderer without the optional seam. */
   setExternalGhost(doc) {
     this.ctrl.setExternalGhost(doc);
+    return this;
+  }
+  /** Show drawings of this chart in another chart's drag shapes — how a multi-chart host
+   *  mirrors `drawing:dragging` live. Each doc stands in, on screen only, for the drawing
+   *  with its `id` (unknown ids are ignored); `null` or `[]` puts them all back, and the
+   *  next change to this chart's drawings replaces them anyway. Never an edit: no store
+   *  change, no undo step, no event. Silently inert on a renderer without the optional seam. */
+  setExternalDrag(docs) {
+    this.ctrl.setExternalDrag(docs);
     return this;
   }
   /** Create a drawing programmatically (no clicking). Returns it, or null if unsupported. */
@@ -14853,6 +15375,68 @@ var MarksControl = class {
   }
 };
 
+// src/core/IndicatorPresetsControl.ts
+var IndicatorPresetsControl = class {
+  constructor(store, keyFor, handleOf) {
+    this.store = store;
+    this.keyFor = keyFor;
+    this.handleOf = handleOf;
+  }
+  /** Everything saved, by indicator key (plain JSON — persist it as is). */
+  get() {
+    return this.store.get();
+  }
+  /** Replace everything saved (restoring persisted settings). Malformed entries are dropped;
+   *  an unchanged set emits nothing. */
+  set(state) {
+    this.store.replace(state);
+    return this;
+  }
+  /** The key an indicator's settings are filed under: `native:<type>`, or
+   *  `script:<language>:<declared title>`. Null for an unknown id, or a script still loading. */
+  keyOf(indicator) {
+    return this.keyFor(typeof indicator === "string" ? indicator : indicator.id);
+  }
+  /** An indicator's templates, in the order they were first saved. */
+  templates(key) {
+    return this.store.templates(key);
+  }
+  /** The settings a freshly added copy starts from; null when the indicator has none. */
+  defaultOf(key) {
+    return this.store.defaultOf(key);
+  }
+  /** Save settings as a named template (a same-named one, in any case, is replaced). */
+  saveTemplate(key, name, values) {
+    this.store.saveTemplate(key, name, values);
+    return this;
+  }
+  /** Delete a template by name. */
+  removeTemplate(key, name) {
+    this.store.removeTemplate(key, name);
+    return this;
+  }
+  /** Set the settings a freshly added copy starts from; null goes back to the indicator's own. */
+  setDefault(key, values) {
+    this.store.setDefault(key, values);
+    return this;
+  }
+  /** An indicator's current settings, ready to save: every input and prop it declares.
+   *  Null for an unknown id. */
+  capture(id) {
+    const h = this.handleOf(id);
+    if (!h) return null;
+    return captureValues(h.inputs.map((i) => i.key), h.inputValues(), h.props.map((p) => p.key), h.propValues());
+  }
+};
+function captureValues(inputKeys, inputs, propKeys, props) {
+  const out = { inputs: {} };
+  for (const k of inputKeys) if (inputs[k] !== void 0) out.inputs[k] = inputs[k];
+  const kept = {};
+  for (const k of propKeys) if (props[k] !== void 0) kept[k] = props[k];
+  if (Object.keys(kept).length > 0) out.props = kept;
+  return out;
+}
+
 // src/core/ReplayControl.ts
 var ReplayControl = class {
   constructor(ctrl) {
@@ -14917,6 +15501,15 @@ var ReplayControl = class {
     return this;
   }
 };
+
+// src/core/model/quote.ts
+function cleanQuote(value) {
+  if (!value || typeof value !== "object") return null;
+  const side = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
+  const bid = side(value.bid);
+  const ask = side(value.ask);
+  return bid === null && ask === null ? null : { bid, ask };
+}
 
 // src/chart-types/applicability.ts
 var OHLC_BUILTINS = /* @__PURE__ */ new Set(["candles", "bars"]);
@@ -15217,39 +15810,324 @@ function chromeHint(text, opts) {
   const dispose = attachChromeTooltip(el, { host: opts.host, theme: opts.theme, text: () => text, wrap: true, delayMs: 250 });
   return { el, dispose };
 }
+var TEMPLATES_MENU_TEXT = {
+  templates: msg("chart.indicatorSettings.templates", "Templates"),
+  yourTemplates: msg("chart.indicatorSettings.yourTemplates", "Your {name} templates"),
+  saveAsTemplate: msg("chart.indicatorSettings.saveAsTemplate", "Save as template…"),
+  setAsDefault: msg("chart.indicatorSettings.setAsDefault", "Set as default"),
+  removeDefault: msg("chart.indicatorSettings.removeDefault", "Remove default"),
+  resetSettings: msg("chart.indicatorSettings.resetSettings", "Reset settings"),
+  defaultTag: msg("chart.indicatorSettings.defaultTag", "Default"),
+  deleteTemplate: msg("chart.indicatorSettings.deleteTemplate", "Delete {name}"),
+  templateName: msg("chart.indicatorSettings.templateName", "Template name"),
+  save: msg("chart.indicatorSettings.save", "Save"),
+  replace: msg("chart.indicatorSettings.replace", "Replace"),
+  cancel: msg("chart.indicatorSettings.cancel", "Cancel"),
+  replacesTemplate: msg("chart.indicatorSettings.replacesTemplate", "Replaces your saved “{name}”"),
+  replaceQuestion: msg("chart.indicatorSettings.replaceQuestion", "Replace “{name}”?"),
+  defaultSet: msg("chart.indicatorSettings.defaultSet", "New {name} indicators will open with these settings")
+};
+var TEXT = TEMPLATES_MENU_TEXT;
+var STYLE_ID = "vela-itm-styles";
+var STYLE_REV = "1";
+var CROSS = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>';
+var CHEVRON = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 9.5 3.5-3.5 3.5 3.5"/></svg>';
+function ensureStyles() {
+  if (typeof document === "undefined") return;
+  const existing = document.getElementById(STYLE_ID);
+  if (existing?.dataset.rev === STYLE_REV) return;
+  const s = existing ?? document.createElement("style");
+  s.id = STYLE_ID;
+  s.dataset.rev = STYLE_REV;
+  s.textContent = css.css`@layer vela.chrome {
 
-// src/core/model/inputs.ts
-function inputVisible(when, values) {
-  if (!when) return true;
-  const conds = Array.isArray(when) ? when : [when];
-  return conds.every((c) => c.anyOf ? c.anyOf.some((x) => x === values[c.key]) : values[c.key] === c.equals);
+.vela-itm { min-width: 220px; max-width: 300px; padding: 4px; display: flex; flex-direction: column; gap: 1px; }
+.vela-itm-list { display: flex; flex-direction: column; gap: 1px; max-height: 217px; overflow-y: auto; }
+.vela-itm-cap { padding: 4px 8px 2px; font-size: 11px; color: ${t.t.fg.muted}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vela-itm-mi { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 8px; height: 30px; border-radius: ${t.t.radius.sm}; color: inherit; }
+.vela-itm-mi:hover, .vela-itm-mi:focus-visible { background: ${t.t.hover.strong}; }
+.vela-itm-mi[aria-checked='true'] { color: ${t.t.fg.bright}; font-weight: 600; }
+.vela-itm-mi > .vela-itm-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vela-itm-tag { flex: none; font-size: 11px; font-weight: 400; line-height: 16px; padding: 0 5px; border-radius: ${t.t.radius.sm}; border: 1px solid ${t.t.border.strong}; color: ${t.t.fg.muted}; }
+.vela-itm-x { all: unset; cursor: pointer; flex: none; width: 24px; height: 24px; border-radius: ${t.t.radius.sm}; display: flex; align-items: center; justify-content: center; color: ${t.t.fg.muted}; }
+.vela-itm-x:hover { background: ${t.t.hover}; color: ${t.t.danger}; }
+.vela-itm-sep { height: 1px; background: ${t.t.border}; margin: 4px 0; flex: none; }
+.vela-itm-form { display: flex; flex-direction: column; gap: 6px; padding: 4px; }
+.vela-itm-field { display: flex; gap: 6px; }
+.vela-itm-field > input { flex: 1; min-width: 0; height: 28px; box-sizing: border-box; padding: 0 8px; border-radius: ${t.t.radius.md}; border: 1px solid ${t.t.border.strong}; background: transparent; color: inherit; font: inherit; outline: 2px solid transparent; }
+.vela-itm-field > input:focus { border-color: ${t.t.selected.bg}; }
+.vela-itm-note { font-size: 12px; color: ${t.t.fg.muted}; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vela-itm-q { font-weight: 600; padding: 2px 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vela-itm-qbtns { display: flex; justify-content: flex-end; gap: 6px; }
+.vela-itm-trigger svg { transition: transform ${t.t.dur.fast} ease; }
+.vela-itm-trigger[aria-expanded='false'] svg { transform: rotate(180deg); }
+}`;
+  if (!existing) document.head.appendChild(s);
 }
-function optionList(inp) {
-  return [...new Set((inp.options ?? []).map(String))];
+function templatesTrigger(label, onClick) {
+  ensureStyles();
+  const b = button$1.createButton({ text: label, variant: "outline", onClick: () => onClick(b) }).el;
+  b.classList.add("vela-itm-trigger");
+  b.setAttribute("aria-haspopup", "menu");
+  b.setAttribute("aria-expanded", "false");
+  const icon2 = document.createElement("span");
+  icon2.setAttribute("aria-hidden", "true");
+  icon2.style.cssText = "display:inline-flex;margin-inline-start:4px;";
+  icon2.innerHTML = CHEVRON;
+  b.appendChild(icon2);
+  return b;
 }
-function parseMultiValue(inp, value) {
-  const options = optionList(inp);
-  const known = new Set(options);
-  const raw = String(value);
-  const sep = inp.multiple?.separator ?? "";
-  const checked = new Set(inp.multiple?.locked ?? []);
-  for (const part of raw === "" ? [] : sep === "" ? [raw] : raw.split(sep)) {
-    if (known.has(part)) checked.add(part);
-    else if (known.has(part.trim())) checked.add(part.trim());
-  }
-  return options.filter((o) => checked.has(o));
+function openTemplatesMenu(anchor, o) {
+  popover.closeOpenPopovers();
+  ensureStyles();
+  const th = o.theme;
+  const doc = anchor.ownerDocument;
+  const pop = new popover.Popover({
+    trigger: anchor,
+    theme: th,
+    side: "top",
+    align: "start",
+    sideOffset: 6,
+    collisionBoundary: o.boundary ?? "viewport",
+    boundaryInset: 4,
+    onClose: () => {
+      anchor.setAttribute("aria-expanded", "false");
+      const at = doc.activeElement;
+      if (!at || at === doc.body || el.contains(at)) anchor.focus({ preventScroll: true });
+    }
+  });
+  const el = pop.el;
+  el.classList.add("vela-itm");
+  el.setAttribute("role", "menu");
+  el.setAttribute("aria-label", o.t(TEXT.templates));
+  el.style.cssText += `background:${th.background};border:1px solid var(--vela-border);border-radius:var(--vela-radius-lg);box-shadow:var(--vela-shadow);color:${th.textColor};font:13px ${th.fontFamily};pointer-events:auto;`;
+  applyChromeTokens(el, th);
+  el.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const rows = [...el.querySelectorAll(".vela-itm-mi")];
+    if (rows.length === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const at = rows.indexOf(doc.activeElement);
+    const next = e.key === "ArrowDown" ? (at + 1) % rows.length : (at <= 0 ? rows.length : at) - 1;
+    rows[next].focus();
+  });
+  const close = () => pop.hide();
+  const fill2 = (focus) => {
+    el.replaceChildren();
+    const saved = o.api.templates(o.key);
+    const def = o.api.defaultOf(o.key);
+    const now2 = o.current();
+    let namedRow = null;
+    if (saved.length > 0) {
+      const cap = document.createElement("div");
+      cap.className = "vela-itm-cap";
+      cap.textContent = o.t(TEXT.yourTemplates, { name: o.name });
+      el.appendChild(cap);
+      const list = document.createElement("div");
+      list.className = "vela-itm-list";
+      for (const tpl of saved) {
+        const row2 = templateRow(tpl, samePresetValues(tpl, now2), def !== null && samePresetValues(tpl, def));
+        if (typeof focus === "string" && tpl.name.toLocaleLowerCase() === focus.toLocaleLowerCase()) namedRow = row2;
+        list.appendChild(row2);
+      }
+      el.append(list, separator());
+    }
+    el.appendChild(action(TEXT.saveAsTemplate, () => showNameForm(), true));
+    el.appendChild(
+      action(TEXT.setAsDefault, () => {
+        o.api.setDefault(o.key, o.current());
+        close();
+        o.onDefaultSet();
+      })
+    );
+    if (def) {
+      el.appendChild(
+        action(TEXT.removeDefault, () => {
+          const at = [...el.querySelectorAll(".vela-itm-mi")].length - 2;
+          o.api.setDefault(o.key, null);
+          fill2(at);
+        })
+      );
+    }
+    el.appendChild(
+      action(TEXT.resetSettings, () => {
+        close();
+        o.apply(o.api.defaultOf(o.key));
+      })
+    );
+    if (pop.open) pop.reposition();
+    const rows = [...el.querySelectorAll(".vela-itm-mi")];
+    const target = typeof focus === "string" ? namedRow : focus == null ? null : rows[Math.max(0, Math.min(focus, rows.length - 1))];
+    target?.focus();
+  };
+  const templateRow = (tpl, current, isDefault) => {
+    const row2 = document.createElement("button");
+    row2.type = "button";
+    row2.className = "vela-itm-mi";
+    row2.setAttribute("role", "menuitemradio");
+    row2.setAttribute("aria-checked", String(current));
+    row2.setAttribute("aria-keyshortcuts", "Delete");
+    const name = document.createElement("span");
+    name.className = "vela-itm-t";
+    name.textContent = tpl.name;
+    name.title = tpl.name;
+    row2.appendChild(name);
+    if (isDefault) {
+      const tag = document.createElement("span");
+      tag.className = "vela-itm-tag";
+      tag.textContent = o.t(TEXT.defaultTag);
+      row2.appendChild(tag);
+    }
+    const x = document.createElement("span");
+    x.className = "vela-itm-x";
+    x.setAttribute("role", "button");
+    x.setAttribute("aria-label", o.t(TEXT.deleteTemplate, { name: tpl.name }));
+    x.innerHTML = CROSS;
+    const remove = () => {
+      const at = [...el.querySelectorAll(".vela-itm-mi")].indexOf(row2);
+      o.api.removeTemplate(o.key, tpl.name);
+      fill2(at);
+    };
+    x.addEventListener("click", (e) => {
+      e.stopPropagation();
+      remove();
+    });
+    row2.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key !== "Delete" && e.key !== "Backspace") return;
+      e.preventDefault();
+      e.stopPropagation();
+      remove();
+    });
+    row2.appendChild(x);
+    row2.addEventListener("click", () => {
+      close();
+      o.apply(tpl);
+    });
+    return row2;
+  };
+  const action = (label, run, keepOpen = false) => {
+    const row2 = document.createElement("button");
+    row2.type = "button";
+    row2.className = "vela-itm-mi";
+    row2.setAttribute("role", "menuitem");
+    const text = document.createElement("span");
+    text.className = "vela-itm-t";
+    text.textContent = o.t(label);
+    row2.appendChild(text);
+    row2.addEventListener("click", (e) => {
+      if (keepOpen) e.stopPropagation();
+      run();
+    });
+    return row2;
+  };
+  const showNameForm = (prefill = "") => {
+    el.replaceChildren();
+    const form = document.createElement("div");
+    form.className = "vela-itm-form";
+    const field = document.createElement("div");
+    field.className = "vela-itm-field";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = prefill;
+    input.placeholder = o.t(TEXT.templateName);
+    input.maxLength = 60;
+    input.setAttribute("aria-label", o.t(TEXT.templateName));
+    const note = document.createElement("div");
+    note.className = "vela-itm-note";
+    note.setAttribute("aria-live", "polite");
+    const button2 = button$1.createButton({ text: o.t(TEXT.save), variant: "default", size: "sm", onClick: () => commit() }).el;
+    button2.style.height = "28px";
+    const existing = () => {
+      const name = input.value.trim().toLocaleLowerCase();
+      return name ? o.api.templates(o.key).find((t12) => t12.name.toLocaleLowerCase() === name) : void 0;
+    };
+    const sync = () => {
+      const match = existing();
+      button2.textContent = o.t(match ? TEXT.replace : TEXT.save);
+      note.textContent = match ? o.t(TEXT.replacesTemplate, { name: match.name }) : "";
+      note.hidden = !match;
+    };
+    const commit = () => {
+      const name = input.value.trim();
+      if (!name) {
+        input.focus();
+        return;
+      }
+      const match = existing();
+      if (match) {
+        showReplaceQuestion(name, match.name);
+        return;
+      }
+      o.api.saveTemplate(o.key, name, o.current());
+      fill2(name);
+    };
+    input.addEventListener("input", sync);
+    input.addEventListener("keydown", (ev) => {
+      ev.stopPropagation();
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        commit();
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        close();
+      }
+    });
+    field.append(input, button2);
+    form.append(field, note);
+    el.appendChild(form);
+    sync();
+    pop.reposition();
+    input.focus();
+    input.select();
+  };
+  const showReplaceQuestion = (typed, savedName) => {
+    el.replaceChildren();
+    const form = document.createElement("div");
+    form.className = "vela-itm-form";
+    form.setAttribute("role", "alertdialog");
+    const q = document.createElement("div");
+    q.className = "vela-itm-q";
+    q.id = `vela-itm-q-${Math.random().toString(36).slice(2)}`;
+    q.textContent = o.t(TEXT.replaceQuestion, { name: savedName });
+    form.setAttribute("aria-labelledby", q.id);
+    const btns = document.createElement("div");
+    btns.className = "vela-itm-qbtns";
+    const back = () => showNameForm(typed);
+    const cancel = button$1.createButton({ text: o.t(TEXT.cancel), variant: "outline", size: "sm", onClick: back }).el;
+    const replace = button$1.createButton({
+      text: o.t(TEXT.replace),
+      variant: "destructive",
+      size: "sm",
+      onClick: () => {
+        o.api.saveTemplate(o.key, typed, o.current());
+        fill2(typed);
+      }
+    }).el;
+    form.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape") return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      back();
+    });
+    btns.append(cancel, replace);
+    form.append(q, btns);
+    el.appendChild(form);
+    pop.reposition();
+    cancel.focus();
+  };
+  fill2();
+  anchor.setAttribute("aria-expanded", "true");
+  pop.show();
+  if (o.focusFirst) el.querySelector(".vela-itm-mi")?.focus();
+  return pop;
 }
-function joinMultiValue(inp, checked) {
-  const picked = /* @__PURE__ */ new Set([...checked, ...inp.multiple?.locked ?? []]);
-  return optionList(inp).filter((o) => picked.has(o)).join(inp.multiple?.separator ?? "");
-}
-function inputDeltas(schema, values) {
-  const out = {};
-  for (const s of schema) {
-    const v = values[s.key];
-    if (v !== void 0 && JSON.stringify(v) !== JSON.stringify(s.defval)) out[s.key] = v;
-  }
-  return Object.keys(out).length > 0 ? out : void 0;
+function separator() {
+  const el = document.createElement("div");
+  el.className = "vela-itm-sep";
+  return el;
 }
 
 // src/ui/sanitize-html.ts
@@ -15337,9 +16215,9 @@ var ALLOWED_ATTRS = {
 };
 var BLOCKED_SCHEMES = /* @__PURE__ */ new Set(["javascript", "vbscript", "data", "file", "blob"]);
 function tagDisposition(tag) {
-  const t11 = tag.toLowerCase();
-  if (DROPPED_TAGS.has(t11)) return "drop";
-  return ALLOWED_TAGS.has(t11) ? "keep" : "unwrap";
+  const t12 = tag.toLowerCase();
+  if (DROPPED_TAGS.has(t12)) return "drop";
+  return ALLOWED_TAGS.has(t12) ? "keep" : "unwrap";
 }
 function attributeAllowed(tag, name) {
   const n = name.toLowerCase();
@@ -15405,7 +16283,7 @@ function bagOf(row2, decl) {
   return decl.prop ? row2.propValues : row2.values;
 }
 var SOURCES = ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4", "volume"];
-var TEXT = {
+var TEXT2 = {
   cancel: msg("chart.indicatorSettings.cancel", "Cancel"),
   ok: msg("chart.indicatorSettings.ok", "OK"),
   resetDefaults: msg("chart.indicatorSettings.resetDefaults", "Reset defaults"),
@@ -15456,8 +16334,8 @@ var IndicatorInputsDialog = class {
   get i18n() {
     return this.host.i18n?.() ?? null;
   }
-  t(m) {
-    return textOf(this.i18n, m);
+  t(m, values) {
+    return textOf(this.i18n, m, values);
   }
   isOpen() {
     return this.dialog !== null;
@@ -15473,7 +16351,7 @@ var IndicatorInputsDialog = class {
     this.snapshot = { ...row2.values };
     this.propSnapshot = { ...row2.propValues };
     ensureDialogStyles();
-    const t11 = this.host.theme();
+    const t12 = this.host.theme();
     const host = this.host.dialogHost() ?? this.host.container;
     const i18n = this.i18n;
     const ui = new dialog.Dialog({
@@ -15492,9 +16370,9 @@ var IndicatorInputsDialog = class {
       closeOnEscape: false,
       footer: (foot) => {
         foot.append(
-          this.resetAction(),
-          this.dialogButton(this.t(TEXT.cancel), false, () => this.revertAndClose()),
-          this.dialogButton(this.t(TEXT.ok), true, () => this.close())
+          this.presetsAction(row2) ?? this.resetAction(),
+          this.dialogButton(this.t(TEXT2.cancel), false, () => this.revertAndClose()),
+          this.dialogButton(this.t(TEXT2.ok), true, () => this.close())
         );
       },
       // Stale-guard: destroying a dialog fires its machine's onOpenChange(false)
@@ -15504,12 +16382,12 @@ var IndicatorInputsDialog = class {
         if (!open && this.uiDialog === ui) this.close();
       }
     });
-    applyChromeTokens(ui.panel, t11);
+    applyChromeTokens(ui.panel, t12);
     ui.panel.style.colorScheme = this.isDarkTheme() ? "dark" : "light";
     this.dialogTips.push(attachChromeTooltip(ui.panel.querySelector(".vela-dialog-close"), {
       host: this.host.container,
       theme: () => this.host.theme(),
-      text: () => this.t(TEXT.close)
+      text: () => this.t(TEXT2.close)
     }));
     const tabDefs = tabInputs(row2.inputs);
     if (row2.props.length > 0) {
@@ -15518,7 +16396,7 @@ var IndicatorInputsDialog = class {
         delete d.tab;
         return d;
       });
-      const existing = tabDefs.find((t12) => t12.name === PROPS_TAB);
+      const existing = tabDefs.find((t13) => t13.name === PROPS_TAB);
       if (existing) existing.inputs.push(...propDecls);
       else tabDefs.push({ name: PROPS_TAB, inputs: propDecls });
     }
@@ -15651,34 +16529,85 @@ var IndicatorInputsDialog = class {
   /** The footer's reset button — same chip as Cancel, pinned to the LEFT edge
    *  (`margin-right:auto` against the footer's flex-end keeps Cancel/Ok right). */
   resetAction() {
-    const b = this.dialogButton(this.t(TEXT.resetDefaults), false, () => this.resetToDefaults());
+    const b = this.dialogButton(this.t(TEXT2.resetDefaults), false, () => this.resetToDefaults());
     b.style.marginRight = "auto";
     return b;
   }
-  /** Restore every input to its declared default (re-running the indicator), then
-   *  re-open the form so each control re-reads the restored values — the same
-   *  rebuild-after-reset move as the chart-settings dialog. The open-time snapshot
-   *  survives the rebuild, so Cancel after a reset still reverts the whole session. */
+  /** The footer's Templates menu, pinned to the LEFT edge like the reset button it replaces —
+   *  null when the chart keeps no saved settings, or the indicator has no key yet. */
+  presetsAction(row2) {
+    const api = this.host.presets?.() ?? null;
+    const key = api?.keyOf(row2.id) ?? null;
+    if (!api || !key) return null;
+    const b = templatesTrigger(this.t(TEMPLATES_MENU_TEXT.templates), (button2) => {
+      if (button2.getAttribute("aria-expanded") === "true") {
+        popover.closeOpenPopovers();
+        return;
+      }
+      const live = this.row;
+      if (!live) return;
+      openTemplatesMenu(button2, {
+        theme: this.host.theme(),
+        t: (m, values) => this.t(m, values),
+        boundary: this.dialog,
+        api,
+        key,
+        name: live.title,
+        current: () => captureValues(live.inputs.map((i) => i.key), live.values, live.props.map((p) => p.key), live.propValues),
+        apply: (values) => this.applyValues(values),
+        onDefaultSet: () => this.showNotice(this.t(TEMPLATES_MENU_TEXT.defaultSet, { name: live.title }))
+      });
+    });
+    b.style.marginRight = "auto";
+    return b;
+  }
+  /** Restore every input to its declared default (re-running the indicator). */
   resetToDefaults() {
+    this.applyValues(null);
+  }
+  /** Put saved settings on the indicator — or, with null, every input's declared default —
+   *  then re-open the form so each control re-reads the values (the same rebuild-after-reset
+   *  move as the chart-settings dialog). The open-time snapshot survives the rebuild, so
+   *  Cancel afterwards still reverts the whole session. */
+  applyValues(values) {
     const row2 = this.row;
     if (!row2) return;
     const snap = this.snapshot;
     const propSnap = this.propSnapshot;
+    const inputs = presetValuesFor(row2.inputs, values?.inputs);
     for (const inp of row2.inputs) {
-      if (row2.values[inp.key] !== inp.defval) {
-        row2.values[inp.key] = inp.defval;
-        this.host.onChange?.({ indicatorId: row2.id, key: inp.key, value: inp.defval });
+      const next = inputs[inp.key];
+      if (row2.values[inp.key] !== next) {
+        row2.values[inp.key] = next;
+        this.host.onChange?.({ indicatorId: row2.id, key: inp.key, value: next });
       }
     }
+    const props = presetValuesFor(row2.props, values?.props);
     for (const p of row2.props) {
-      if (row2.propValues[p.key] !== p.defval) {
-        row2.propValues[p.key] = p.defval;
-        this.host.onChange?.({ indicatorId: row2.id, key: p.key, value: p.defval, kind: "prop" });
+      const next = props[p.key];
+      if (row2.propValues[p.key] !== next) {
+        row2.propValues[p.key] = next;
+        this.host.onChange?.({ indicatorId: row2.id, key: p.key, value: next, kind: "prop" });
       }
     }
     this.open(row2);
     if (snap) this.snapshot = snap;
     if (propSnap) this.propSnapshot = propSnap;
+  }
+  /** A short confirmation over the bottom of the dialog, gone after a few seconds. */
+  showNotice(text) {
+    const panel = this.uiDialog?.panel;
+    if (!panel) return;
+    panel.querySelector(".vela-ind-notice")?.remove();
+    const note = document.createElement("div");
+    note.className = "vela-ind-notice";
+    note.setAttribute("role", "status");
+    note.textContent = text;
+    panel.appendChild(note);
+    const ui = this.uiDialog;
+    setTimeout(() => {
+      if (this.uiDialog === ui) note.remove();
+    }, 3500);
   }
   /** Write one edit through: store it, notify the host, and re-apply the `when` gates. */
   commit(row2, decl, value) {
@@ -15811,8 +16740,8 @@ var IndicatorInputsDialog = class {
   /** A tab's strip label: the built-in tabs read translated, a script's own tab names
    *  read as declared. */
   tabLabel(name) {
-    if (name === DEFAULT_INPUT_TAB) return this.t(TEXT.inputsTab);
-    if (name === PROPS_TAB) return this.t(TEXT.propertiesTab);
+    if (name === DEFAULT_INPUT_TAB) return this.t(TEXT2.inputsTab);
+    if (name === PROPS_TAB) return this.t(TEXT2.propertiesTab);
     return name;
   }
   /** The shared ⓘ hint carrying an input's `tooltip` (see {@link chromeHint}). */
@@ -15833,7 +16762,7 @@ var IndicatorInputsDialog = class {
       size: 16,
       icon: "help",
       href,
-      label: this.t(TEXT.help)
+      label: this.t(TEXT2.help)
     });
     this.dialogTips.push(dispose);
     return el;
@@ -15881,7 +16810,7 @@ var IndicatorInputsDialog = class {
     btn.append(text, chevron);
     const paint = () => {
       const shown = checked.map((v) => labelOf.get(v) ?? v).join(sep);
-      text.textContent = shown || this.t(TEXT.noneChecked);
+      text.textContent = shown || this.t(TEXT2.noneChecked);
       text.toggleAttribute("data-placeholder", shown === "");
     };
     paint();
@@ -16037,7 +16966,7 @@ var IndicatorInputsDialog = class {
     chevron.type = "button";
     chevron.tabIndex = -1;
     chevron.className = "vela-ind-combo-chevron";
-    chevron.setAttribute("aria-label", this.t(TEXT.openTimeList));
+    chevron.setAttribute("aria-label", this.t(TEXT2.openTimeList));
     chevron.innerHTML = CLOCK_SVG;
     let value = current;
     const commitTyped = () => {
@@ -16107,7 +17036,7 @@ var IndicatorInputsDialog = class {
     chevron.type = "button";
     chevron.tabIndex = -1;
     chevron.className = "vela-ind-combo-chevron";
-    chevron.setAttribute("aria-label", this.t(TEXT.openCalendar));
+    chevron.setAttribute("aria-label", this.t(TEXT2.openCalendar));
     chevron.innerHTML = CALENDAR_SVG;
     let value = current;
     const commitTyped = () => {
@@ -16210,7 +17139,7 @@ var IndicatorInputsDialog = class {
     btn.style.cssText = `${this.ctrlStyle()}display:flex;align-items:center;cursor:pointer;text-align:left;`;
     const label = document.createElement("span");
     const syncLabel = () => {
-      label.textContent = value || this.t(TEXT.selectSymbol);
+      label.textContent = value || this.t(TEXT2.selectSymbol);
       label.style.color = value ? "" : "var(--vela-fg-muted)";
     };
     label.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
@@ -16260,8 +17189,8 @@ function hugWidest(control, labels, mobile) {
   return wrap2;
 }
 function nameOf(inp, i18n) {
-  const t11 = inp.display?.title ? textOf(i18n, inp.display.title) : inp.title;
-  return t11.length > 0 ? t11.charAt(0).toUpperCase() + t11.slice(1) : "";
+  const t12 = inp.display?.title ? textOf(i18n, inp.display.title) : inp.title;
+  return t12.length > 0 ? t12.charAt(0).toUpperCase() + t12.slice(1) : "";
 }
 var INPUT_DIALOG_GAP_PX = field.FIELD_GAP_PX;
 function inputDialogBodyStyle(mobile) {
@@ -16323,7 +17252,7 @@ function groupInputs(inputs) {
 var CALENDAR_SVG = icons.iconAt("calendar", 14);
 var CLOCK_SVG = icons.iconAt("clock", 14);
 var DIALOG_STYLE_ID = "vela-ind-dialog-styles";
-var DIALOG_STYLE_REV = "31";
+var DIALOG_STYLE_REV = "33";
 var LEGEND_ICON_PX = 16;
 function ensureDialogStyles() {
   if (typeof document === "undefined") return;
@@ -16335,6 +17264,7 @@ function ensureDialogStyles() {
   s.textContent = css.css`@layer vela.chrome {
 
 .vela-ind-combo input{${styles.FIELD_FOCUS_CSS}}
+.vela-ind-dialog{position:relative}.vela-ind-notice{position:absolute;inset-inline:12px;bottom:60px;box-sizing:border-box;padding:8px 10px;border-radius:${t.t.radius.lg};border:1px solid ${t.t.border};background:${t.t.surface.elev};box-shadow:${t.t.shadow};font-size:12px;pointer-events:none;}
 .vela-ind-combo input:hover{border-color:${t.t.fg.muted};}
 .vela-ind-combo input:focus{${styles.FIELD_FOCUS_RING}}
 .vela-ind-combo-chevron{position:absolute;inset-inline-end:0;top:0;bottom:0;width:26px;border:none;background:transparent;color:inherit;opacity:0.55;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;}
@@ -16395,8 +17325,8 @@ var TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => {
   return { value: v, label: v };
 });
 function normalizeTimeInput(raw) {
-  const t11 = raw.trim();
-  const m = /^(\d{1,2}):(\d{2})$/.exec(t11) ?? /^(\d{2})(\d{2})$/.exec(t11);
+  const t12 = raw.trim();
+  const m = /^(\d{1,2}):(\d{2})$/.exec(t12) ?? /^(\d{2})(\d{2})$/.exec(t12);
   if (!m) return null;
   const hh = Number(m[1]);
   const mm = Number(m[2]);
@@ -16422,6 +17352,14 @@ function timeParts(ts) {
   const mm = String(snapped % 60).padStart(2, "0");
   return { date, time: `${hh}:${mm}` };
 }
+
+// src/renderers/shared/stop-animations.ts
+function stopAnimations(el) {
+  if (typeof el.getAnimations !== "function") return;
+  for (const a of el.getAnimations({ subtree: true })) a.cancel();
+}
+
+// src/renderers/shared/InputsUI.ts
 var LEGEND_AT_TOP_ATTR = "data-vela-pane-at-top";
 var STATUS_KEYFRAMES = css.css`@layer vela.chrome {
 @keyframes vela-ind-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.6)}}
@@ -16438,7 +17376,7 @@ var LEGEND_TITLE_STATUS_GAP_PX = 8;
 var LEGEND_ACTION_GAP_PX = 6;
 var LEGEND_CTL_CSS = `cursor:pointer;display:inline-flex;align-items:center;justify-content:center;border:none;line-height:0;padding:0;width:${LEGEND_CTL_PX}px;height:${LEGEND_CTL_PX}px;border-radius:3px;box-sizing:border-box;flex:none;`;
 var LEGEND_ROW_MIN_H = LEGEND_CTL_PX + LEGEND_ROW_PAD_Y * 2;
-var TEXT2 = {
+var TEXT3 = {
   moveToMainChart: msg("chart.legend.moveToMainChart", "Move to main chart"),
   moveToPane: msg("chart.legend.moveToPane", "Move to {pane}"),
   newPaneAbove: msg("chart.legend.newPaneAbove", "New panel above"),
@@ -16501,6 +17439,8 @@ var InputsUI = class {
     this.legendCallouts = null;
     /** Host opener of an indicator's settings, asked before the dialog opens (see setSettingsOpener). */
     this.settingsOpener = null;
+    /** The chart's saved indicator settings — the dialog's Templates menu (see setPresets). */
+    this.presets = null;
     /** Chrome-tooltip disposers, per row id — a tip open at removal must not outlive its row. */
     this.rowTips = /* @__PURE__ */ new Map();
     /** Same, for the contributed extras only (rebuilt independently by setLegendActions). */
@@ -16557,7 +17497,8 @@ var InputsUI = class {
       symbolPicker: () => this.symbolPicker,
       i18n: () => this.i18n,
       onChange: (c) => this.onChange?.(c),
-      onBackdropClose: () => this.clearSelection()
+      onBackdropClose: () => this.clearSelection(),
+      presets: () => this.presets
     });
   }
   setI18n(i18n) {
@@ -16570,19 +17511,19 @@ var InputsUI = class {
   /** Re-read the chrome text of every row in the current language (tooltips read it live). */
   relabel() {
     for (const row2 of this.rows.values()) {
-      row2.eyeEl?.setAttribute("aria-label", this.t(row2.hidden ? TEXT2.show : TEXT2.hide));
+      row2.eyeEl?.setAttribute("aria-label", this.t(row2.hidden ? TEXT3.show : TEXT3.hide));
       const label = (ctl, m) => row2.el.querySelector(`[data-vela-ctl="${ctl}"]`)?.setAttribute("aria-label", this.t(m));
-      label("settings", TEXT2.settings);
-      label("move", TEXT2.moveToPaneButton);
-      label("remove", TEXT2.remove);
+      label("settings", TEXT3.settings);
+      label("move", TEXT3.moveToPaneButton);
+      label("remove", TEXT3.remove);
       const beta = row2.el.querySelector('[data-vela-ctl="beta"]');
-      if (beta) beta.textContent = this.t(TEXT2.beta);
+      if (beta) beta.textContent = this.t(TEXT3.beta);
     }
     if (this.foldToggle) this.foldToggle.setAttribute("aria-label", this.foldLabel());
   }
   /** The fold toggle's label for its current state. */
   foldLabel() {
-    return this.t(this.overviewAction !== null ? TEXT2.indicators : this.legendFolded ? TEXT2.showLegend : TEXT2.hideLegend);
+    return this.t(this.overviewAction !== null ? TEXT3.indicators : this.legendFolded ? TEXT3.showLegend : TEXT3.hideLegend);
   }
   setDialogHost(host) {
     this.dialogHost = host;
@@ -16612,6 +17553,11 @@ var InputsUI = class {
     this.overviewAction = action;
     this.legendFolded = action !== null ? true : this.mobileLayout;
     this.syncFoldToggle();
+  }
+  /** The chart's saved indicator settings: present, the settings dialog offers its Templates
+   *  menu. Applies from the next dialog opened. */
+  setPresets(presets) {
+    this.presets = presets;
   }
   /** Open the settings dialog of one indicator (the legend gear's programmatic twin) —
    *  no-op for an unknown id. */
@@ -16812,13 +17758,13 @@ var InputsUI = class {
     const items = [];
     for (const p of panes) {
       if (p.id === currentPane) continue;
-      const label = p.kind === "price" ? this.t(TEXT2.moveToMainChart) : this.t(TEXT2.moveToPane, { pane: p.label });
+      const label = p.kind === "price" ? this.t(TEXT3.moveToMainChart) : this.t(TEXT3.moveToPane, { pane: p.label });
       items.push({ label, target: p.kind === "price" ? "price" : { pane: p.id } });
     }
     const soleInStudyPane = currentPane !== "price" && [...this.rows.values()].filter((r2) => r2.paneId === currentPane).length <= 1;
     if (!soleInStudyPane) {
-      if (currentPane !== "price") items.push({ label: this.t(TEXT2.newPaneAbove), target: { newPane: { before: currentPane } } });
-      items.push({ label: this.t(TEXT2.newPaneBelow), target: { newPane: { after: currentPane } } });
+      if (currentPane !== "price") items.push({ label: this.t(TEXT3.newPaneAbove), target: { newPane: { before: currentPane } } });
+      items.push({ label: this.t(TEXT3.newPaneBelow), target: { newPane: { after: currentPane } } });
     }
     this.moveTargets = items.map((it) => it.target);
     this.moveMenuId = id;
@@ -16879,7 +17825,7 @@ var InputsUI = class {
       ...stack,
       {
         id: "values",
-        label: this.t(TEXT2.indicatorValues),
+        label: this.t(TEXT3.indicatorValues),
         checked: this.rowValuesShown(row2),
         separatorBefore: stack.length > 0
       }
@@ -16890,9 +17836,9 @@ var InputsUI = class {
     const api = this.stackApi;
     if (!api) return [];
     const items = [];
-    const forward = this.stackLabel(api.above(id), { price: TEXT2.bringInFrontOfPrice, named: TEXT2.bringInFrontOf, unnamed: TEXT2.bringInFrontOfNext });
+    const forward = this.stackLabel(api.above(id), { price: TEXT3.bringInFrontOfPrice, named: TEXT3.bringInFrontOf, unnamed: TEXT3.bringInFrontOfNext });
     if (forward) items.push({ id: STACK_RAISE, label: forward });
-    const back = this.stackLabel(api.below(id), { price: TEXT2.sendBehindPrice, named: TEXT2.sendBehind, unnamed: TEXT2.sendBehindNext });
+    const back = this.stackLabel(api.below(id), { price: TEXT3.sendBehindPrice, named: TEXT3.sendBehind, unnamed: TEXT3.sendBehindNext });
     if (back) items.push({ id: STACK_LOWER, label: back });
     return items;
   }
@@ -17108,7 +18054,7 @@ var InputsUI = class {
     titleWrap.appendChild(titleEl);
     if (opts.beta) {
       const beta = document.createElement("sup");
-      beta.textContent = this.t(TEXT2.beta);
+      beta.textContent = this.t(TEXT3.beta);
       beta.dataset.velaCtl = "beta";
       beta.style.cssText = "font-size:8px;font-weight:700;opacity:0.7;margin-left:1px;letter-spacing:0.2px;";
       titleWrap.appendChild(beta);
@@ -17127,8 +18073,8 @@ var InputsUI = class {
     if (this.onToggleVisible) {
       const eye = document.createElement("button");
       eye.type = "button";
-      eye.setAttribute("aria-label", this.t(TEXT2.hide));
-      this.tip(this.rowTips, id, eye, () => this.t(this.rows.get(id)?.hidden ? TEXT2.show : TEXT2.hide));
+      eye.setAttribute("aria-label", this.t(TEXT3.hide));
+      this.tip(this.rowTips, id, eye, () => this.t(this.rows.get(id)?.hidden ? TEXT3.show : TEXT3.hide));
       eye.innerHTML = EYE_SVG;
       eye.className = "vela-ind-ctl";
       eye.style.cssText = LEGEND_CTL_CSS;
@@ -17142,9 +18088,9 @@ var InputsUI = class {
     if (inputs.length > 0 || (opts.props ?? []).length > 0) {
       const gear = document.createElement("button");
       gear.type = "button";
-      gear.setAttribute("aria-label", this.t(TEXT2.settings));
+      gear.setAttribute("aria-label", this.t(TEXT3.settings));
       gear.dataset.velaCtl = "settings";
-      this.tip(this.rowTips, id, gear, () => this.t(TEXT2.settings));
+      this.tip(this.rowTips, id, gear, () => this.t(TEXT3.settings));
       gear.innerHTML = GEAR_SVG;
       gear.className = "vela-ind-ctl";
       gear.style.cssText = LEGEND_CTL_CSS;
@@ -17154,9 +18100,9 @@ var InputsUI = class {
     if (this.moveApi) {
       const mv = document.createElement("button");
       mv.type = "button";
-      mv.setAttribute("aria-label", this.t(TEXT2.moveToPaneButton));
+      mv.setAttribute("aria-label", this.t(TEXT3.moveToPaneButton));
       mv.dataset.velaCtl = "move";
-      this.tip(this.rowTips, id, mv, () => this.t(TEXT2.moveToPaneButton));
+      this.tip(this.rowTips, id, mv, () => this.t(TEXT3.moveToPaneButton));
       mv.innerHTML = icons.iconAt("move", LEGEND_ICON_PX2);
       mv.className = "vela-ind-ctl";
       mv.style.cssText = LEGEND_CTL_CSS;
@@ -17172,9 +18118,9 @@ var InputsUI = class {
     controlsEl.appendChild(extrasEl);
     const close = document.createElement("button");
     close.type = "button";
-    close.setAttribute("aria-label", this.t(TEXT2.remove));
+    close.setAttribute("aria-label", this.t(TEXT3.remove));
     close.dataset.velaCtl = "remove";
-    this.tip(this.rowTips, id, close, () => this.t(TEXT2.remove));
+    this.tip(this.rowTips, id, close, () => this.t(TEXT3.remove));
     close.innerHTML = CLOSE_SVG;
     close.className = "vela-ind-close";
     close.style.cssText = LEGEND_CTL_CSS;
@@ -17208,6 +18154,7 @@ var InputsUI = class {
     const row2 = this.rows.get(id);
     if (!row2) return;
     const el = row2.statusEl;
+    for (const child of el.children) stopAnimations(child);
     el.replaceChildren();
     if (status === "idle") {
       el.style.cssText = "display:none;box-sizing:border-box;flex:none;";
@@ -17242,7 +18189,7 @@ var InputsUI = class {
     row2.el.style.opacity = visible ? "1" : "0.5";
     if (row2.eyeEl) {
       row2.eyeEl.innerHTML = visible ? EYE_SVG : EYE_OFF_SVG;
-      row2.eyeEl.setAttribute("aria-label", this.t(visible ? TEXT2.hide : TEXT2.show));
+      row2.eyeEl.setAttribute("aria-label", this.t(visible ? TEXT3.hide : TEXT3.show));
     }
     this.syncRowActions(row2);
   }
@@ -17305,6 +18252,7 @@ var InputsUI = class {
     const row2 = this.rows.get(id);
     for (const bubble of row2?.callouts ?? []) bubble.destroy();
     row2?.menu.destroy();
+    if (row2) stopAnimations(row2.statusEl);
     row2?.el.remove();
     this.rows.delete(id);
     this.disposeTips(this.rowTips, id);
@@ -17330,6 +18278,7 @@ var InputsUI = class {
     for (const id of [...this.extrasTips.keys()]) this.disposeTips(this.extrasTips, id);
     for (const id of [...this.calloutTips.keys()]) this.disposeTips(this.calloutTips, id);
     for (const row2 of this.rows.values()) for (const bubble of row2.callouts) bubble.destroy();
+    for (const row2 of this.rows.values()) stopAnimations(row2.statusEl);
     for (const lg of this.legends.values()) lg.remove();
     this.legends.clear();
     this.rows.clear();
@@ -17365,7 +18314,63 @@ var InputsUI = class {
     return "var(--vela-border)";
   }
 };
-var TEXT3 = {
+function injectChromeStyles(id, css14, root = document) {
+  styles.injectLayerOrder(root);
+  return styles.injectStyles(id, css14, root);
+}
+
+// src/ui/controlSurface.ts
+var CSS = css.css`@layer vela.chrome {
+    .vela-control-cluster {
+        position: absolute;
+        gap: 2px;
+        padding: 2px;
+        border-radius: ${t.t.radius.md};
+        pointer-events: auto;
+        color: color-mix(in srgb, ${t.t.fg} 80%, transparent);
+    }
+
+    .vela-control-cluster:not(.vela-control-solo) {
+        background: color-mix(in srgb, ${t.t.surface.elev} 65%, transparent);
+        outline: 1px solid ${t.t.border};
+        outline-offset: -1px;
+        backdrop-filter: blur(2px);
+    }
+
+    .vela-cc-btn, .vela-pc-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        padding: 0;
+        border: none;
+        border-radius: ${t.t.radius.sm};
+        background: transparent;
+        color: inherit;
+        font-size: 12px;
+        line-height: 0;
+        cursor: pointer;
+    }
+    .vela-cc-btn svg, .vela-pc-btn svg { display: block; }
+    :where(.vela-cc-btn, .vela-pc-btn:enabled):hover { background: ${t.t.active}; color: ${t.t.fg.bright}; }
+    .vela-cc-on, .vela-pc-on { background: ${t.t.selected.bg}; color: ${t.t.selected.fg}; }
+    .vela-pc-btn:disabled { opacity: 0.3; cursor: default; }
+    .vela-cc-grip { cursor: grab; touch-action: none; }
+    .vela-cc-grip:active { cursor: grabbing; }
+
+    /* Keep the expand or restore button in its usual slot when the group hides. */
+    .vela-control-solo .vela-pc-btn:not(.vela-pc-on) { visibility: hidden; }
+}`;
+function createControlCluster(doc) {
+  injectChromeStyles("vela-control-cluster", CSS, doc);
+  const cluster = doc.createElement("div");
+  cluster.className = "vela-control-cluster";
+  return cluster;
+}
+
+// src/renderers/native/chrome/PaneControls.ts
+var TEXT4 = {
   moveUp: msg("chart.paneControls.moveUp", "Move panel up"),
   moveDown: msg("chart.paneControls.moveDown", "Move panel down"),
   expand: msg("chart.paneControls.expand", "Expand panel"),
@@ -17381,27 +18386,9 @@ var ICONS = {
   maximize: icons.icon("maximize"),
   restore: icons.icon("restore")
 };
-var STYLE_ID = "vela-pane-controls";
-var ICON_PX = 12;
-var CLUSTER_PILL = "rgba(0,0,0,0.65)";
-function ensureStyles() {
-  if (typeof document === "undefined" || document.getElementById(STYLE_ID)) return;
-  const st = document.createElement("style");
-  st.id = STYLE_ID;
-  st.textContent = css.css`@layer vela.chrome {
-
-.vela-pc-btn{display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;border-radius:${t.t.radius.sm};background:transparent;line-height:0;font-size:${ICON_PX}px;color:${t.t.fg.muted};}
-.vela-pc-btn svg{display:block;}
-.vela-pc-btn:not(:disabled):hover{opacity:1 !important;background:${t.t.active};color:${t.t.fg.bright};}
-.vela-pc-on,.vela-pc-on:not(:disabled):hover{background:${t.t.selected.bg};color:${t.t.selected.fg};}
-
-}`;
-  document.head.appendChild(st);
-}
 var PaneControls = class {
-  constructor(plot, theme, deps) {
+  constructor(plot, deps) {
     this.plot = plot;
-    this.theme = theme;
     this.deps = deps;
     this.clusters = /* @__PURE__ */ new Map();
     this.hoverPaneId = null;
@@ -17423,16 +18410,11 @@ var PaneControls = class {
       this.setHoverPane(hit);
     };
     this.onPlotLeave = () => this.setHoverPane(null);
-    ensureStyles();
     this.root = document.createElement("div");
     Object.assign(this.root.style, { position: "absolute", inset: "0", pointerEvents: "none", zIndex: "6" });
     this.plot.appendChild(this.root);
     this.plot.addEventListener("pointermove", this.onPlotMove);
     this.plot.addEventListener("pointerleave", this.onPlotLeave);
-    this.refresh();
-  }
-  setTheme(theme) {
-    this.theme = theme;
     this.refresh();
   }
   /** Rebuild the clusters (pane set / kind / collapse-maximize state changed). */
@@ -17443,16 +18425,7 @@ var PaneControls = class {
       seen.add(p.id);
       let cluster = this.clusters.get(p.id);
       if (!cluster) {
-        cluster = document.createElement("div");
-        Object.assign(cluster.style, {
-          position: "absolute",
-          display: "flex",
-          gap: "2px",
-          padding: "2px",
-          borderRadius: "var(--vela-radius-md)",
-          background: CLUSTER_PILL,
-          pointerEvents: "auto"
-        });
+        cluster = createControlCluster(this.plot.ownerDocument);
         this.root.appendChild(cluster);
         this.clusters.set(p.id, cluster);
       }
@@ -17472,10 +18445,10 @@ var PaneControls = class {
   buildButtons(cluster, p) {
     cluster.textContent = "";
     if (p.kind === "study") {
-      cluster.appendChild(this.button(ICONS.up, this.t(TEXT3.moveUp), p.index <= 1, () => this.deps.onMove(p.id, "up"), { role: "up" }));
-      cluster.appendChild(this.button(ICONS.down, this.t(TEXT3.moveDown), p.index >= p.count - 1, () => this.deps.onMove(p.id, "down"), { role: "down" }));
+      cluster.appendChild(this.button(ICONS.up, this.t(TEXT4.moveUp), p.index <= 1, () => this.deps.onMove(p.id, "up"), { role: "up" }));
+      cluster.appendChild(this.button(ICONS.down, this.t(TEXT4.moveDown), p.index >= p.count - 1, () => this.deps.onMove(p.id, "down"), { role: "down" }));
       cluster.appendChild(
-        this.button(p.collapsed ? ICONS.expand : ICONS.collapse, this.t(p.collapsed ? TEXT3.expand : TEXT3.collapse), false, () => this.deps.onToggleCollapse(p.id), {
+        this.button(p.collapsed ? ICONS.expand : ICONS.collapse, this.t(p.collapsed ? TEXT4.expand : TEXT4.collapse), false, () => this.deps.onToggleCollapse(p.id), {
           role: "collapse",
           // A collapsed pane keeps its expand button permanently visible; the "selected"
           // white-on-black chip makes it read as an active state the user can always click.
@@ -17485,7 +18458,7 @@ var PaneControls = class {
     }
     if (p.count > 1) {
       cluster.appendChild(
-        this.button(p.maximized ? ICONS.restore : ICONS.maximize, this.t(p.maximized ? TEXT3.restore : TEXT3.maximize), false, () => this.deps.onToggleMaximize(p.id), {
+        this.button(p.maximized ? ICONS.restore : ICONS.maximize, this.t(p.maximized ? TEXT4.restore : TEXT4.maximize), false, () => this.deps.onToggleMaximize(p.id), {
           role: "maximize",
           // Same inverse-chip treatment as the collapsed pane's expand toggle: the
           // maximized state must read as an active state, not just a swapped glyph.
@@ -17501,14 +18474,7 @@ var PaneControls = class {
     b.innerHTML = svg;
     b.disabled = disabled;
     b.dataset.role = opts.role;
-    const selected = opts.selected === true;
-    b.className = selected ? "vela-pc-btn vela-pc-on" : "vela-pc-btn";
-    Object.assign(b.style, {
-      cursor: disabled ? "default" : "pointer",
-      width: "20px",
-      height: "20px",
-      opacity: disabled ? "0.3" : "1"
-    });
+    b.className = opts.selected ? "vela-pc-btn vela-pc-on" : "vela-pc-btn";
     if (!disabled) b.addEventListener("click", (e) => {
       e.stopPropagation();
       onClick();
@@ -17527,19 +18493,12 @@ var PaneControls = class {
       }
       const hovered = id === this.hoverPaneId;
       const hasButtons = cluster.children.length > 0;
-      const stateChipRole = p.collapsed ? "collapse" : !this.suspended && p.maximized ? "maximize" : null;
-      const visible = hasButtons && (hovered || stateChipRole != null) && p.height > 8;
+      const solo = !hovered && (p.collapsed || !this.suspended && p.maximized);
+      const visible = hasButtons && (hovered || solo) && p.height > 8;
       cluster.style.right = `${rightPx}px`;
       cluster.style.top = p.collapsed ? `${p.top + Math.max(1, Math.round((p.height - 24) / 2))}px` : `${p.top + 4}px`;
       cluster.style.display = visible ? "flex" : "none";
-      if (!visible) continue;
-      const soloChip = stateChipRole != null && !hovered;
-      cluster.style.background = soloChip ? "transparent" : CLUSTER_PILL;
-      for (const child of cluster.children) {
-        const btn = child;
-        btn.style.display = "inline-flex";
-        btn.style.visibility = soloChip && btn.dataset.role !== stateChipRole ? "hidden" : "visible";
-      }
+      if (visible) cluster.classList.toggle("vela-control-solo", solo);
     }
   }
   /** Show the cluster for the pane the cursor is in (null hides all). */
@@ -17571,7 +18530,7 @@ var PANE_SEPARATOR_PX = 3;
 function axisColumnX(dataW, column) {
   return column === 0 ? dataW : dataW + AXIS_MASTER_W + (column - 1) * AXIS_MERGED_W;
 }
-var TEXT4 = {
+var TEXT5 = {
   auto: msg("chart.axisButtons.auto", "Auto (fits data to screen)"),
   log: msg("chart.axisButtons.log", "Logarithmic scale"),
   percent: msg("chart.axisButtons.percent", "Percentage scale"),
@@ -17648,9 +18607,9 @@ var AxisScaleButtons = class {
       pointerEvents: "auto"
     });
     this.applyTheme();
-    this.percentBtn = this.button(TEXT4.percentLetter, TEXT4.percent, () => this.deps.onTogglePercent(this.hoverPaneId ?? ""));
-    this.logBtn = this.button(TEXT4.logLetter, TEXT4.log, () => this.deps.onToggleLog(this.hoverPaneId ?? ""));
-    this.autoBtn = this.button(TEXT4.autoLetter, TEXT4.auto, () => this.deps.onToggleAuto(this.hoverPaneId ?? ""));
+    this.percentBtn = this.button(TEXT5.percentLetter, TEXT5.percent, () => this.deps.onTogglePercent(this.hoverPaneId ?? ""));
+    this.logBtn = this.button(TEXT5.logLetter, TEXT5.log, () => this.deps.onToggleLog(this.hoverPaneId ?? ""));
+    this.autoBtn = this.button(TEXT5.autoLetter, TEXT5.auto, () => this.deps.onToggleAuto(this.hoverPaneId ?? ""));
     this.cluster.append(this.percentBtn, this.logBtn, this.autoBtn);
     this.plot.appendChild(this.cluster);
     this.plot.addEventListener("pointermove", this.onPlotMove);
@@ -17661,12 +18620,12 @@ var AxisScaleButtons = class {
   }
   /** Re-read the buttons' labels in the current language (tooltips read it live). */
   relabel() {
-    this.percentBtn.setAttribute("aria-label", this.t(TEXT4.percent));
-    this.autoBtn.setAttribute("aria-label", this.t(TEXT4.auto));
-    this.logBtn.setAttribute("aria-label", this.t(TEXT4.log));
-    this.percentBtn.textContent = this.t(TEXT4.percentLetter);
-    this.autoBtn.textContent = this.t(TEXT4.autoLetter);
-    this.logBtn.textContent = this.t(TEXT4.logLetter);
+    this.percentBtn.setAttribute("aria-label", this.t(TEXT5.percent));
+    this.autoBtn.setAttribute("aria-label", this.t(TEXT5.auto));
+    this.logBtn.setAttribute("aria-label", this.t(TEXT5.log));
+    this.percentBtn.textContent = this.t(TEXT5.percentLetter);
+    this.autoBtn.textContent = this.t(TEXT5.autoLetter);
+    this.logBtn.textContent = this.t(TEXT5.logLetter);
   }
   button(label, title, onClick) {
     const b = document.createElement("button");
@@ -17764,7 +18723,9 @@ function supportsWebGL2() {
   if (webgl2Probe !== null) return webgl2Probe;
   try {
     const c = document.createElement("canvas");
-    webgl2Probe = !!c.getContext("webgl2");
+    const gl = c.getContext("webgl2");
+    webgl2Probe = !!gl;
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
   } catch {
     webgl2Probe = false;
   }
@@ -17913,12 +18874,12 @@ function defaultChartStyle() {
 var LINE_STYLES2 = ["solid", "dashed", "dotted"];
 var BUILTIN_PRICE_STYLES = ["candles", "bars", "line", "linemarkers", "stepline", "area", "baseline", "columns", "heikinashi"];
 function basePaintingOf(style) {
-  for (const t11 of chartTypes()) if (t11.id === style) return t11.basePainting ?? "candles";
+  for (const t12 of chartTypes()) if (t12.id === style) return t12.basePainting ?? "candles";
   return "candles";
 }
 function hasOwnCandlePaint(style) {
   if (BUILTIN_PRICE_STYLES.includes(style)) return false;
-  for (const t11 of chartTypes()) if (t11.id === style) return (t11.basePainting ?? "candles") === "candles";
+  for (const t12 of chartTypes()) if (t12.id === style) return (t12.basePainting ?? "candles") === "candles";
   return false;
 }
 var CANDLE_OVERRIDE_KEYS = [
@@ -17967,7 +18928,7 @@ function effectiveCandlePaint(base, override, themeUp, themeDown) {
 }
 function priceStyleIds() {
   const out = [...BUILTIN_PRICE_STYLES];
-  for (const t11 of chartTypes()) if (!out.includes(t11.id)) out.push(t11.id);
+  for (const t12 of chartTypes()) if (!out.includes(t12.id)) out.push(t12.id);
   return out;
 }
 function sanitizeCrosshairOverride(value) {
@@ -18059,8 +19020,8 @@ function followThemeColors(config, prev2, next) {
 }
 function factoryResetConfig(factory, priceStyle = factory.series.style) {
   const bag = {};
-  for (const t11 of chartTypes()) {
-    const section = t11.settings;
+  for (const t12 of chartTypes()) {
+    const section = t12.settings;
     if (!section) continue;
     const defaults8 = {};
     const addRows = (rows) => {
@@ -18077,13 +19038,13 @@ function factoryResetConfig(factory, priceStyle = factory.series.style) {
       addRows(sub2.rows);
     }
     if (!section.instances) addRows(section.rows);
-    bag[t11.id] = defaults8;
+    bag[t12.id] = defaults8;
   }
-  for (const t11 of chartTypes()) {
-    if (!hasOwnCandlePaint(t11.id)) continue;
-    const defaults8 = bag[t11.id] ?? {};
+  for (const t12 of chartTypes()) {
+    if (!hasOwnCandlePaint(t12.id)) continue;
+    const defaults8 = bag[t12.id] ?? {};
     for (const key of CANDLE_OVERRIDE_KEYS) defaults8[key] = null;
-    bag[t11.id] = defaults8;
+    bag[t12.id] = defaults8;
   }
   for (const [typeId, vals] of Object.entries(factory.chartTypes)) {
     bag[typeId] = { ...bag[typeId] ?? {}, ...vals };
@@ -18147,6 +19108,7 @@ function mergeConfig(base, patch) {
       labelBackground: isColor(cross.labelBackground) ? cross.labelBackground : base.crosshair.labelBackground
     },
     priceScale: {
+      auto: isBool(ps.auto) ? ps.auto : base.priceScale.auto,
       mode: isScaleMode(ps.mode) ? ps.mode : base.priceScale.mode,
       log: isBool(ps.log) ? ps.log : base.priceScale.log,
       invert: isBool(ps.invert) ? ps.invert : base.priceScale.invert,
@@ -18159,6 +19121,8 @@ function mergeConfig(base, patch) {
       countdown: isBool(ps.countdown) ? ps.countdown : base.priceScale.countdown,
       indicatorValueLabels: isBool(ps.indicatorValueLabels) ? ps.indicatorValueLabels : base.priceScale.indicatorValueLabels,
       indicatorNameLabels: isBool(ps.indicatorNameLabels) ? ps.indicatorNameLabels : base.priceScale.indicatorNameLabels,
+      bidAskLabels: isBool(ps.bidAskLabels) ? ps.bidAskLabels : base.priceScale.bidAskLabels ?? false,
+      bidAskLines: isBool(ps.bidAskLines) ? ps.bidAskLines : base.priceScale.bidAskLines ?? false,
       animateLastPrice: isBool(ps.animateLastPrice) ? ps.animateLastPrice : base.priceScale.animateLastPrice
     },
     animations: {
@@ -18489,17 +19453,17 @@ var probe = null;
 var CAP = 8192;
 var cache = /* @__PURE__ */ new Map();
 var prev = /* @__PURE__ */ new Map();
-function parseColor(css13) {
-  if (!css13) return FALLBACK;
-  let v = cache.get(css13);
+function parseColor(css14) {
+  if (!css14) return FALLBACK;
+  let v = cache.get(css14);
   if (v) return v;
-  v = prev.get(css13);
+  v = prev.get(css14);
   if (v) {
-    cache.set(css13, v);
+    cache.set(css14, v);
     return v;
   }
-  v = readBack(css13);
-  cache.set(css13, v);
+  v = readBack(css14);
+  cache.set(css14, v);
   if (cache.size >= CAP) {
     prev = cache;
     cache = /* @__PURE__ */ new Map();
@@ -18525,7 +19489,7 @@ function readableText(bg, over = "#000000") {
 function linearize(c) {
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
-function readBack(css13) {
+function readBack(css14) {
   if (!probe) {
     const c = document.createElement("canvas");
     c.width = 1;
@@ -18535,7 +19499,7 @@ function readBack(css13) {
   if (!probe) return FALLBACK;
   probe.clearRect(0, 0, 1, 1);
   probe.fillStyle = "#000";
-  probe.fillStyle = css13;
+  probe.fillStyle = css14;
   probe.fillRect(0, 0, 1, 1);
   const d = probe.getImageData(0, 0, 1, 1).data;
   return [d[0] / 255, d[1] / 255, d[2] / 255, d[3] / 255];
@@ -18603,7 +19567,7 @@ function joinSegments(hw) {
   return Math.max(6, Math.min(20, Math.round(hw * 4)));
 }
 var WebGL2Backend = class {
-  constructor() {
+  constructor(opts) {
     this.kind = "webgl2";
     this.modelAlpha = 1;
     this.candleBodyAlpha = 1;
@@ -18621,6 +19585,7 @@ var WebGL2Backend = class {
     this.program = null;
     this.vao = null;
     this.vbo = null;
+    this.vboCapacity = 0;
     this.uRes = null;
     this.batch = new Batch();
     this.contextLost = false;
@@ -18641,6 +19606,8 @@ var WebGL2Backend = class {
     /** One texture per user-drawing interleave layer, keyed by its (stable, reused) canvas;
      *  re-uploaded every data frame — the layer repaints with the scene. */
     this.sliceTex = /* @__PURE__ */ new Map();
+    /** Reused per-frame tracker of active slice canvases (avoids per-frame Set allocation). */
+    this.liveSlices = /* @__PURE__ */ new Set();
     this.onLost = (e) => {
       e.preventDefault();
       this.contextLost = true;
@@ -18650,6 +19617,7 @@ var WebGL2Backend = class {
       if (this.initGL()) this.onNeedsRedraw?.();
       else this.onContextFailed?.();
     };
+    this.antialias = opts?.antialias === true;
   }
   /** Whether a usable WebGL2 context was acquired. */
   get ok() {
@@ -18657,7 +19625,7 @@ var WebGL2Backend = class {
   }
   mount(canvas) {
     this.canvas = canvas;
-    this.gl = canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: true });
+    this.gl = canvas.getContext("webgl2", { alpha: true, antialias: this.antialias, depth: false, stencil: false, premultipliedAlpha: true });
     if (!this.gl) return;
     if (!this.initGL()) {
       this.gl = null;
@@ -18677,6 +19645,7 @@ var WebGL2Backend = class {
     this.fboA = this.fboB = null;
     this.texA = this.texB = null;
     this.fboW = this.fboH = 0;
+    this.vboCapacity = 0;
     this.sliceTex.clear();
     const vs = compile(gl, gl.VERTEX_SHADER, VERT_SRC);
     const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
@@ -18811,7 +19780,8 @@ var WebGL2Backend = class {
     gl.enable(gl.SCISSOR_TEST);
     const barColorMap = mergeBarColors(scene.indicators);
     const panes = scene.orderedPanes();
-    const liveSlices = /* @__PURE__ */ new Set();
+    const liveSlices = this.liveSlices;
+    if (liveSlices.size > 0) liveSlices.clear();
     for (const pane of panes) {
       const b = this.batch;
       b.reset();
@@ -18824,8 +19794,7 @@ var WebGL2Backend = class {
         gl.useProgram(this.program);
         gl.bindVertexArray(this.vao);
         gl.uniform2f(this.uRes, canvas.width / dpr, canvas.height / dpr);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-        gl.bufferData(gl.ARRAY_BUFFER, b.view, gl.DYNAMIC_DRAW);
+        this.uploadVbo(gl, b.view);
         gl.drawArrays(gl.TRIANGLES, 0, b.vertexCount);
         b.reset();
       };
@@ -18894,16 +19863,31 @@ var WebGL2Backend = class {
       flush();
     }
     gl.disable(gl.SCISSOR_TEST);
-    for (const [cv, tex] of this.sliceTex) {
-      if (!liveSlices.has(cv)) {
-        gl.deleteTexture(tex);
-        this.sliceTex.delete(cv);
+    if (this.sliceTex.size > 0) {
+      for (const [cv, tex] of this.sliceTex) {
+        if (!liveSlices.has(cv)) {
+          gl.deleteTexture(tex);
+          this.sliceTex.delete(cv);
+        }
       }
+      liveSlices.clear();
     }
     if (this.glow > 0 && !this.screenProgram && !this.ensureScreenPipeline()) this.glow = 0;
     if (this.glow > 0 && this.screenProgram) {
       this.glowBatch.alpha = this.modelAlpha;
       this.renderGlow(gl, scene, coords, i0, s1);
+    }
+  }
+  /** Upload vertex data into the shared dynamic VBO, reusing its existing GPU allocation
+   *  via `bufferSubData` when it fits so steady-state frames avoid VBO reallocations. */
+  uploadVbo(gl, view) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+    const bytes = view.byteLength;
+    if (bytes <= this.vboCapacity && typeof gl.bufferSubData === "function") {
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, view);
+    } else {
+      gl.bufferData(gl.ARRAY_BUFFER, view, gl.DYNAMIC_DRAW);
+      this.vboCapacity = bytes;
     }
   }
   /**
@@ -18936,8 +19920,7 @@ var WebGL2Backend = class {
       const topH = Math.round(pane.bounds.top * dpr * 0.5);
       const botH = Math.round((pane.bounds.top + pane.bounds.height) * dpr * 0.5);
       gl.scissor(0, hh - botH, Math.round(dataW * dpr * 0.5), botH - topH);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-      gl.bufferData(gl.ARRAY_BUFFER, b.view, gl.DYNAMIC_DRAW);
+      this.uploadVbo(gl, b.view);
       gl.drawArrays(gl.TRIANGLES, 0, b.vertexCount);
     }
     gl.disable(gl.SCISSOR_TEST);
@@ -19022,6 +20005,15 @@ var WebGL2Backend = class {
       }
     }
   }
+  /** Release auxiliary offscreen textures/FBOs while suspended (recreated lazily on next render). */
+  releaseBuffers() {
+    const gl = this.gl;
+    if (!gl || this.contextLost || gl.isContextLost()) return;
+    this.deleteFbos(gl);
+    for (const tex of this.sliceTex.values()) gl.deleteTexture(tex);
+    this.sliceTex.clear();
+    this.liveSlices.clear();
+  }
   destroy() {
     const gl = this.gl;
     if (this.canvas) {
@@ -19037,6 +20029,7 @@ var WebGL2Backend = class {
       if (this.quadVao) gl.deleteVertexArray(this.quadVao);
       for (const tex of this.sliceTex.values()) gl.deleteTexture(tex);
       this.sliceTex.clear();
+      this.liveSlices.clear();
       this.deleteFbos(gl);
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     }
@@ -19045,6 +20038,7 @@ var WebGL2Backend = class {
     this.program = null;
     this.vao = null;
     this.vbo = null;
+    this.vboCapacity = 0;
     this.screenProgram = null;
   }
   // ── geometry emit (mirrors Canvas2dBackend, in CSS-px space) ──
@@ -19156,12 +20150,15 @@ var WebGL2Backend = class {
       this.emitCandlesAggregated(b, bars, i0, i1, coords, pane, (bar) => barColors.get(bar.time) ?? (bar.close >= bar.open ? up : down));
       return;
     }
+    const upC = parseColor(up);
+    const downC = parseColor(down);
     const tickW = Math.max(1, Math.round(spacing * 0.35));
     const drawTicks = tier === "full";
     for (let i = i0; i <= i1; i += 1) {
       const bar = bars[i];
       if (!bar || bar.high <= bar.low) continue;
-      const c = parseColor(barColors.get(bar.time) ?? (bar.close >= bar.open ? up : down));
+      const bc = barColors.get(bar.time);
+      const c = bc ? parseColor(bc) : bar.close >= bar.open ? upC : downC;
       const x = Math.round(coords.logicalToX(i));
       const hY = coords.priceToY(bar.high, pane.scale, pane.bounds);
       const lY = coords.priceToY(bar.low, pane.scale, pane.bounds);
@@ -19319,15 +20316,15 @@ var WebGL2Backend = class {
     const sideFill = (y) => {
       const above = y <= baseY;
       const region = above ? baseY - top : bottom - baseY;
-      const t11 = region > 0 ? clamp01(Math.abs(y - baseY) / region) : 0;
-      return lerpColor(above ? topFill2 : bottomFill2, above ? topFill : bottomFill, t11);
+      const t12 = region > 0 ? clamp01(Math.abs(y - baseY) / region) : 0;
+      return lerpColor(above ? topFill2 : bottomFill2, above ? topFill : bottomFill, t12);
     };
     for (let k = 1; k < pts.length; k += 1) {
       const a = pts[k - 1];
       const c = pts[k];
       if (a.y <= baseY !== c.y <= baseY && c.y !== a.y) {
-        const t11 = (baseY - a.y) / (c.y - a.y);
-        const xCross = a.x + (c.x - a.x) * t11;
+        const t12 = (baseY - a.y) / (c.y - a.y);
+        const xCross = a.x + (c.x - a.x) * t12;
         b.tri(a.x, a.y, sideFill(a.y), xCross, baseY, farFill(a.y), a.x, baseY, farFill(a.y));
         b.tri(xCross, baseY, farFill(c.y), c.x, c.y, sideFill(c.y), c.x, baseY, farFill(c.y));
       } else {
@@ -19341,8 +20338,8 @@ var WebGL2Backend = class {
       const aUp = a.y <= baseY;
       const cUp = c.y <= baseY;
       if (aUp !== cUp && c.y !== a.y) {
-        const t11 = (baseY - a.y) / (c.y - a.y);
-        const xCross = a.x + (c.x - a.x) * t11;
+        const t12 = (baseY - a.y) / (c.y - a.y);
+        const xCross = a.x + (c.x - a.x) * t12;
         b.seg(a.x, a.y, xCross, baseY, bs.width, aUp ? topLine : bottomLine);
         b.seg(xCross, baseY, c.x, c.y, bs.width, cUp ? topLine : bottomLine);
       } else {
@@ -19371,36 +20368,45 @@ var WebGL2Backend = class {
     const drawBody = tier === "full";
     const bodyStick = !drawBody && stick === "body";
     const fading = this.candleStructureAlpha > this.candleBodyAlpha + 1e-3;
+    const upC = parseColor(up);
+    const downC = parseColor(down);
+    const wickUpC = cs.wickUpColor ? parseColor(cs.wickUpColor) : null;
+    const wickDownC = cs.wickDownColor ? parseColor(cs.wickDownColor) : null;
+    const borderUpC = cs.borderUpColor ? parseColor(cs.borderUpColor) : null;
+    const borderDownC = cs.borderDownColor ? parseColor(cs.borderDownColor) : null;
+    const dpr = coords.dpr;
     for (let i = i0; i <= i1; i += 1) {
       const bar = bars[i];
       if (!bar || bar.high <= bar.low) continue;
-      const g = candleGeometry(coords.logicalToX(i), spacing, coords.dpr, this.candleBodyScale);
+      const g = candleGeometry(coords.logicalToX(i), spacing, dpr, this.candleBodyScale);
       const isUp = bar.close >= bar.open;
-      const dir = isUp ? up : down;
+      const dirC = isUp ? upC : downC;
       const bc = barColors.get(bar.time);
-      const bodyColorStr = bc ?? dir;
-      const c = parseColor(bodyColorStr);
+      const c = bc ? parseColor(bc) : dirC;
       let bodyTop = 0;
       let bodyH = 0;
       if (drawBody || bodyStick) {
         const oY = coords.priceToY(bar.open, pane.scale, pane.bounds);
         const cY = coords.priceToY(bar.close, pane.scale, pane.bounds);
-        bodyTop = snapY(Math.min(oY, cY), coords.dpr);
-        bodyH = Math.max(1 / coords.dpr, snapY(Math.max(oY, cY), coords.dpr) - bodyTop);
+        bodyTop = snapY(Math.min(oY, cY), dpr);
+        bodyH = Math.max(1 / dpr, snapY(Math.max(oY, cY), dpr) - bodyTop);
       }
       if (bodyStick) {
         b.alpha = bodyStickAlpha;
-        b.rect(g.wickX, bodyTop, g.wickW, bodyH, parseColor(candleStickColor(cs, "body", isUp, bodyColorStr)));
+        const stickC = cs.bodyVisible ? c : (isUp ? borderUpC : borderDownC) ?? c;
+        b.rect(g.wickX, bodyTop, g.wickW, bodyH, stickC);
       } else if (cs.wickVisible) {
-        const hY = snapY(coords.priceToY(bar.high, pane.scale, pane.bounds), coords.dpr);
-        const lY = snapY(coords.priceToY(bar.low, pane.scale, pane.bounds), coords.dpr);
+        const hY = snapY(coords.priceToY(bar.high, pane.scale, pane.bounds), dpr);
+        const lY = snapY(coords.priceToY(bar.low, pane.scale, pane.bounds), dpr);
+        const wickTop = Math.min(hY, lY);
+        const wickBottom = Math.max(hY, lY);
         b.alpha = this.candleStructureAlpha;
-        const wCol = parseColor((isUp ? cs.wickUpColor : cs.wickDownColor) ?? (drawBody ? dir : bodyColorStr));
+        const wCol = (isUp ? wickUpC : wickDownC) ?? (drawBody ? dirC : c);
         if (drawBody) {
-          b.rect(g.wickX, hY, g.wickW, Math.max(0, bodyTop - hY), wCol);
-          b.rect(g.wickX, bodyTop + bodyH, g.wickW, Math.max(0, lY - (bodyTop + bodyH)), wCol);
+          b.rect(g.wickX, wickTop, g.wickW, Math.max(0, bodyTop - wickTop), wCol);
+          b.rect(g.wickX, bodyTop + bodyH, g.wickW, Math.max(0, wickBottom - (bodyTop + bodyH)), wCol);
         } else {
-          b.rect(g.wickX, hY, g.wickW, lY - hY, wCol);
+          b.rect(g.wickX, wickTop, g.wickW, wickBottom - wickTop, wCol);
         }
       }
       if (drawBody) {
@@ -19410,7 +20416,7 @@ var WebGL2Backend = class {
         }
         if (cs.borderVisible || fading && cs.bodyVisible) {
           b.alpha = this.candleStructureAlpha;
-          const bord = cs.borderVisible ? parseColor((isUp ? cs.borderUpColor : cs.borderDownColor) ?? bodyColorStr) : c;
+          const bord = cs.borderVisible ? (isUp ? borderUpC : borderDownC) ?? c : c;
           const bw = Math.max(0, g.bodyW - 1);
           const bh = Math.max(0, bodyH - 1);
           b.rectStroke(g.bodyX + 0.5, bodyTop + 0.5, bw, bh, 1, bord);
@@ -19432,8 +20438,8 @@ var WebGL2Backend = class {
     const minH = extent === "body" ? 1 / coords.dpr : 0;
     for (const s of aggregateCandleColumns(bars, i0, i1, (i) => coords.logicalToX(i), yOf, colorOf2, extent)) {
       const c = parseColor(s.color);
-      const hY = yOf(s.hi);
-      b.rect(s.x - 0.5, hY, 1, Math.max(minH, yOf(s.lo) - hY), c);
+      const top = Math.min(yOf(s.hi), yOf(s.lo));
+      b.rect(s.x - 0.5, top, 1, Math.max(minH, Math.max(yOf(s.hi), yOf(s.lo)) - top), c);
     }
   }
   emitSeries(b, spec, pane, coords, i0, i1, theme, off = 0) {
@@ -19469,6 +20475,7 @@ var WebGL2Backend = class {
     const pattern = DASH[s.style.lineStyle] ?? null;
     const rounded = !pattern && !step;
     const segs = joinSegments(hw);
+    const defaultColor = parseColor(s.style.color);
     let have = false;
     for (let i = Math.max(1, i0 - 1); i <= i1; i += 1) {
       const p = s.points[i - off];
@@ -19481,7 +20488,7 @@ var WebGL2Backend = class {
       const y = coords.priceToY(p.value, pane.scale, pane.bounds);
       const px = coords.logicalToX(i - 1);
       const py = coords.priceToY(pv.value, pane.scale, pane.bounds);
-      const c = parseColor(p.color ?? s.style.color);
+      const c = p.color ? parseColor(p.color) : defaultColor;
       if (step) {
         b.dashedSeg(px, py, x, py, w, c, pattern);
         b.dashedSeg(x, py, x, y, w, c, pattern);
@@ -19489,7 +20496,7 @@ var WebGL2Backend = class {
         b.dashedSeg(px, py, x, y, w, c, pattern);
       }
       if (rounded) {
-        if (!have) b.circle(px, py, hw, parseColor(pv.color ?? s.style.color), segs);
+        if (!have) b.circle(px, py, hw, pv.color ? parseColor(pv.color) : defaultColor, segs);
         b.circle(x, y, hw, c, segs);
       }
       have = true;
@@ -19535,22 +20542,24 @@ var WebGL2Backend = class {
     const half = w / 2;
     const base = s.style.base ?? 0;
     const baseY = coords.priceToY(base, pane.scale, pane.bounds);
+    const defaultColor = parseColor(s.style.color);
     for (let i = i0; i <= i1; i += 1) {
       const p = s.points[i - off];
       if (!p || p.value === null) continue;
       const x = coords.logicalToX(i);
       const y = coords.priceToY(p.value, pane.scale, pane.bounds);
-      b.rect(x - half, Math.min(baseY, y), w, Math.max(1, Math.abs(y - baseY)), parseColor(p.color ?? s.style.color));
+      b.rect(x - half, Math.min(baseY, y), w, Math.max(1, Math.abs(y - baseY)), p.color ? parseColor(p.color) : defaultColor);
     }
   }
   emitPointMarkers(b, s, pane, coords, i0, i1, off = 0) {
     const r = Math.max(1.5, s.style.width);
+    const defaultColor = parseColor(s.style.color);
     for (let i = i0; i <= i1; i += 1) {
       const p = s.points[i - off];
       if (!p || p.value === null) continue;
       const x = coords.logicalToX(i);
       const y = coords.priceToY(p.value, pane.scale, pane.bounds);
-      const c = parseColor(p.color ?? s.style.color);
+      const c = p.color ? parseColor(p.color) : defaultColor;
       if (s.kind === "cross") {
         b.seg(x - r, y, x + r, y, 1, c);
         b.seg(x, y - r, x, y + r, 1, c);
@@ -19561,16 +20570,18 @@ var WebGL2Backend = class {
   }
   emitPlotCandles(b, s, pane, coords, i0, i1, theme, off = 0) {
     const spacing = coords.bodySpacing();
-    const up = s.style?.up ?? theme.upColor;
-    const down = s.style?.down ?? theme.downColor;
+    const upC = parseColor(s.style?.up ?? theme.upColor);
+    const downC = parseColor(s.style?.down ?? theme.downColor);
     const isBar = s.kind === "bar";
     const half = Math.max(0.5, Math.floor(spacing * 0.7) / 2);
     const tickW = Math.max(1, Math.round(spacing * 0.35));
+    const dpr = coords.dpr;
     for (let i = i0; i <= i1; i += 1) {
       const bar = s.bars[i - off];
       if (!bar || !Number.isFinite(bar.open + bar.high + bar.low + bar.close)) continue;
       const bc = s.barColors?.[i - off];
-      const body = parseColor(bc?.color ?? (bar.close >= bar.open ? up : down));
+      const dirC = bar.close >= bar.open ? upC : downC;
+      const body = bc?.color ? parseColor(bc.color) : dirC;
       const x = Math.round(coords.logicalToX(i));
       const hY = coords.priceToY(bar.high, pane.scale, pane.bounds);
       const lY = coords.priceToY(bar.low, pane.scale, pane.bounds);
@@ -19582,9 +20593,10 @@ var WebGL2Backend = class {
         b.rect(x, cY - 0.5, tickW, 1, body);
         continue;
       }
-      const wDev = Math.max(1, Math.round(wickWidth(spacing) * coords.dpr));
-      const wx = (Math.round(x * coords.dpr) - (wDev >> 1)) / coords.dpr;
-      b.rect(wx, hY, wDev / coords.dpr, lY - hY, parseColor(bc?.wickColor ?? bc?.color ?? (bar.close >= bar.open ? up : down)));
+      const wDev = Math.max(1, Math.round(wickWidth(spacing) * dpr));
+      const wx = (Math.round(x * dpr) - (wDev >> 1)) / dpr;
+      const wick = bc?.wickColor ? parseColor(bc.wickColor) : body;
+      b.rect(wx, hY, wDev / dpr, lY - hY, wick);
       const top = Math.min(oY, cY);
       const h = Math.max(1, Math.abs(cY - oY));
       b.rect(x - half, top, half * 2, h, body);
@@ -19615,14 +20627,14 @@ function compile(gl, type, src) {
   return sh;
 }
 var ZERO = [0, 0, 0, 0];
-function clamp01(t11) {
-  return t11 < 0 ? 0 : t11 > 1 ? 1 : t11;
+function clamp01(t12) {
+  return t12 < 0 ? 0 : t12 > 1 ? 1 : t12;
 }
-function lerpColor(a, b, t11) {
-  return [a[0] + (b[0] - a[0]) * t11, a[1] + (b[1] - a[1]) * t11, a[2] + (b[2] - a[2]) * t11, a[3] + (b[3] - a[3]) * t11];
+function lerpColor(a, b, t12) {
+  return [a[0] + (b[0] - a[0]) * t12, a[1] + (b[1] - a[1]) * t12, a[2] + (b[2] - a[2]) * t12, a[3] + (b[3] - a[3]) * t12];
 }
-function fadeAlpha(c, t11) {
-  const k = 1 - t11;
+function fadeAlpha(c, t12) {
+  const k = 1 - t12;
   return [c[0] * k, c[1] * k, c[2] * k, c[3] * k];
 }
 function findPoints(model, seriesId) {
@@ -19809,23 +20821,23 @@ var CoordinateSystem = class {
   priceToY(price, scale, bounds) {
     if (scale.log && scale.min > 0 && scale.max > scale.min && price > 0) {
       const lo = Math.log(scale.min);
-      const t12 = (Math.log(price) - lo) / (Math.log(scale.max) - lo);
-      return bounds.top + bounds.height * (scale.invert ? t12 : 1 - t12);
+      const t13 = (Math.log(price) - lo) / (Math.log(scale.max) - lo);
+      return bounds.top + bounds.height * (scale.invert ? t13 : 1 - t13);
     }
     const span = scale.max - scale.min;
     if (span <= 0) return bounds.top + bounds.height / 2;
-    const t11 = (price - scale.min) / span;
-    return bounds.top + bounds.height * (scale.invert ? t11 : 1 - t11);
+    const t12 = (price - scale.min) / span;
+    return bounds.top + bounds.height * (scale.invert ? t12 : 1 - t12);
   }
   yToPrice(y, scale, bounds) {
     if (bounds.height <= 0) return scale.min;
     const u = (y - bounds.top) / bounds.height;
-    const t11 = scale.invert ? u : 1 - u;
+    const t12 = scale.invert ? u : 1 - u;
     if (scale.log && scale.min > 0 && scale.max > scale.min) {
       const lo = Math.log(scale.min);
-      return Math.exp(lo + t11 * (Math.log(scale.max) - lo));
+      return Math.exp(lo + t12 * (Math.log(scale.max) - lo));
     }
-    return scale.min + (scale.max - scale.min) * t11;
+    return scale.min + (scale.max - scale.min) * t12;
   }
   // ── visible ranges ──
   visibleLogicalRange() {
@@ -19863,22 +20875,43 @@ var Scheduler = class {
     this.onFrame = onFrame;
     this.level = 0 /* None */;
     this.handle = null;
+    this.paused = false;
     this.raf = raf ?? ((cb) => requestAnimationFrame(cb));
     this.cancel = cancel ?? ((h) => cancelAnimationFrame(h));
+  }
+  get isPaused() {
+    return this.paused;
   }
   invalidate(level) {
     if (level <= 0 /* None */) return;
     if (level > this.level) this.level = level;
-    if (this.handle === null) this.handle = this.raf(() => this.flush());
+    if (!this.paused && this.handle === null) this.handle = this.raf(() => this.flush());
   }
-  /** Force a synchronous repaint now (used by resize so layout is immediate). */
+  /** Force a synchronous repaint now (used by resize so layout is immediate). Suppressed while paused. */
   flushNow(level) {
     if (this.handle !== null) {
       this.cancel(this.handle);
       this.handle = null;
     }
     if (level > this.level) this.level = level;
+    if (this.paused) return;
     this.flush();
+  }
+  /** Pause scheduling: cancel any armed rAF while remembering pending invalidation levels. */
+  pause() {
+    this.paused = true;
+    if (this.handle !== null) {
+      this.cancel(this.handle);
+      this.handle = null;
+    }
+  }
+  /** Resume scheduling; if `flush` is true, flush pending invalidations synchronously, else arm rAF if dirty. */
+  resume(flush = false) {
+    if (!this.paused) return;
+    this.paused = false;
+    if (this.level === 0 /* None */) return;
+    if (flush) this.flush();
+    else if (this.handle === null) this.handle = this.raf(() => this.flush());
   }
   flush() {
     this.handle = null;
@@ -19891,6 +20924,7 @@ var Scheduler = class {
       this.cancel(this.handle);
       this.handle = null;
     }
+    this.paused = false;
     this.level = 0 /* None */;
   }
 };
@@ -19903,9 +20937,9 @@ var Animator = class {
     this.last = 0;
     this.stopped = false;
     this.loop = () => {
-      const t11 = this.now();
-      const dt = t11 - this.last;
-      this.last = t11;
+      const t12 = this.now();
+      const dt = t12 - this.last;
+      this.last = t12;
       const more = this.tick(Math.min(dt, 64));
       this.handle = more && !this.stopped ? this.raf(this.loop) : null;
     };
@@ -20468,14 +21502,14 @@ var InputController = class {
   }
   /** Pair clean taps into a double-tap — the touch equivalent of dblclick (same
    *  routing: axis taps reset that axis' view, a plot tap toggles pane maximize). */
-  registerTap(t11, x, y) {
-    const paired = this.lastTapT > 0 && t11 - this.lastTapT <= DOUBLE_TAP_MS && Math.hypot(x - this.lastTapX, y - this.lastTapY) <= DOUBLE_TAP_SLOP;
+  registerTap(t12, x, y) {
+    const paired = this.lastTapT > 0 && t12 - this.lastTapT <= DOUBLE_TAP_MS && Math.hypot(x - this.lastTapX, y - this.lastTapY) <= DOUBLE_TAP_SLOP;
     if (paired) {
       this.lastTapT = 0;
       this.doubleActivate(this.lastTapX, this.lastTapY);
       return;
     }
-    this.lastTapT = t11;
+    this.lastTapT = t12;
     this.lastTapX = x;
     this.lastTapY = y;
   }
@@ -20813,6 +21847,13 @@ var SceneGraph = class {
     this.showIndicatorValueLabels = true;
     /** Draw each tagged plot's name in a tinted chip just inside the plot, beside its value chip. */
     this.showIndicatorNameLabels = false;
+    /** Draw the market's best bid and ask (`quote`) as chips on the price scale. */
+    this.showBidAskLabels = false;
+    /** Draw the market's best bid and ask (`quote`) as lines across the price pane. */
+    this.showBidAskLines = false;
+    /** The market's best bid and ask, as the host's live feed last gave them (the `quote`
+     *  feature); null when it has none. Either side may be missing on its own. */
+    this.quote = null;
     /** True while the active series has variable bar durations (tick charts, etc.):
      *  suppresses the wall-clock bar countdown, preserves same-millisecond bars, and
      *  formats crosshair stamps with seconds. */
@@ -21004,12 +22045,12 @@ var SceneGraph = class {
    *  height — matching `CoordinateSystem.yToPrice`. */
   baselinePriceFor(scale) {
     if (this.baselineValue != null) return this.baselineValue;
-    const t11 = this.style.baseline.baselineLevel / 100;
+    const t12 = this.style.baseline.baselineLevel / 100;
     if (scale.log && scale.min > 0 && scale.max > scale.min) {
       const lo = Math.log(scale.min);
-      return Math.exp(lo + t11 * (Math.log(scale.max) - lo));
+      return Math.exp(lo + t12 * (Math.log(scale.max) - lo));
     }
-    return scale.min + (scale.max - scale.min) * t11;
+    return scale.min + (scale.max - scale.min) * t12;
   }
   /** Assign a default z on mount: the current bottom of the stack, so a new indicator
    *  paints behind the candles and behind every indicator already there — the price stays
@@ -21487,8 +22528,8 @@ var Canvas2dBackend = class {
       const aUp = a.y <= baseY;
       const cUp = c.y <= baseY;
       if (aUp !== cUp && c.y !== a.y) {
-        const t11 = (baseY - a.y) / (c.y - a.y);
-        const xCross = a.x + (c.x - a.x) * t11;
+        const t12 = (baseY - a.y) / (c.y - a.y);
+        const xCross = a.x + (c.x - a.x) * t12;
         seg(a.x, a.y, xCross, baseY, aUp ? topLine : bottomLine);
         seg(xCross, baseY, c.x, c.y, cUp ? topLine : bottomLine);
       } else {
@@ -21546,18 +22587,24 @@ var Canvas2dBackend = class {
         const wick = (up ? cs.wickUpColor : cs.wickDownColor) ?? (drawBody ? dir : color);
         const hY = snapY(coords.priceToY(b.high, pane.scale, pane.bounds), coords.dpr);
         const lY = snapY(coords.priceToY(b.low, pane.scale, pane.bounds), coords.dpr);
+        const wickTop = Math.min(hY, lY);
+        const wickBottom = Math.max(hY, lY);
         ctx.globalAlpha = this.candleStructureAlpha;
         ctx.strokeStyle = wick;
         ctx.lineWidth = g.wickW;
         ctx.beginPath();
         if (drawBody) {
-          ctx.moveTo(x, hY);
-          ctx.lineTo(x, top);
-          ctx.moveTo(x, top + bodyH);
-          ctx.lineTo(x, lY);
+          if (wickTop < top) {
+            ctx.moveTo(x, wickTop);
+            ctx.lineTo(x, top);
+          }
+          if (wickBottom > top + bodyH) {
+            ctx.moveTo(x, top + bodyH);
+            ctx.lineTo(x, wickBottom);
+          }
         } else {
-          ctx.moveTo(x, hY);
-          ctx.lineTo(x, lY);
+          ctx.moveTo(x, wickTop);
+          ctx.lineTo(x, wickBottom);
         }
         ctx.stroke();
       }
@@ -21593,11 +22640,11 @@ var Canvas2dBackend = class {
     ctx.lineWidth = 1;
     for (const s of aggregateCandleColumns(bars, i0, i1, (i) => coords.logicalToX(i), yOf, colorOf2, extent)) {
       const x = s.x + 0.5;
-      const top = yOf(s.hi);
+      const top = Math.min(yOf(s.hi), yOf(s.lo));
       ctx.strokeStyle = s.color;
       ctx.beginPath();
       ctx.moveTo(x, top);
-      ctx.lineTo(x, Math.max(top + minH, yOf(s.lo)));
+      ctx.lineTo(x, Math.max(top + minH, yOf(s.hi), yOf(s.lo)));
       ctx.stroke();
     }
   }
@@ -21925,6 +22972,47 @@ function spreadAxisTags(slots, minTop, maxBottom) {
   }
   return out;
 }
+function placeAxisTags(wanted, taken, minTop, maxBottom) {
+  const out = wanted.map(() => null);
+  if (!wanted.length) return out;
+  const gaps = [];
+  let top = minTop;
+  for (const slot of [...taken].sort((a, b) => a.top - b.top)) {
+    if (slot.top >= maxBottom) break;
+    if (top < slot.top) gaps.push({ top, bottom: slot.top });
+    top = Math.max(top, slot.top + slot.height);
+  }
+  if (top < maxBottom) gaps.push({ top, bottom: maxBottom });
+  const order = wanted.map((_, i) => i).sort((a, b) => wanted[a].top - wanted[b].top || a - b);
+  let bottom = maxBottom;
+  for (const i of [...order].reverse()) {
+    for (let j = gaps.length - 1; j >= 0; j--) {
+      const gap = gaps[j];
+      const y = Math.min(bottom, gap.bottom) - wanted[i].height;
+      if (y < gap.top) continue;
+      out[i] = y;
+      bottom = y;
+      break;
+    }
+  }
+  let floor = minTop;
+  for (const i of order) {
+    const limit = out[i];
+    if (limit == null) continue;
+    const { top: want, height } = wanted[i];
+    let best = limit;
+    for (const gap of gaps) {
+      const lo = Math.max(floor, gap.top);
+      const hi = Math.min(limit, gap.bottom - height);
+      if (lo > hi) continue;
+      const y = Math.min(hi, Math.max(lo, want));
+      if (Math.abs(y - want) < Math.abs(best - want)) best = y;
+    }
+    out[i] = best;
+    floor = best + height;
+  }
+  return out;
+}
 
 // src/renderers/native/chrome/tagColors.ts
 var clamp012 = (v) => v < 0 ? 0 : v > 1 ? 1 : v;
@@ -21935,16 +23023,16 @@ function hslToRgb(h, s, l) {
   const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
   const p = 2 * l - q;
   const channel = (t0) => {
-    const t11 = t0 < 0 ? t0 + 1 : t0 > 1 ? t0 - 1 : t0;
-    if (t11 < 1 / 6) return p + (q - p) * 6 * t11;
-    if (t11 < 1 / 2) return q;
-    if (t11 < 2 / 3) return p + (q - p) * (2 / 3 - t11) * 6;
+    const t12 = t0 < 0 ? t0 + 1 : t0 > 1 ? t0 - 1 : t0;
+    if (t12 < 1 / 6) return p + (q - p) * 6 * t12;
+    if (t12 < 1 / 2) return q;
+    if (t12 < 2 / 3) return p + (q - p) * (2 / 3 - t12) * 6;
     return p;
   };
   return [channel(hue + 1 / 3), channel(hue), channel(hue - 1 / 3)];
 }
-function cssRgba(css13) {
-  const s = css13.trim().toLowerCase();
+function cssRgba(css14) {
+  const s = css14.trim().toLowerCase();
   if (s === "transparent") return [0, 0, 0, 0];
   const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(s);
   if (hex) {
@@ -21957,7 +23045,7 @@ function cssRgba(css13) {
   if (rgb) return [clamp012(+rgb[1] / 255), clamp012(+rgb[2] / 255), clamp012(+rgb[3] / 255), alphaOf(rgb[4])];
   const hsl = /^hsla?\(\s*(-?[\d.]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%\s*(?:,\s*([\d.]+%?)\s*)?\)$/.exec(s);
   if (hsl) return [...hslToRgb(+hsl[1], clamp012(+hsl[2] / 100), clamp012(+hsl[3] / 100)), alphaOf(hsl[4])];
-  return parseColor(css13);
+  return parseColor(css14);
 }
 function rgbaCss(color, alpha) {
   const byte = (v) => Math.round(clamp012(v) * 255);
@@ -22443,7 +23531,7 @@ var DrawingSceneRenderer = class {
     return cached;
   }
   wrapText(ctx, font, text, maxWidth) {
-    return wrapTextLines(text, maxWidth, (t11) => this.measure(ctx, font, t11));
+    return wrapTextLines(text, maxWidth, (t12) => this.measure(ctx, font, t12));
   }
   drawBoxText(ctx, bx, left, top, w, h) {
     const text = bx.text;
@@ -22977,13 +24065,13 @@ function timeTickCandidates(fromMs, toMs, target, offsetMs, notBeforeMs, isInCom
   const clockUnit = step < MIN2 ? "second" : step < HOUR2 ? "minute" : "hour";
   const out = [];
   for (let zt = first; zt <= zTo; zt += step) {
-    const t11 = zt - offsetMs;
+    const t12 = zt - offsetMs;
     const d = new Date(zt);
     let unit;
     let major = false;
     if (step < DAY2) {
       major = d.getUTCHours() === 0 && d.getUTCMinutes() === 0;
-      if (zt % DAY2 !== 0 && isInCompressedGap?.(t11)) continue;
+      if (zt % DAY2 !== 0 && isInCompressedGap?.(t12)) continue;
       unit = major ? "day" : clockUnit;
     } else if (step < YEAR) {
       major = d.getUTCDate() === 1;
@@ -22992,7 +24080,7 @@ function timeTickCandidates(fromMs, toMs, target, offsetMs, notBeforeMs, isInCom
       unit = "year";
       major = true;
     }
-    out.push({ time: t11, unit, major });
+    out.push({ time: t12, unit, major });
   }
   return out;
 }
@@ -23100,9 +24188,9 @@ var PriceAxisTickSource = class {
       return defaults8;
     }
     const ticks = [];
-    for (const t11 of out) {
-      if (!t11 || typeof t11 !== "object") continue;
-      const { price, label, major } = t11;
+    for (const t12 of out) {
+      if (!t12 || typeof t12 !== "object") continue;
+      const { price, label, major } = t12;
       if (typeof price !== "number" || !Number.isFinite(price) || typeof label !== "string") continue;
       ticks.push(typeof major === "boolean" ? { price, label, major } : { price, label });
     }
@@ -23473,15 +24561,17 @@ var TAG_PAD = 8;
 var NAME_MAX_W = 160;
 var NAME_TINT = 0.18;
 var NAME_BORDER_ALPHA = 0.55;
+var ASK_COLOR = palette.BEARISH;
+var BID_COLOR = palette.ACCENT;
 function taggedPlots(m, index) {
   const out = [];
   for (const s of m.series) {
     if (!isLineLikeSeries(s) || !seriesShownOn(s, "priceScale")) continue;
     const p = s.points[index];
     if (!p || p.value === null || !Number.isFinite(p.value)) continue;
-    const css13 = p.color ?? s.style.color;
-    if (!css13) continue;
-    const [r, g, b, a] = cssRgba(css13);
+    const css14 = p.color ?? s.style.color;
+    if (!css14) continue;
+    const [r, g, b, a] = cssRgba(css14);
     if (!(a > 0)) continue;
     out.push({ series: s, value: p.value, color: [r, g, b, 1] });
   }
@@ -23507,6 +24597,8 @@ var ChromeRenderer = class {
     this.barTimesCache = [];
     /** The chart's translator, for the indicator name labels (English when absent). */
     this.i18n = null;
+    /** Drawing labels avoid the last price, quotes and indicator values on the same axis. */
+    this.scaleChips = /* @__PURE__ */ new Map();
   }
   mount(canvas) {
     this.canvas = canvas;
@@ -23555,6 +24647,15 @@ var ChromeRenderer = class {
     if (isPricePane) for (const m of scene.indicators.values()) dr = unionRange(dr, this.drawingsRange(modelDrawingSet(m, true), vr, scene.offsetOf(m.id)));
     return dr;
   }
+  /** The occupied slots on the pane’s own price scale in the last frame. */
+  axisChips(paneId) {
+    return this.scaleChips.get(paneId) ?? [];
+  }
+  takeScaleChip(paneId, slot) {
+    const list = this.scaleChips.get(paneId);
+    if (list) list.push(slot);
+    else this.scaleChips.set(paneId, [slot]);
+  }
   /** Clear the chrome canvas and draw drawings + axes + current-price line.
    *  `surface` (background + text) paints the axis-scale gutters — the host passes the live
    *  chart background so the scales read as part of the plot, with contrast-corrected text.
@@ -23571,6 +24672,7 @@ var ChromeRenderer = class {
     this.axisTextColor = surface?.textColor ?? theme.textColor;
     beginPlotFrame(ctx, dpr);
     ctx.clearRect(0, 0, fullW, fullH);
+    this.scaleChips = /* @__PURE__ */ new Map();
     if (surface && (fullW > dataW || fullH > dataH)) {
       ctx.fillStyle = surface.background;
       if (fullW > dataW) ctx.fillRect(dataW, 0, fullW - dataW, fullH);
@@ -23593,8 +24695,16 @@ var ChromeRenderer = class {
     this.drawPriceAxes(ctx, scene, coords, theme, dataW, panes);
     this.drawMergedScaleColumns(ctx, scene, coords, dataW);
     this.drawPaneSeparators(ctx, scene, theme, fullW, panes);
+    this.drawBidAskLines(ctx, scene, coords, dataW, pricePane);
+    const quoteChips = this.quoteChips(scene, coords, pricePane);
+    if (pricePane && !pricePane.collapsed) {
+      const chip = this.priceChipSlot(scene, coords, pricePane);
+      if (chip) this.takeScaleChip(pricePane.id, chip);
+      for (const q of quoteChips) this.takeScaleChip(pricePane.id, { top: q.top, height: TAG_H, fixed: true });
+    }
     this.drawIndicatorTags(ctx, scene, coords, theme, dataW, fullW, panes, pricePane);
     this.drawPriceLineAndCountdown(ctx, scene, coords, theme, dataW, pricePane);
+    this.drawQuoteChips(ctx, theme, dataW, quoteChips);
     this.drawTimeAxis(ctx, scene, coords, theme, dataW, dataH, fullH);
     this.drawMarkLane(ctx, scene, coords, theme, dataW, dataH);
   }
@@ -23696,14 +24806,14 @@ var ChromeRenderer = class {
     const alpha = ctx.globalAlpha;
     for (const pane of panes) {
       if (pane.collapsed) continue;
-      for (const t11 of this.axisTicks.ticksFor(scene, pane, coords)) {
-        const y = coords.priceToY(t11.price, pane.scale, pane.bounds);
+      for (const t12 of this.axisTicks.ticksFor(scene, pane, coords)) {
+        const y = coords.priceToY(t12.price, pane.scale, pane.bounds);
         if (y < pane.bounds.top + 6 || y > pane.bounds.top + pane.bounds.height - 4) continue;
-        if (t11.major === true) ctx.font = majorFont;
-        else if (t11.major === false) ctx.globalAlpha = alpha * MINOR_LABEL_ALPHA;
-        ctx.fillText(t11.label, dataW + 6, y);
-        if (t11.major === true) ctx.font = font;
-        else if (t11.major === false) ctx.globalAlpha = alpha;
+        if (t12.major === true) ctx.font = majorFont;
+        else if (t12.major === false) ctx.globalAlpha = alpha * MINOR_LABEL_ALPHA;
+        ctx.fillText(t12.label, dataW + 6, y);
+        if (t12.major === true) ctx.font = font;
+        else if (t12.major === false) ctx.globalAlpha = alpha;
       }
       if (pane.axisBands) {
         for (const b of pane.axisBands) {
@@ -23746,10 +24856,10 @@ var ChromeRenderer = class {
         const sc = scene.indicatorScales.get(model.id)?.scale;
         if (!sc) return;
         const x = axisColumnX(dataW, k + 1);
-        for (const t11 of paneAxisTicks(sc, pane.bounds.height, void 0, scene.priceMintick, void 0, scene.format)) {
-          const y = coords.priceToY(t11.price, sc, pane.bounds);
+        for (const t12 of paneAxisTicks(sc, pane.bounds.height, void 0, scene.priceMintick, void 0, scene.format)) {
+          const y = coords.priceToY(t12.price, sc, pane.bounds);
           if (y < pane.bounds.top + 6 || y > pane.bounds.top + pane.bounds.height - 4) continue;
-          ctx.fillText(t11.label, x + 5, y);
+          ctx.fillText(t12.label, x + 5, y);
         }
       });
     }
@@ -23806,14 +24916,13 @@ var ChromeRenderer = class {
         for (const m of scene.indicators.values()) for (const plot of labelled.get(m.id)) if (plot.series.overlay === true) add(m, plot, 0, pane.scale, true);
       }
       if (tags.length === 0) continue;
-      const priceChip = pane === pricePane ? this.priceChipSlot(scene, coords, pane) : null;
-      const anyEdgeNames = showNames || tags.some((t11) => t11.solidPill && t11.column === 0);
+      const anyEdgeNames = showNames || tags.some((t12) => t12.solidPill && t12.column === 0);
       const groups = /* @__PURE__ */ new Map();
-      for (const t11 of tags) {
-        const key = anyEdgeNames ? 0 : t11.column;
+      for (const t12 of tags) {
+        const key = anyEdgeNames ? 0 : t12.column;
         const group = groups.get(key);
-        if (group) group.push(t11);
-        else groups.set(key, [t11]);
+        if (group) group.push(t12);
+        else groups.set(key, [t12]);
       }
       ctx.save();
       ctx.beginPath();
@@ -23822,37 +24931,38 @@ var ChromeRenderer = class {
       ctx.textBaseline = "middle";
       ctx.textAlign = "center";
       for (const [key, group] of groups) {
-        const slots = group.map((t11) => t11.slot);
-        if (priceChip && key === 0) slots.push(priceChip);
-        const tops = spreadAxisTags(slots, top, bottom);
-        group.forEach((t11, i) => {
+        const slots = group.map((t12) => t12.slot);
+        const fixed = key === 0 ? this.axisChips(pane.id) : [];
+        const tops = fixed.length > 1 ? placeAxisTags(slots, fixed, top, bottom) : spreadAxisTags([...slots, ...fixed], top, bottom);
+        group.forEach((t12, i) => {
           const chipTop = tops[i];
-          if (chipTop < top || chipTop + TAG_H > bottom) return;
+          if (chipTop == null || chipTop < top || chipTop + TAG_H > bottom) return;
           const y = chipTop + TAG_H / 2;
-          const fill2 = rgbaCss(t11.color, 1);
-          if (showValues || t11.solidPill) {
-            const x = axisColumnX(dataW, t11.column) + 1;
-            const w = ctx.measureText(t11.text).width + TAG_PAD;
+          const fill2 = rgbaCss(t12.color, 1);
+          if (showValues || t12.solidPill) {
+            if (t12.column === 0) this.takeScaleChip(pane.id, { top: chipTop, height: TAG_H, fixed: true });
+            const x = axisColumnX(dataW, t12.column) + 1;
+            const w = ctx.measureText(t12.text).width + TAG_PAD;
             ctx.fillStyle = fill2;
             ctx.fillRect(x, chipTop, w, TAG_H);
             ctx.fillStyle = tagTextColor(fill2, theme.background);
-            ctx.fillText(t11.text, x + w / 2, y);
+            ctx.fillText(t12.text, x + w / 2, y);
           }
-          if (t11.solidPill && t11.column === 0 && t11.name) {
-            const name = fitText(ctx, t11.name, nameMaxW);
+          if (t12.solidPill && t12.column === 0 && t12.name) {
+            const name = fitText(ctx, t12.name, nameMaxW);
             drawAxisNameTag(ctx, name, dataW, y, fill2, tagTextColor(fill2, theme.background));
             ctx.textAlign = "center";
-          } else if (showNames && t11.name) {
-            const name = fitText(ctx, t11.name, nameMaxW);
+          } else if (showNames && t12.name) {
+            const name = fitText(ctx, t12.name, nameMaxW);
             const w = ctx.measureText(name).width + TAG_PAD;
             const x = dataW - w - 2;
-            const chip = blend(background, t11.color, NAME_TINT);
+            const chip = blend(background, t12.color, NAME_TINT);
             ctx.fillStyle = rgbaCss(chip, 1);
             ctx.fillRect(x, chipTop, w, TAG_H);
-            ctx.strokeStyle = rgbaCss(t11.color, NAME_BORDER_ALPHA);
+            ctx.strokeStyle = rgbaCss(t12.color, NAME_BORDER_ALPHA);
             ctx.lineWidth = 1;
             ctx.strokeRect(x + 0.5, chipTop + 0.5, w - 1, TAG_H - 1);
-            ctx.fillStyle = rgbaCss(readableInk(t11.color, chip), 1);
+            ctx.fillStyle = rgbaCss(readableInk(t12.color, chip), 1);
             ctx.fillText(name, x + w / 2, y);
           }
         });
@@ -23860,6 +24970,80 @@ var ChromeRenderer = class {
       ctx.restore();
     }
     ctx.textAlign = "start";
+  }
+  /**
+   * The bid and ask chips for the price scale (`showBidAskLabels`), from the host's live
+   * `quote`: each in its own color, centered on its price, and stepped away from the
+   * last-price chip (which never moves) so neither covers it — the ask on the side of higher
+   * prices, the bid on the side of lower ones, even when either equals the last price. A side
+   * outside the pane, or pushed out of it, gets no chip; so does a hidden price series or pane.
+   */
+  quoteChips(scene, coords, pricePane) {
+    const quote = scene.quote;
+    if (!scene.showBidAskLabels || !quote || !pricePane || scene.bars.length === 0 || scene.candlesHidden || pricePane.collapsed || !(pricePane.bounds.height > 0)) return [];
+    const top = pricePane.bounds.top;
+    const bottom = top + pricePane.bounds.height;
+    const up = pricePane.scale.invert ? 1 : -1;
+    const wanted = [];
+    for (const side of ["ask", "bid"]) {
+      const price = quote[side];
+      if (price === null) continue;
+      const y = coords.priceToY(price, pricePane.scale, pricePane.bounds);
+      if (!(y >= top && y <= bottom)) continue;
+      const text = formatAxisValue(pricePane.scale, pricePane.bounds.height, price, percentScaleFor(scene, pricePane), scene.priceMintick, void 0, scene.format, "lastPrice");
+      if (!text) continue;
+      const lean = (side === "ask" ? 1 : -1) * up * 1e-3;
+      wanted.push({ side, text, color: side === "ask" ? ASK_COLOR : BID_COLOR, slot: { top: y - TAG_H / 2 + lean, height: TAG_H } });
+    }
+    if (wanted.length === 0) return [];
+    const priceChip = this.priceChipSlot(scene, coords, pricePane);
+    const slots = wanted.map((w) => w.slot);
+    const tops = spreadAxisTags(priceChip ? [...slots, priceChip] : slots, top, bottom);
+    const chips2 = [];
+    wanted.forEach((w, i) => {
+      const chipTop = tops[i];
+      if (chipTop < top || chipTop + TAG_H > bottom) return;
+      chips2.push({ side: w.side, top: chipTop, text: w.text, color: w.color });
+    });
+    return chips2;
+  }
+  /** The bid and ask chips on the price scale, as `quoteChips` placed them. */
+  drawQuoteChips(ctx, theme, dataW, chips2) {
+    if (chips2.length === 0) return;
+    const x = dataW + 1;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    for (const chip of chips2) {
+      const w = ctx.measureText(chip.text).width + TAG_PAD;
+      ctx.fillStyle = chip.color;
+      ctx.fillRect(x, chip.top, w, TAG_H);
+      ctx.fillStyle = tagTextColor(chip.color, theme.background);
+      ctx.fillText(chip.text, x + w / 2, chip.top + TAG_H / 2);
+    }
+    ctx.textAlign = "start";
+  }
+  /** The bid and ask as dotted lines across the price pane (`showBidAskLines`), at their own prices. */
+  drawBidAskLines(ctx, scene, coords, dataW, pricePane) {
+    const quote = scene.quote;
+    if (!scene.showBidAskLines || !quote || !pricePane || scene.bars.length === 0 || scene.candlesHidden || pricePane.collapsed || !(pricePane.bounds.height > 0)) return;
+    const top = pricePane.bounds.top;
+    const bottom = top + pricePane.bounds.height;
+    ctx.save();
+    ctx.lineWidth = 1;
+    setDash2(ctx, "dotted");
+    for (const side of ["ask", "bid"]) {
+      const price = quote[side];
+      if (price === null) continue;
+      const y = coords.priceToY(price, pricePane.scale, pricePane.bounds);
+      if (!(y >= top && y <= bottom)) continue;
+      const yy = Math.round(y) + 0.5;
+      ctx.strokeStyle = side === "ask" ? ASK_COLOR : BID_COLOR;
+      ctx.beginPath();
+      ctx.moveTo(0, yy);
+      ctx.lineTo(dataW, yy);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
   /** What a plot's name label reads: the indicator's short name, plus the plot's own name
    *  when the indicator tags more than one plot (`BB Upper`, `BB Basis`). */
@@ -24112,11 +25296,13 @@ var CrosshairRenderer = class {
   constructor() {
     this.canvas = null;
     this.ctx = null;
+    this.painted = false;
     this.shade = null;
   }
   mount(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
+    this.ctx = null;
+    this.painted = false;
   }
   /** The plot area the last frame veiled for `crosshairOverride.shadeRight` — from the
    *  picked bar's right edge to the price scale, full plot height (the union when both the
@@ -24129,18 +25315,27 @@ var CrosshairRenderer = class {
    *  `external` is a SYNCED ghost crosshair (another chart's pointer, pixel-resolved). */
   render(scene, coords, theme, separatorHoverY = null, external = null) {
     this.shade = null;
-    const ctx = this.ctx;
     const canvas = this.canvas;
-    if (!ctx || !canvas) return;
-    const dpr = coords.dpr;
-    beginPlotFrame(ctx, dpr);
-    ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
-    if (separatorHoverY !== null) this.drawSeparatorHover(ctx, canvas.width / dpr, theme, separatorHoverY);
-    if (external) this.drawExternal(ctx, external, scene, coords, theme);
+    if (!canvas) return;
     const ch = scene.crosshair;
     const dataW = coords.width;
     const dataH = coords.height;
-    if (!ch || ch.x < 0 || ch.x > dataW || ch.y < 0 || ch.y > dataH) return;
+    const hasLocal = ch !== null && ch.x >= 0 && ch.x <= dataW && ch.y >= 0 && ch.y <= dataH;
+    const willPaint = separatorHoverY !== null || external !== null || hasLocal;
+    if (!willPaint && !this.painted) return;
+    const ctx = this.ctx ?? (this.ctx = canvas.getContext("2d"));
+    if (!ctx) return;
+    const dpr = coords.dpr;
+    beginPlotFrame(ctx, dpr);
+    ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+    if (!willPaint) {
+      this.painted = false;
+      return;
+    }
+    this.painted = true;
+    if (separatorHoverY !== null) this.drawSeparatorHover(ctx, canvas.width / dpr, theme, separatorHoverY);
+    if (external) this.drawExternal(ctx, external, scene, coords, theme);
+    if (!hasLocal || !ch) return;
     const cs = scene.style.crosshair;
     const ov = scene.crosshairOverride;
     const vertical = ov?.vertical !== false;
@@ -24185,9 +25380,15 @@ var CrosshairRenderer = class {
     const showSeconds = scene.variableDuration || coords.barInterval > 0 && coords.barInterval < 6e4;
     if (vertical) this.chip(ctx, x, dataH + 1, formatTimeStamp2(coords.logicalToTime(logical), scene.timezone, coords.barInterval, scene.format, "crosshair", showSeconds), chipBg, "center", true, theme.background);
   }
+  /** Mark the canvas clean after the renderer released its backing store (e.g. suspend). */
+  reset() {
+    this.painted = false;
+    this.shade = null;
+  }
   destroy() {
     this.canvas = null;
     this.ctx = null;
+    this.painted = false;
     this.shade = null;
   }
   /** The synced ghost: a dimmed vertical line at the bar the renderer resolved as
@@ -24508,6 +25709,8 @@ var BUILTIN_SETTINGS_IDS = [
   "scales.price-scale.countdown",
   "scales.price-scale.indicator-value-labels",
   "scales.price-scale.indicator-name-labels",
+  "scales.price-scale.bid-ask-labels",
+  "scales.price-scale.bid-ask-lines",
   "scales.price-scale.axis-labels",
   "scales.price-scale.border-color",
   "scales.crosshair",
@@ -24562,7 +25765,7 @@ function settingsIdCatalog(hostSections, markGroups = []) {
   }
   return [...ids];
 }
-var TEXT5 = {
+var TEXT6 = {
   sections: msg("chart.settings.sections", "Sections"),
   chartSettings: msg("chart.settings.chartSettings", "Chart settings"),
   resetDefaults: msg("chart.settings.resetDefaults", "Reset defaults"),
@@ -24618,6 +25821,8 @@ var TEXT5 = {
   countdownToBarClose: msg("chart.settings.countdownToBarClose", "Countdown to bar close"),
   indicatorValueLabels: msg("chart.settings.indicatorValueLabels", "Indicator value labels"),
   indicatorNameLabels: msg("chart.settings.indicatorNameLabels", "Indicator name labels"),
+  bidAskLabels: msg("chart.settings.bidAskLabels", "Bid and ask labels"),
+  bidAskLines: msg("chart.settings.bidAskLines", "Bid and ask lines"),
   axisLabels: msg("chart.settings.axisLabels", "Axis labels"),
   scaleBorderColor: msg("chart.settings.scaleBorderColor", "Scale border color"),
   crosshair: msg("chart.settings.crosshair", "Crosshair"),
@@ -24872,7 +26077,7 @@ var SettingsDialog = class {
   }
   /** Switch an already-open dialog to a tab by title — no-op when closed or unknown. */
   showSection(section) {
-    this.tabs.find((t11) => t11.title.toLowerCase() === section.toLowerCase())?.show();
+    this.tabs.find((t12) => t12.title.toLowerCase() === section.toLowerCase())?.show();
   }
   open(config, onChange, onImport, onReset, section) {
     this.close();
@@ -24888,13 +26093,13 @@ var SettingsDialog = class {
       burger.type = "button";
       burger.className = "vela-sd-burger";
       burger.innerHTML = icons.iconAt("burger", 16);
-      burger.title = this.t(TEXT5.sections);
+      burger.title = this.t(TEXT6.sections);
       burger.addEventListener("click", () => this.toggleRail?.());
     }
     const i18n = this.i18n?.();
     const ui = new dialog.Dialog({
       host: this.container,
-      title: this.t(TEXT5.chartSettings),
+      title: this.t(TEXT6.chartSettings),
       ...i18n ? { i18n } : {},
       // Non-modal: a live-edit dialog must leave the page interactive — a modal
       // machine locks pointer events on the whole body, killing the chart, the
@@ -24911,7 +26116,7 @@ var SettingsDialog = class {
         foot.style.cssText = `padding:10px 14px;display:flex;align-items:center;justify-content:flex-start;gap:8px;`;
         const resetBtn = document.createElement("button");
         resetBtn.type = "button";
-        resetBtn.textContent = this.t(TEXT5.resetDefaults);
+        resetBtn.textContent = this.t(TEXT6.resetDefaults);
         resetBtn.className = "vela-sd-btn";
         resetBtn.addEventListener("click", () => this.onReset?.());
         foot.appendChild(resetBtn);
@@ -24975,8 +26180,8 @@ var SettingsDialog = class {
       el.dataset.sdId = id;
       return el;
     };
-    body.append(sid(this.section(TEXT5.symbol), "symbol"));
-    body.append(sid(this.sectionTitle(TEXT5.chartType), "symbol.type"));
+    body.append(sid(this.section(TEXT6.symbol), "symbol"));
+    body.append(sid(this.sectionTitle(TEXT6.chartType), "symbol.type"));
     const styles = this.priceStyleState?.() ?? { shown: config.series.style, unavailable: [] };
     const shownStyle = styles.shown;
     const unavailable = new Set(styles.unavailable);
@@ -24988,71 +26193,71 @@ var SettingsDialog = class {
       }
     };
     body.append(
-      sid(this.selectRowLabeled(TEXT5.type, shownStyle, priceStyleIds().map((id) => [id, priceStyleMessage(id)]), (v) => {
+      sid(this.selectRowLabeled(TEXT6.type, shownStyle, priceStyleIds().map((id) => [id, priceStyleMessage(id)]), (v) => {
         this.emit({ series: { style: v } });
         showActive(v);
         this.syncTypeTabs?.(v);
       }, { ids: unavailable, title: PRICE_STYLE_UNAVAILABLE }), "symbol.type")
     );
     const candles = sid(this.group(), "symbol.style.candles");
-    candles.append(this.sectionTitle(TEXT5.candles));
-    candles.append(sid(this.toggleRow(TEXT5.body, config.candles.bodyVisible, (v) => this.emit({ candles: { bodyVisible: v } }), [
+    candles.append(this.sectionTitle(TEXT6.candles));
+    candles.append(sid(this.toggleRow(TEXT6.body, config.candles.bodyVisible, (v) => this.emit({ candles: { bodyVisible: v } }), [
       this.swatch(config.candles.upColor, (v) => this.emit({ candles: { upColor: v } })),
       this.swatch(config.candles.downColor, (v) => this.emit({ candles: { downColor: v } }))
     ]), "symbol.style.candles.body"));
-    candles.append(sid(this.toggleRow(TEXT5.borders, config.candles.borderVisible, (v) => this.emit({ candles: { borderVisible: v } }), [
+    candles.append(sid(this.toggleRow(TEXT6.borders, config.candles.borderVisible, (v) => this.emit({ candles: { borderVisible: v } }), [
       this.swatch(config.candles.borderUpColor, (v) => this.emit({ candles: { borderUpColor: v } })),
       this.swatch(config.candles.borderDownColor, (v) => this.emit({ candles: { borderDownColor: v } }))
     ]), "symbol.style.candles.borders"));
-    candles.append(sid(this.toggleRow(TEXT5.wick, config.candles.wickVisible, (v) => this.emit({ candles: { wickVisible: v } }), [
+    candles.append(sid(this.toggleRow(TEXT6.wick, config.candles.wickVisible, (v) => this.emit({ candles: { wickVisible: v } }), [
       this.swatch(config.candles.wickUpColor, (v) => this.emit({ candles: { wickUpColor: v } })),
       this.swatch(config.candles.wickDownColor, (v) => this.emit({ candles: { wickDownColor: v } }))
     ]), "symbol.style.candles.wick"));
-    candles.append(sid(this.numberRow(TEXT5.spacing, config.series.spacing, 0.1, 10, 0.1, (v) => this.emit({ series: { spacing: v } })), "symbol.style.candles.spacing"));
+    candles.append(sid(this.numberRow(TEXT6.spacing, config.series.spacing, 0.1, 10, 0.1, (v) => this.emit({ series: { spacing: v } })), "symbol.style.candles.spacing"));
     groups.candles = candles;
     body.append(candles);
     const bars = sid(this.group(), "symbol.style.bars");
-    bars.append(this.sectionTitle(TEXT5.bars));
-    bars.append(sid(this.colorRow(TEXT5.colorUp, config.bars.upColor, (v) => this.emit({ bars: { upColor: v } })), "symbol.style.bars.up-color"));
-    bars.append(sid(this.colorRow(TEXT5.colorDown, config.bars.downColor, (v) => this.emit({ bars: { downColor: v } })), "symbol.style.bars.down-color"));
-    bars.append(sid(this.numberRow(TEXT5.spacing, config.series.spacing, 0.1, 10, 0.1, (v) => this.emit({ series: { spacing: v } })), "symbol.style.bars.spacing"));
+    bars.append(this.sectionTitle(TEXT6.bars));
+    bars.append(sid(this.colorRow(TEXT6.colorUp, config.bars.upColor, (v) => this.emit({ bars: { upColor: v } })), "symbol.style.bars.up-color"));
+    bars.append(sid(this.colorRow(TEXT6.colorDown, config.bars.downColor, (v) => this.emit({ bars: { downColor: v } })), "symbol.style.bars.down-color"));
+    bars.append(sid(this.numberRow(TEXT6.spacing, config.series.spacing, 0.1, 10, 0.1, (v) => this.emit({ series: { spacing: v } })), "symbol.style.bars.spacing"));
     groups.bars = bars;
     body.append(bars);
     const line = sid(this.group(), "symbol.style.line");
-    line.append(this.sectionTitle(TEXT5.line));
-    line.append(sid(this.colorRow(TEXT5.color, config.line.color, (v) => this.emit({ line: { color: v } })), "symbol.style.line.color"));
-    line.append(sid(this.numberRow(TEXT5.width, config.line.width, 1, 10, 1, (v) => this.emit({ line: { width: v } })), "symbol.style.line.width"));
+    line.append(this.sectionTitle(TEXT6.line));
+    line.append(sid(this.colorRow(TEXT6.color, config.line.color, (v) => this.emit({ line: { color: v } })), "symbol.style.line.color"));
+    line.append(sid(this.numberRow(TEXT6.width, config.line.width, 1, 10, 1, (v) => this.emit({ line: { width: v } })), "symbol.style.line.width"));
     groups.line = line;
     body.append(line);
     const area = sid(this.group(), "symbol.style.area");
-    area.append(this.sectionTitle(TEXT5.area));
-    area.append(sid(this.colorRow(TEXT5.lineColor, config.area.lineColor, (v) => this.emit({ area: { lineColor: v } })), "symbol.style.area.line-color"));
-    area.append(sid(this.numberRow(TEXT5.width, config.area.width, 1, 10, 1, (v) => this.emit({ area: { width: v } })), "symbol.style.area.width"));
-    area.append(sid(this.colorRow(TEXT5.topFill, config.area.topColor, (v) => this.emit({ area: { topColor: v } })), "symbol.style.area.top-fill"));
-    area.append(sid(this.colorRow(TEXT5.bottomFill, config.area.bottomColor, (v) => this.emit({ area: { bottomColor: v } })), "symbol.style.area.bottom-fill"));
+    area.append(this.sectionTitle(TEXT6.area));
+    area.append(sid(this.colorRow(TEXT6.lineColor, config.area.lineColor, (v) => this.emit({ area: { lineColor: v } })), "symbol.style.area.line-color"));
+    area.append(sid(this.numberRow(TEXT6.width, config.area.width, 1, 10, 1, (v) => this.emit({ area: { width: v } })), "symbol.style.area.width"));
+    area.append(sid(this.colorRow(TEXT6.topFill, config.area.topColor, (v) => this.emit({ area: { topColor: v } })), "symbol.style.area.top-fill"));
+    area.append(sid(this.colorRow(TEXT6.bottomFill, config.area.bottomColor, (v) => this.emit({ area: { bottomColor: v } })), "symbol.style.area.bottom-fill"));
     groups.area = area;
     body.append(area);
     const baseline = sid(this.group(), "symbol.style.baseline");
-    baseline.append(this.sectionTitle(TEXT5.baseline));
-    baseline.append(sid(this.rowWith(TEXT5.topLine, [this.swatch(config.baseline.topLineColor, (v) => this.emit({ baseline: { topLineColor: v } }))]), "symbol.style.baseline.top-line"));
-    baseline.append(sid(this.rowWith(TEXT5.bottomLine, [this.swatch(config.baseline.bottomLineColor, (v) => this.emit({ baseline: { bottomLineColor: v } }))]), "symbol.style.baseline.bottom-line"));
-    baseline.append(sid(this.rowWith(TEXT5.fillTopArea, [
+    baseline.append(this.sectionTitle(TEXT6.baseline));
+    baseline.append(sid(this.rowWith(TEXT6.topLine, [this.swatch(config.baseline.topLineColor, (v) => this.emit({ baseline: { topLineColor: v } }))]), "symbol.style.baseline.top-line"));
+    baseline.append(sid(this.rowWith(TEXT6.bottomLine, [this.swatch(config.baseline.bottomLineColor, (v) => this.emit({ baseline: { bottomLineColor: v } }))]), "symbol.style.baseline.bottom-line"));
+    baseline.append(sid(this.rowWith(TEXT6.fillTopArea, [
       this.swatch(config.baseline.topFillColor, (v) => this.emit({ baseline: { topFillColor: v } })),
       this.swatch(config.baseline.topFillColor2, (v) => this.emit({ baseline: { topFillColor2: v } }))
     ]), "symbol.style.baseline.fill-top"));
-    baseline.append(sid(this.rowWith(TEXT5.fillBottomArea, [
+    baseline.append(sid(this.rowWith(TEXT6.fillBottomArea, [
       this.swatch(config.baseline.bottomFillColor2, (v) => this.emit({ baseline: { bottomFillColor2: v } })),
       this.swatch(config.baseline.bottomFillColor, (v) => this.emit({ baseline: { bottomFillColor: v } }))
     ]), "symbol.style.baseline.fill-bottom"));
-    baseline.append(sid(this.numberRow(TEXT5.baseLevelPct, config.baseline.baselineLevel, 0, 100, 1, (v) => this.emit({ baseline: { baselineLevel: v } })), "symbol.style.baseline.base-level"));
-    baseline.append(sid(this.numberRow(TEXT5.width, config.baseline.width, 1, 10, 1, (v) => this.emit({ baseline: { width: v } })), "symbol.style.baseline.width"));
+    baseline.append(sid(this.numberRow(TEXT6.baseLevelPct, config.baseline.baselineLevel, 0, 100, 1, (v) => this.emit({ baseline: { baselineLevel: v } })), "symbol.style.baseline.base-level"));
+    baseline.append(sid(this.numberRow(TEXT6.width, config.baseline.width, 1, 10, 1, (v) => this.emit({ baseline: { width: v } })), "symbol.style.baseline.width"));
     groups.baseline = baseline;
     body.append(baseline);
     const columns = sid(this.group(), "symbol.style.columns");
-    columns.append(this.sectionTitle(TEXT5.columns));
-    columns.append(sid(this.colorRow(TEXT5.colorUp, config.columns.upColor, (v) => this.emit({ columns: { upColor: v } })), "symbol.style.columns.up-color"));
-    columns.append(sid(this.colorRow(TEXT5.colorDown, config.columns.downColor, (v) => this.emit({ columns: { downColor: v } })), "symbol.style.columns.down-color"));
-    columns.append(sid(this.numberRow(TEXT5.spacing, config.series.spacing, 0.1, 10, 0.1, (v) => this.emit({ series: { spacing: v } })), "symbol.style.columns.spacing"));
+    columns.append(this.sectionTitle(TEXT6.columns));
+    columns.append(sid(this.colorRow(TEXT6.colorUp, config.columns.upColor, (v) => this.emit({ columns: { upColor: v } })), "symbol.style.columns.up-color"));
+    columns.append(sid(this.colorRow(TEXT6.colorDown, config.columns.downColor, (v) => this.emit({ columns: { downColor: v } })), "symbol.style.columns.down-color"));
+    columns.append(sid(this.numberRow(TEXT6.spacing, config.series.spacing, 0.1, 10, 0.1, (v) => this.emit({ series: { spacing: v } })), "symbol.style.columns.spacing"));
     groups.columns = columns;
     body.append(columns);
     for (const def of chartTypes()) {
@@ -25061,57 +26266,57 @@ var SettingsDialog = class {
       const colorOf2 = (key, shared2) => typeof bag[key] === "string" && bag[key] !== "" ? bag[key] : shared2;
       const boolOf = (key, shared2) => typeof bag[key] === "boolean" ? bag[key] : shared2;
       const g = sid(this.group(), `symbol.style.${def.id}`);
-      g.append(this.sectionTitle(TEXT5.candles));
-      g.append(sid(this.toggleRow(TEXT5.body, boolOf("candleBodyVisible", config.candles.bodyVisible), (v) => this.emitType(def.id, "candleBodyVisible", v), [
+      g.append(this.sectionTitle(TEXT6.candles));
+      g.append(sid(this.toggleRow(TEXT6.body, boolOf("candleBodyVisible", config.candles.bodyVisible), (v) => this.emitType(def.id, "candleBodyVisible", v), [
         this.swatch(colorOf2("candleUpColor", config.candles.upColor), (v) => this.emitType(def.id, "candleUpColor", v)),
         this.swatch(colorOf2("candleDownColor", config.candles.downColor), (v) => this.emitType(def.id, "candleDownColor", v))
       ]), `symbol.style.${def.id}.body`));
-      g.append(sid(this.toggleRow(TEXT5.borders, boolOf("candleBorderVisible", config.candles.borderVisible), (v) => this.emitType(def.id, "candleBorderVisible", v), [
+      g.append(sid(this.toggleRow(TEXT6.borders, boolOf("candleBorderVisible", config.candles.borderVisible), (v) => this.emitType(def.id, "candleBorderVisible", v), [
         this.swatch(colorOf2("candleBorderUpColor", config.candles.borderUpColor), (v) => this.emitType(def.id, "candleBorderUpColor", v)),
         this.swatch(colorOf2("candleBorderDownColor", config.candles.borderDownColor), (v) => this.emitType(def.id, "candleBorderDownColor", v))
       ]), `symbol.style.${def.id}.borders`));
-      g.append(sid(this.toggleRow(TEXT5.wick, boolOf("candleWickVisible", config.candles.wickVisible), (v) => this.emitType(def.id, "candleWickVisible", v), [
+      g.append(sid(this.toggleRow(TEXT6.wick, boolOf("candleWickVisible", config.candles.wickVisible), (v) => this.emitType(def.id, "candleWickVisible", v), [
         this.swatch(colorOf2("candleWickUpColor", config.candles.wickUpColor), (v) => this.emitType(def.id, "candleWickUpColor", v)),
         this.swatch(colorOf2("candleWickDownColor", config.candles.wickDownColor), (v) => this.emitType(def.id, "candleWickDownColor", v))
       ]), `symbol.style.${def.id}.wick`));
-      g.append(sid(this.numberRow(TEXT5.spacing, config.series.spacing, 0.1, 10, 0.1, (v) => this.emit({ series: { spacing: v } })), `symbol.style.${def.id}.spacing`));
+      g.append(sid(this.numberRow(TEXT6.spacing, config.series.spacing, 0.1, 10, 0.1, (v) => this.emit({ series: { spacing: v } })), `symbol.style.${def.id}.spacing`));
       groups[def.id] = g;
       body.append(g);
     }
     showActive(shownStyle);
-    body.append(sid(this.sectionTitle(TEXT5.animation), "symbol.animation"));
+    body.append(sid(this.sectionTitle(TEXT6.animation), "symbol.animation"));
     body.append(sid(this.boolRow(
-      TEXT5.animateZoom,
+      TEXT6.animateZoom,
       config.animations.zoom,
       (v) => this.emit({ animations: { zoom: v } }),
-      this.hint(TEXT5.animateZoomHint)
+      this.hint(TEXT6.animateZoomHint)
     ), "symbol.animation.zoom"));
     body.append(sid(this.boolRow(
-      TEXT5.panMomentum,
+      TEXT6.panMomentum,
       config.animations.pan,
       (v) => this.emit({ animations: { pan: v } }),
-      this.hint(TEXT5.panMomentumHint)
+      this.hint(TEXT6.panMomentumHint)
     ), "symbol.animation.pan"));
     body.append(sid(this.boolRow(
-      TEXT5.animatePriceScale,
+      TEXT6.animatePriceScale,
       config.animations.autoscale,
       (v) => this.emit({ animations: { autoscale: v } }),
-      this.hint(TEXT5.animatePriceScaleHint)
+      this.hint(TEXT6.animatePriceScaleHint)
     ), "symbol.animation.autoscale"));
     body.append(sid(this.boolRow(
-      TEXT5.animatePriceChanges,
+      TEXT6.animatePriceChanges,
       config.priceScale.animateLastPrice,
       (v) => this.emit({ priceScale: { animateLastPrice: v } }),
-      this.hint(TEXT5.animatePriceChangesHint)
+      this.hint(TEXT6.animatePriceChangesHint)
     ), "symbol.animation.price-changes"));
     body.append(sid(this.boolRow(
-      TEXT5.revealOnLoad,
+      TEXT6.revealOnLoad,
       config.animations.intro,
       (v) => this.emit({ animations: { intro: v } }),
-      this.hint(TEXT5.revealOnLoadHint)
+      this.hint(TEXT6.revealOnLoadHint)
     ), "symbol.animation.intro"));
-    body.append(sid(this.sectionTitle(TEXT5.timeZone), "symbol.timezone"));
-    body.append(sid(this.selectRowLabeled(TEXT5.timeZone, normalizeTimezone(config.timeScale.timezone), this.timezoneOptions(config.timeScale.timezone), (v) => this.emit({ timeScale: { timezone: v } })), "symbol.timezone"));
+    body.append(sid(this.sectionTitle(TEXT6.timeZone), "symbol.timezone"));
+    body.append(sid(this.selectRowLabeled(TEXT6.timeZone, normalizeTimezone(config.timeScale.timezone), this.timezoneOptions(config.timeScale.timezone), (v) => this.emit({ timeScale: { timezone: v } })), "symbol.timezone"));
     const renderHostSections = (placement) => {
       for (const hs of this.hostSections) {
         if ((hs.placement ?? "after-symbol") !== placement) continue;
@@ -25140,57 +26345,59 @@ var SettingsDialog = class {
     renderHostSections("symbol");
     renderChartTypeSections("after-symbol");
     renderHostSections("after-symbol");
-    body.append(sid(this.section(TEXT5.scalesAndLines), "scales"));
-    body.append(sid(this.sectionTitle(TEXT5.priceScale), "scales.price-scale"));
+    body.append(sid(this.section(TEXT6.scalesAndLines), "scales"));
+    body.append(sid(this.sectionTitle(TEXT6.priceScale), "scales.price-scale"));
     body.append(
       sid(this.selectRowLabeled(
-        TEXT5.mode,
+        TEXT6.mode,
         config.priceScale.log ? "log" : config.priceScale.mode,
-        [["price", TEXT5.regular], ["percent", TEXT5.percent], ["indexed", TEXT5.indexedTo100], ["log", TEXT5.logarithmic]],
+        [["price", TEXT6.regular], ["percent", TEXT6.percent], ["indexed", TEXT6.indexedTo100], ["log", TEXT6.logarithmic]],
         (v) => this.emit({ priceScale: v === "log" ? { mode: "price", log: true } : { mode: v, log: false } })
       ), "scales.price-scale.mode")
     );
-    body.append(sid(this.boolRow(TEXT5.invertScale, config.priceScale.invert, (v) => this.emit({ priceScale: { invert: v } })), "scales.price-scale.invert"));
-    body.append(sid(this.boolRow(TEXT5.scalePriceOnly, config.priceScale.priceOnly, (v) => this.emit({ priceScale: { priceOnly: v } })), "scales.price-scale.price-only"));
-    body.append(sid(this.boolRow(TEXT5.freePan, config.priceScale.freePan, (v) => this.emit({ priceScale: { freePan: v } })), "scales.price-scale.free-pan"));
+    body.append(sid(this.boolRow(TEXT6.invertScale, config.priceScale.invert, (v) => this.emit({ priceScale: { invert: v } })), "scales.price-scale.invert"));
+    body.append(sid(this.boolRow(TEXT6.scalePriceOnly, config.priceScale.priceOnly, (v) => this.emit({ priceScale: { priceOnly: v } })), "scales.price-scale.price-only"));
+    body.append(sid(this.boolRow(TEXT6.freePan, config.priceScale.freePan, (v) => this.emit({ priceScale: { freePan: v } })), "scales.price-scale.free-pan"));
     body.append(sid(this.separator(), "scales.price-scale"));
-    body.append(sid(this.boolRow(TEXT5.lastPriceLine, config.priceScale.currentPriceLine, (v) => this.emit({ priceScale: { currentPriceLine: v } })), "scales.price-scale.last-price-line"));
-    body.append(sid(this.boolRow(TEXT5.lastPriceLabel, config.priceScale.priceLabel, (v) => this.emit({ priceScale: { priceLabel: v } })), "scales.price-scale.last-price-label"));
-    body.append(sid(this.boolRow(TEXT5.countdownToBarClose, config.priceScale.countdown, (v) => this.emit({ priceScale: { countdown: v } })), "scales.price-scale.countdown"));
-    body.append(sid(this.boolRow(TEXT5.indicatorValueLabels, config.priceScale.indicatorValueLabels, (v) => this.emit({ priceScale: { indicatorValueLabels: v } })), "scales.price-scale.indicator-value-labels"));
-    body.append(sid(this.boolRow(TEXT5.indicatorNameLabels, config.priceScale.indicatorNameLabels, (v) => this.emit({ priceScale: { indicatorNameLabels: v } })), "scales.price-scale.indicator-name-labels"));
-    body.append(sid(this.boolRow(TEXT5.axisLabels, config.priceScale.labelsVisible, (v) => this.emit({ priceScale: { labelsVisible: v } })), "scales.price-scale.axis-labels"));
-    body.append(sid(this.colorRow(TEXT5.scaleBorderColor, config.priceScale.borderColor, (v) => this.emit({ priceScale: { borderColor: v } })), "scales.price-scale.border-color"));
-    body.append(sid(this.sectionTitle(TEXT5.crosshair), "scales.crosshair"));
-    body.append(sid(this.colorRow(TEXT5.color, config.crosshair.color, (v) => this.emit({ crosshair: { color: v } })), "scales.crosshair.color"));
-    body.append(sid(this.numberRow(TEXT5.width, config.crosshair.width, 0.5, 8, 0.5, (v) => this.emit({ crosshair: { width: v } })), "scales.crosshair.width"));
-    body.append(sid(this.selectRowLabeled(TEXT5.style, config.crosshair.style, [["solid", TEXT5.solid], ["dashed", TEXT5.dashed], ["dotted", TEXT5.dotted]], (v) => this.emit({ crosshair: { style: v } })), "scales.crosshair.style"));
-    body.append(sid(this.section(TEXT5.canvas), "canvas"));
-    body.append(sid(this.sectionTitle(TEXT5.backgroundAndText), "canvas.background"));
-    body.append(sid(this.colorRow(TEXT5.background, config.layout.background, (v) => this.emit({ layout: { background: v } })), "canvas.background.color"));
-    body.append(sid(this.colorRow(TEXT5.textColor, config.layout.textColor, (v) => this.emit({ layout: { textColor: v } })), "canvas.background.text-color"));
-    body.append(sid(this.numberRow(TEXT5.textSize, config.layout.fontSize, 6, 32, 1, (v) => this.emit({ layout: { fontSize: v } })), "canvas.background.text-size"));
-    body.append(sid(this.colorRow(TEXT5.paneSeparatorColor, config.panes.separatorColor, (v) => this.emit({ panes: { separatorColor: v } })), "canvas.background.pane-separator"));
-    body.append(sid(this.sectionTitle(TEXT5.grid), "canvas.grid"));
-    body.append(sid(this.toggleRow(TEXT5.vertical, config.grid.vertLines.visible, (v) => this.emit({ grid: { vertLines: { visible: v } } }), [
+    body.append(sid(this.boolRow(TEXT6.lastPriceLine, config.priceScale.currentPriceLine, (v) => this.emit({ priceScale: { currentPriceLine: v } })), "scales.price-scale.last-price-line"));
+    body.append(sid(this.boolRow(TEXT6.lastPriceLabel, config.priceScale.priceLabel, (v) => this.emit({ priceScale: { priceLabel: v } })), "scales.price-scale.last-price-label"));
+    body.append(sid(this.boolRow(TEXT6.countdownToBarClose, config.priceScale.countdown, (v) => this.emit({ priceScale: { countdown: v } })), "scales.price-scale.countdown"));
+    body.append(sid(this.boolRow(TEXT6.indicatorValueLabels, config.priceScale.indicatorValueLabels, (v) => this.emit({ priceScale: { indicatorValueLabels: v } })), "scales.price-scale.indicator-value-labels"));
+    body.append(sid(this.boolRow(TEXT6.indicatorNameLabels, config.priceScale.indicatorNameLabels, (v) => this.emit({ priceScale: { indicatorNameLabels: v } })), "scales.price-scale.indicator-name-labels"));
+    body.append(sid(this.boolRow(TEXT6.bidAskLabels, config.priceScale.bidAskLabels ?? false, (v) => this.emit({ priceScale: { bidAskLabels: v } })), "scales.price-scale.bid-ask-labels"));
+    body.append(sid(this.boolRow(TEXT6.bidAskLines, config.priceScale.bidAskLines ?? false, (v) => this.emit({ priceScale: { bidAskLines: v } })), "scales.price-scale.bid-ask-lines"));
+    body.append(sid(this.boolRow(TEXT6.axisLabels, config.priceScale.labelsVisible, (v) => this.emit({ priceScale: { labelsVisible: v } })), "scales.price-scale.axis-labels"));
+    body.append(sid(this.colorRow(TEXT6.scaleBorderColor, config.priceScale.borderColor, (v) => this.emit({ priceScale: { borderColor: v } })), "scales.price-scale.border-color"));
+    body.append(sid(this.sectionTitle(TEXT6.crosshair), "scales.crosshair"));
+    body.append(sid(this.colorRow(TEXT6.color, config.crosshair.color, (v) => this.emit({ crosshair: { color: v } })), "scales.crosshair.color"));
+    body.append(sid(this.numberRow(TEXT6.width, config.crosshair.width, 0.5, 8, 0.5, (v) => this.emit({ crosshair: { width: v } })), "scales.crosshair.width"));
+    body.append(sid(this.selectRowLabeled(TEXT6.style, config.crosshair.style, [["solid", TEXT6.solid], ["dashed", TEXT6.dashed], ["dotted", TEXT6.dotted]], (v) => this.emit({ crosshair: { style: v } })), "scales.crosshair.style"));
+    body.append(sid(this.section(TEXT6.canvas), "canvas"));
+    body.append(sid(this.sectionTitle(TEXT6.backgroundAndText), "canvas.background"));
+    body.append(sid(this.colorRow(TEXT6.background, config.layout.background, (v) => this.emit({ layout: { background: v } })), "canvas.background.color"));
+    body.append(sid(this.colorRow(TEXT6.textColor, config.layout.textColor, (v) => this.emit({ layout: { textColor: v } })), "canvas.background.text-color"));
+    body.append(sid(this.numberRow(TEXT6.textSize, config.layout.fontSize, 6, 32, 1, (v) => this.emit({ layout: { fontSize: v } })), "canvas.background.text-size"));
+    body.append(sid(this.colorRow(TEXT6.paneSeparatorColor, config.panes.separatorColor, (v) => this.emit({ panes: { separatorColor: v } })), "canvas.background.pane-separator"));
+    body.append(sid(this.sectionTitle(TEXT6.grid), "canvas.grid"));
+    body.append(sid(this.toggleRow(TEXT6.vertical, config.grid.vertLines.visible, (v) => this.emit({ grid: { vertLines: { visible: v } } }), [
       this.swatch(config.grid.vertLines.color, (v) => this.emit({ grid: { vertLines: { color: v } } }))
     ]), "canvas.grid.vertical"));
-    body.append(sid(this.toggleRow(TEXT5.horizontal, config.grid.horzLines.visible, (v) => this.emit({ grid: { horzLines: { visible: v } } }), [
+    body.append(sid(this.toggleRow(TEXT6.horizontal, config.grid.horzLines.visible, (v) => this.emit({ grid: { horzLines: { visible: v } } }), [
       this.swatch(config.grid.horzLines.color, (v) => this.emit({ grid: { horzLines: { color: v } } }))
     ]), "canvas.grid.horizontal"));
-    body.append(sid(this.sectionTitle(TEXT5.margins), "canvas.margins"));
-    body.append(sid(this.numberRow(TEXT5.top, config.margins.top, 0, 40, 1, (v) => this.emit({ margins: { top: v } }), "%"), "canvas.margins.top"));
-    body.append(sid(this.numberRow(TEXT5.bottom, config.margins.bottom, 0, 40, 1, (v) => this.emit({ margins: { bottom: v } }), "%"), "canvas.margins.bottom"));
-    body.append(sid(this.numberRow(TEXT5.right, config.margins.right, 0, 200, 1, (v) => this.emit({ margins: { right: v } }), TEXT_UNITS.bars), "canvas.margins.right"));
+    body.append(sid(this.sectionTitle(TEXT6.margins), "canvas.margins"));
+    body.append(sid(this.numberRow(TEXT6.top, config.margins.top, 0, 40, 1, (v) => this.emit({ margins: { top: v } }), "%"), "canvas.margins.top"));
+    body.append(sid(this.numberRow(TEXT6.bottom, config.margins.bottom, 0, 40, 1, (v) => this.emit({ margins: { bottom: v } }), "%"), "canvas.margins.bottom"));
+    body.append(sid(this.numberRow(TEXT6.right, config.margins.right, 0, 200, 1, (v) => this.emit({ margins: { right: v } }), TEXT_UNITS.bars), "canvas.margins.right"));
     if (this.themeControl) {
       const tc = this.themeControl;
-      body.append(sid(this.sectionTitle(TEXT5.theme), "canvas.theme"));
-      const choices2 = [["dark", TEXT_THEME.dark], ["light", TEXT_THEME.light], ...registeredThemes().map((t11) => [t11.id, t11.label])];
+      body.append(sid(this.sectionTitle(TEXT6.theme), "canvas.theme"));
+      const choices2 = [["dark", TEXT_THEME.dark], ["light", TEXT_THEME.light], ...registeredThemes().map((t12) => [t12.id, t12.label])];
       body.append(sid(this.selectRowLabeled(TEXT_THEME.colorTheme, tc.current, choices2, (v) => tc.onSelect(v)), "canvas.theme"));
     }
     if (this.markGroups.length > 0) {
-      body.append(sid(this.section(TEXT5.events), MARKS_SETTINGS_ID));
-      body.append(sid(this.sectionTitle(TEXT5.visibleEvents), MARKS_GROUPS_SETTINGS_ID));
+      body.append(sid(this.section(TEXT6.events), MARKS_SETTINGS_ID));
+      body.append(sid(this.sectionTitle(TEXT6.visibleEvents), MARKS_GROUPS_SETTINGS_ID));
       const rowsById = /* @__PURE__ */ new Map();
       const rows = markGroupRows(this.markGroups);
       const refreshDimming = () => {
@@ -25292,7 +26499,7 @@ var SettingsDialog = class {
       });
       this.activeSection = panes[idx]?.title ?? null;
       if (mobile) {
-        ui.titleEl.textContent = panes[idx]?.label ?? this.t(TEXT5.chartSettings);
+        ui.titleEl.textContent = panes[idx]?.label ?? this.t(TEXT6.chartSettings);
         this.toggleRail?.(false);
       }
     };
@@ -25438,8 +26645,8 @@ var SettingsDialog = class {
       controls.push(el);
     }
     if (n.toggle) {
-      const t11 = n.toggle;
-      const el = this.toggleRow(n.label, bag[t11.key], (v) => put(t11.key, v), controls, () => bag[t11.key] === true);
+      const t12 = n.toggle;
+      const el = this.toggleRow(n.label, bag[t12.key], (v) => put(t12.key, v), controls, () => bag[t12.key] === true);
       refreshers.push(() => el.dispatchEvent(new Event("vela-sync")));
       return el;
     }
@@ -25804,9 +27011,9 @@ var SettingsDialog = class {
    *  present (so an externally-set custom zone still shows selected). */
   timezoneOptions(current) {
     const i18n = this.i18n?.() ?? null;
-    const options = TIMEZONES.map((t11) => [t11.value, tzMenuLabel(t11.value, textOf(i18n, t11.name), i18n)]);
+    const options = TIMEZONES.map((t12) => [t12.value, tzMenuLabel(t12.value, textOf(i18n, t12.name), i18n)]);
     const normalized = normalizeTimezone(current);
-    if (TIMEZONES.some((t11) => t11.value === normalized)) return options;
+    if (TIMEZONES.some((t12) => t12.value === normalized)) return options;
     return [[normalized, tzMenuLabel(normalized, normalized, i18n)], ...options];
   }
 };
@@ -26555,7 +27762,7 @@ function paintShapes(ctx, shapes, env) {
 }
 
 // src/renderers/native/drawings/DrawingPainter.ts
-var TEXT6 = {
+var TEXT7 = {
   loading: msg("drawing.magnifier.loading", "Loading…"),
   noData: msg("drawing.magnifier.noData", "No lower-timeframe data"),
   tooWide: msg("drawing.magnifier.tooWide", "Area too wide for this timeframe"),
@@ -26588,6 +27795,13 @@ function handleIdsFor(targets) {
   return ids;
 }
 var AXIS_CHIP_H = 16;
+function priceLabelColor(d, theme) {
+  const line = d.style.lineColor;
+  if (line && !isTransparentStrokeColor(line)) return line;
+  const fill2 = d.style.fillColor;
+  if (fill2 && !isTransparentStrokeColor(fill2)) return fill2;
+  return theme.textColor;
+}
 var IMAGES = /* @__PURE__ */ new Map();
 var MAX_IMAGES = 256;
 function loadImage(src, onReady) {
@@ -26704,9 +27918,12 @@ var DrawingPainter = class {
       ctx.restore();
     }
   }
-  /** Paint the in-progress drawing (during placing) at reduced opacity. */
-  paintGhost(ctx, ghost, proj, theme) {
-    ctx.globalAlpha = GHOST_ALPHA;
+  /** Paint the in-progress drawing (during placing) at reduced opacity, except a tool that
+   *  paints at full strength while placed (a freehand stroke: what you drag is what you get).
+   *  `mirrored` is another chart's placement shown here (drawings sync); it always reads as a
+   *  preview, since it is not this chart's own and is not finished until it is there. */
+  paintGhost(ctx, ghost, proj, theme, mirrored = false) {
+    ctx.globalAlpha = !mirrored && ghost.placesAtFullStrength() ? 1 : GHOST_ALPHA;
     if (ghost instanceof RegressionChannel || ghost instanceof FixedRangeVolumeProfile) {
       this.paintTimeSpanGhost(ctx, ghost, proj);
     } else if (ghost instanceof Magnifier) {
@@ -26803,14 +28020,14 @@ var DrawingPainter = class {
    *  form the chart cannot draw is left out: the drawings after it, and the frames after
    *  this one, are not its to break. */
   buildShapes(d, proj, theme) {
-    const t11 = this.shapeTargets;
-    const hovered = t11.hovered === d.id;
+    const t12 = this.shapeTargets;
+    const hovered = t12.hovered === d.id;
     try {
       return usableShapes(
         d.type,
         d.shapes(
           shapeContext(d.shapeData(proj), proj, {
-            view: { selected: t11.selected?.has(d.id) ?? false, hovered, part: hovered ? t11.hoverPart ?? null : null, placing: this.placing },
+            view: { selected: t12.selected?.has(d.id) ?? false, hovered, part: hovered ? t12.hoverPart ?? null : null, placing: this.placing },
             theme: { text: theme.textColor, background: theme.background, font: theme.fontFamily, up: theme.upColor, down: theme.downColor },
             price: (p) => this.i18n.format.price(p, { decimals: proj.priceDecimals?.(d.paneId) ?? valueDecimals(p), grouping: true, surface: "drawing" })
           })
@@ -26862,44 +28079,87 @@ var DrawingPainter = class {
     this.targets = {};
   }
   /**
-   * The axis tags the visible drawings ask for: a chip in the price gutter at a price, or
-   * on the time strip at a time. They paint outside the plot, so they are drawn here and
-   * not with the shapes (which are clipped to their pane).
+   * The chips the visible drawings put on the axes. On the price scale: each drawing's own
+   * prices while its Price labels setting is on (see `Drawing.showsPriceLabels`), and the
+   * price tags a custom tool's shapes ask for. On the time strip: a custom tool's time tags.
+   * They paint outside the plot, so they are drawn here and not with the shapes (which are
+   * clipped to their pane).
+   *
+   * A pane's price chips make room for each other and for the chips its scale already shows
+   * (`scale.taken`: the last price, indicator values), which keep their places. A chip with
+   * no room left in its pane is left off. `scale.text` reads a price as the scale does (its
+   * precision, a percent or indexed scale); without it a chip reads the drawing's own format.
    */
-  paintAxisTags(ctx, drawings, proj, theme, timeText, targets = {}) {
+  paintAxisTags(ctx, drawings, proj, theme, timeText, targets = {}, scale = {}) {
     this.setTargets(targets);
     ctx.save();
     ctx.font = `11px ${theme.fontFamily}`;
     ctx.textBaseline = "middle";
     ctx.setLineDash([]);
+    const panes = /* @__PURE__ */ new Map();
+    const timeChips = [];
     for (const d of drawings) {
-      if (!d.visible || typeof d.shapes !== "function") continue;
+      if (!d.visible) continue;
       const rect = proj.paneRect ? proj.paneRect(d.paneId) : void 0;
       if (rect === null || rect && rect.height <= 0) continue;
+      const top = rect ? rect.top : 0;
+      const bottom = rect ? rect.top + rect.height : proj.height;
+      const priceChip = (price, text, bg) => {
+        const y = proj.yOf(price, d.paneId);
+        if (y == null || y < top || y > bottom) return;
+        const label = text ?? this.scaleText(price, d.paneId, proj, scale);
+        if (!label) return;
+        let pane = panes.get(d.paneId);
+        if (!pane) panes.set(d.paneId, pane = { top, bottom, chips: [] });
+        pane.chips.push({ y, text: label, bg });
+      };
+      if (d.showsPriceLabels()) {
+        const bg = priceLabelColor(d, theme);
+        for (const price of d.priceLabelPrices()) priceChip(price, void 0, bg);
+      }
+      if (typeof d.shapes !== "function") continue;
       for (const s of this.shapesOf(d, proj, theme)) {
         if (s.kind !== "tag") continue;
         const bg = s.color ?? d.style.lineColor;
         if (s.axis === "price") {
-          const y = proj.yOf(s.value, d.paneId);
-          if (y == null || rect && (y < rect.top || y > rect.top + rect.height)) continue;
-          const text = s.text ?? this.i18n.format.price(s.value, { decimals: proj.priceDecimals?.(d.paneId) ?? valueDecimals(s.value), grouping: true, surface: "drawing" });
-          this.axisChip(ctx, proj.width + 1, y - AXIS_CHIP_H / 2, text, bg, "left");
+          priceChip(s.value, s.text, bg);
         } else {
           const x = proj.xOf(s.value);
           if (x < 0 || x > proj.width) continue;
-          this.axisChip(ctx, x, proj.height + 1, s.text ?? timeText(s.value), bg, "center");
+          timeChips.push({ x, text: s.text ?? timeText(s.value), bg });
         }
       }
     }
+    for (const [paneId, pane] of panes) {
+      const tops = placeAxisTags(
+        pane.chips.map((c) => ({ top: c.y - AXIS_CHIP_H / 2, height: AXIS_CHIP_H })),
+        scale.taken?.(paneId) ?? [],
+        pane.top,
+        pane.bottom
+      );
+      pane.chips.forEach((c, i) => {
+        const chipTop = tops[i];
+        if (chipTop != null) this.axisChip(ctx, proj.width + 1, chipTop, c.text, c.bg, "left");
+      });
+    }
+    for (const c of timeChips) this.axisChip(ctx, c.x, proj.height + 1, c.text, c.bg, "center");
     ctx.restore();
     this.targets = {};
+    return panes.size > 0;
   }
+  /** A price as the scale reads it, or in the drawing's own format without one. */
+  scaleText(price, paneId, proj, scale) {
+    if (scale.text) return scale.text(price, paneId) ?? "";
+    return this.i18n.format.price(price, { decimals: proj.priceDecimals?.(paneId) ?? valueDecimals(price), grouping: true, surface: "drawing" });
+  }
+  /** One axis chip, solid like the scale's own chips, with its text dark or light enough to read. */
   axisChip(ctx, x, y, text, bg, align) {
     const w = ctx.measureText(text).width + 8;
     const rx = align === "left" ? x : x - w / 2;
-    ctx.fillStyle = bg;
+    const fill2 = rgbaCss(cssRgba(bg), 1);
+    ctx.fillStyle = fill2;
     ctx.fillRect(rx, y, w, AXIS_CHIP_H);
-    ctx.fillStyle = contrastColor(bg);
+    ctx.fillStyle = contrastColor(fill2);
     ctx.textAlign = "center";
     ctx.fillText(text, rx + w / 2, y + AXIS_CHIP_H / 2 + 1);
   }
@@ -27256,8 +28516,8 @@ var DrawingPainter = class {
    *  though it has no shape of its own: a firm frame once selected, a fainter one under the cursor.
    *  Placed to coincide with the inline editor's frame — clicking into the text doesn't shift it. */
   paintTextFrame(ctx, id, x, top, lines, fs, theme) {
-    const t11 = this.targets;
-    const alpha = t11.selected?.has(id) ? TEXT_FRAME_ALPHA.selected : t11.hovered === id ? TEXT_FRAME_ALPHA.hovered : 0;
+    const t12 = this.targets;
+    const alpha = t12.selected?.has(id) ? TEXT_FRAME_ALPHA.selected : t12.hovered === id ? TEXT_FRAME_ALPHA.hovered : 0;
     if (alpha === 0) return;
     const lh = labelLineHeight(fs);
     const w = Math.max(8, ...lines.map((l) => ctx.measureText(l).width));
@@ -27416,9 +28676,9 @@ var DrawingPainter = class {
       this.applyStroke(ctx, { ...d.style, lineColor: arc.color });
       ctx.beginPath();
       for (let i = 0; i <= N; i += 1) {
-        const t11 = i / N * (Math.PI / 2);
-        const x = g.ox + arc.k * g.bx * Math.cos(t11);
-        const y = g.oy + arc.k * g.py * Math.sin(t11);
+        const t12 = i / N * (Math.PI / 2);
+        const x = g.ox + arc.k * g.bx * Math.cos(t12);
+        const y = g.oy + arc.k * g.py * Math.sin(t12);
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
@@ -27738,7 +28998,7 @@ var DrawingPainter = class {
       }
       ctx.restore();
     } else if (res) {
-      const notice = res.state === "loading" ? TEXT6.loading : res.state === "ready" ? TEXT6.noData : res.reason === "too-wide" ? TEXT6.tooWide : res.reason === "none-lower" ? TEXT6.noneLower : res.reason === "not-lower" ? TEXT6.notLower : TEXT6.noSource;
+      const notice = res.state === "loading" ? TEXT7.loading : res.state === "ready" ? TEXT7.noData : res.reason === "too-wide" ? TEXT7.tooWide : res.reason === "none-lower" ? TEXT7.noneLower : res.reason === "not-lower" ? TEXT7.notLower : TEXT7.noSource;
       this.paintMagnifierNotice(ctx, this.t(notice), x0, y0, w, h, theme);
     }
     ctx.save();
@@ -28315,7 +29575,7 @@ var DrawingPainter = class {
     const pct = a.price !== 0 ? priceChange / a.price * 100 : 0;
     const bars = proj.barsBetween ? Math.abs(Math.round(proj.barsBetween(a.time, b.time))) : 0;
     const sign = priceChange >= 0 ? "+" : "";
-    const txt = this.t(TEXT6.infoLine, { change: this.num(`${sign}${priceChange.toFixed(2)}`), percent: this.num(`${sign}${pct.toFixed(2)}`), count: bars, bars: this.num(String(bars)) });
+    const txt = this.t(TEXT7.infoLine, { change: this.num(`${sign}${priceChange.toFixed(2)}`), percent: this.num(`${sign}${pct.toFixed(2)}`), count: bars, bars: this.num(String(bars)) });
     const mx = (x1 + x2) / 2;
     const my = (y1 + y2) / 2;
     ctx.font = "11px monospace";
@@ -28577,13 +29837,13 @@ function labelLayout(d, proj) {
       if (pts.length < 2) return null;
       const [x1, y1] = pts[0];
       const [x2, y2] = pts[1];
-      const t11 = text.place === "start" ? 0.12 : text.place === "end" ? 0.88 : 0.5;
+      const t12 = text.place === "start" ? 0.12 : text.place === "end" ? 0.88 : 0.5;
       const below = text.side === "below";
       return {
         x: 0,
         top: below ? 6 : -6 - lh * lines,
         align: "center",
-        rotate: { angle: uprightLineAngle(x1, y1, x2, y2), cx: x1 + (x2 - x1) * t11, cy: y1 + (y2 - y1) * t11 }
+        rotate: { angle: uprightLineAngle(x1, y1, x2, y2), cx: x1 + (x2 - x1) * t12, cy: y1 + (y2 - y1) * t12 }
       };
     }
     case "box": {
@@ -28597,7 +29857,11 @@ function labelLayout(d, proj) {
 
 // src/renderers/native/drawings/DrawingHitTester.ts
 var HIT_TOLERANCE = 6;
+function inPlot(x, y, proj) {
+  return x >= 0 && y >= 0 && x <= proj.width && y <= proj.height;
+}
 function topDrawingAt(drawings, x, y, proj, tol = HIT_TOLERANCE) {
+  if (!inPlot(x, y, proj)) return null;
   for (let i = drawings.length - 1; i >= 0; i -= 1) {
     const d = drawings[i];
     if (!d.visible) continue;
@@ -28823,9 +30087,9 @@ var DrawingInteraction = class {
         return c ? [{ d: c, orig: cloneAnchors(c) }] : [];
       });
     }
-    for (const t11 of this.state.clones ?? this.dragSources(d)) {
-      const { dt, dp } = this.bodyDelta(t11.d.paneId, x, y);
-      t11.d.anchors = t11.d.translateBody(dt, dp, t11.orig);
+    for (const t12 of this.state.clones ?? this.dragSources(d)) {
+      const { dt, dp } = this.bodyDelta(t12.d.paneId, x, y);
+      t12.d.anchors = t12.d.translateBody(dt, dp, t12.orig);
     }
   }
   /** Pointer move: advance the placing ghost, or live-preview a drag once past the slop.
@@ -29029,6 +30293,7 @@ var DrawingInteraction = class {
    *  bounding-box corners — wins; otherwise the topmost drawing whose body is under (x,y). */
   hitAt(x, y) {
     const proj = this.deps.projector();
+    if (!inPlot(x, y, proj)) return null;
     for (const d of this.handleDrawings()) {
       if (d.hitHandle(x, y, proj, HIT_TOLERANCE) >= 0) return d;
     }
@@ -29056,7 +30321,7 @@ function cloneAnchors(d) {
 function rectsIntersect(a, b) {
   return a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
 }
-var TEXT7 = {
+var TEXT8 = {
   account: msg("drawing.section.account", "Account"),
   riskPct: msg("drawing.section.riskPct", "Risk %"),
   accountBalance: msg("drawing.section.accountBalance", "Account balance"),
@@ -29096,10 +30361,10 @@ var FRVP_ANCHOR = [
   { value: "right", label: msg("drawing.fixedrangevp.anchor.right", "Right") },
   { value: "left", label: msg("drawing.fixedrangevp.anchor.left", "Left") }
 ];
-function choices(options, t11) {
-  return options.map((o) => ({ value: o.value, label: t11(o.label) }));
+function choices(options, t12) {
+  return options.map((o) => ({ value: o.value, label: t12(o.label) }));
 }
-function buildPositionSection(grid, drawing, actions, theme, t11) {
+function buildPositionSection(grid, drawing, actions, theme, t12) {
   const live = () => {
     const d = actions.resolve();
     return d instanceof PositionTool ? d : drawing;
@@ -29142,7 +30407,7 @@ function buildPositionSection(grid, drawing, actions, theme, t11) {
     });
     const sel = field.buildFieldControl({
       kind: "select",
-      options: choices(LEVEL_UNITS, t11),
+      options: choices(LEVEL_UNITS, t12),
       value: mode,
       fill: false,
       theme,
@@ -29156,14 +30421,14 @@ function buildPositionSection(grid, drawing, actions, theme, t11) {
     });
     grid.appendChild(field.fieldRow({ label, control: [ni.el, sel.el] }));
   };
-  grid.appendChild(field.fieldSection(t11(TEXT7.account), { variant: "inputs", first: true }));
-  numberRow(t11(TEXT7.riskPct), "riskPercent", { min: 0, max: 100, step: 0.1 });
-  numberRow(t11(TEXT7.accountBalance), "accountBalance", { min: 0, max: 1e12, step: 1, integer: true });
-  numberRow(t11(TEXT7.positionSize), "quantity");
-  grid.appendChild(field.fieldSection(t11(TEXT7.levels), { variant: "inputs" }));
+  grid.appendChild(field.fieldSection(t12(TEXT8.account), { variant: "inputs", first: true }));
+  numberRow(t12(TEXT8.riskPct), "riskPercent", { min: 0, max: 100, step: 0.1 });
+  numberRow(t12(TEXT8.accountBalance), "accountBalance", { min: 0, max: 1e12, step: 1, integer: true });
+  numberRow(t12(TEXT8.positionSize), "quantity");
+  grid.appendChild(field.fieldSection(t12(TEXT8.levels), { variant: "inputs" }));
   const dir = field.buildFieldControl({
     kind: "select",
-    options: choices(DIRECTION_OPTIONS, t11),
+    options: choices(DIRECTION_OPTIONS, t12),
     value: live().direction,
     fill: false,
     theme,
@@ -29173,19 +30438,19 @@ function buildPositionSection(grid, drawing, actions, theme, t11) {
     }
   });
   refreshers.push(() => dir.setValue?.(live().direction));
-  grid.appendChild(field.fieldRow({ label: t11(TEXT7.direction), control: dir.el }));
-  numberRow(t11(TEXT7.entryPrice), "entryPrice");
-  levelRow(t11(TEXT7.stop), "stopPrice", "stop");
-  levelRow(t11(TEXT7.target), "targetPrice", "target");
-  grid.appendChild(field.fieldSection(t11(TEXT7.display), { variant: "inputs" }));
+  grid.appendChild(field.fieldRow({ label: t12(TEXT8.direction), control: dir.el }));
+  numberRow(t12(TEXT8.entryPrice), "entryPrice");
+  levelRow(t12(TEXT8.stop), "stopPrice", "stop");
+  levelRow(t12(TEXT8.target), "targetPrice", "target");
+  grid.appendChild(field.fieldSection(t12(TEXT8.display), { variant: "inputs" }));
   const toggles = [
-    [t11(TEXT7.showText), "showText"],
-    [t11(TEXT7.showDirectionAndRatio), "showHeader"],
-    [t11(TEXT7.showLossAndSize), "showLossSize"],
-    [t11(TEXT7.showTargetLabel), "showTargetLabel"],
-    [t11(TEXT7.showStopLabel), "showStopLabel"],
-    [t11(TEXT7.showLevelPrices), "showPrices"],
-    [t11(TEXT7.showProgress), "showProgress"]
+    [t12(TEXT8.showText), "showText"],
+    [t12(TEXT8.showDirectionAndRatio), "showHeader"],
+    [t12(TEXT8.showLossAndSize), "showLossSize"],
+    [t12(TEXT8.showTargetLabel), "showTargetLabel"],
+    [t12(TEXT8.showStopLabel), "showStopLabel"],
+    [t12(TEXT8.showLevelPrices), "showPrices"],
+    [t12(TEXT8.showProgress), "showProgress"]
   ];
   for (const [label, path] of toggles) {
     grid.appendChild(field.fieldRow({
@@ -29212,7 +30477,7 @@ function buildPositionSection(grid, drawing, actions, theme, t11) {
   grid.appendChild(summary);
   refreshAll();
 }
-function buildProfileSection(grid, drawing, actions, theme, t11) {
+function buildProfileSection(grid, drawing, actions, theme, t12) {
   const styleOf = () => {
     const d = actions.resolve();
     return d instanceof FixedRangeVolumeProfile ? d.frvp : drawing.frvp;
@@ -29234,14 +30499,14 @@ function buildProfileSection(grid, drawing, actions, theme, t11) {
       }).el
     }));
   };
-  numberRow(t11(TEXT7.rows), "rows", 1, 500, 1);
-  numberRow(t11(TEXT7.valueArea), "valueAreaPct", 0, 100, 1);
-  numberRow(t11(TEXT7.widthPct), "widthPct", 0, 100, 1);
+  numberRow(t12(TEXT8.rows), "rows", 1, 500, 1);
+  numberRow(t12(TEXT8.valueArea), "valueAreaPct", 0, 100, 1);
+  numberRow(t12(TEXT8.widthPct), "widthPct", 0, 100, 1);
   grid.appendChild(field.fieldRow({
-    label: t11(TEXT7.anchor),
+    label: t12(TEXT8.anchor),
     control: field.buildFieldControl({
       kind: "select",
-      options: choices(FRVP_ANCHOR, t11),
+      options: choices(FRVP_ANCHOR, t12),
       value: s.anchor,
       fill: false,
       theme,
@@ -29260,11 +30525,11 @@ function buildProfileSection(grid, drawing, actions, theme, t11) {
       }).el
     }));
   };
-  colorRow(t11(TEXT7.upVolume), "upColor");
-  colorRow(t11(TEXT7.downVolume), "downColor");
-  colorRow(t11(TEXT7.valueAreaUp), "vaUpColor");
-  colorRow(t11(TEXT7.valueAreaDown), "vaDownColor");
-  const styles = choices(LINE_STYLE_OPTIONS, t11);
+  colorRow(t12(TEXT8.upVolume), "upColor");
+  colorRow(t12(TEXT8.downVolume), "downColor");
+  colorRow(t12(TEXT8.valueAreaUp), "vaUpColor");
+  colorRow(t12(TEXT8.valueAreaDown), "vaDownColor");
+  const styles = choices(LINE_STYLE_OPTIONS, t12);
   const levelRow = (label, showPath, colorPath, stylePath) => {
     const row2 = document.createElement("div");
     row2.className = "vela-field-span";
@@ -29301,11 +30566,11 @@ function buildProfileSection(grid, drawing, actions, theme, t11) {
     row2.append(sw.el, lbl, col.el, style.el);
     grid.appendChild(row2);
   };
-  levelRow(t11(TEXT7.vah), "showVah", "vahColor", "vahStyle");
-  levelRow(t11(TEXT7.val), "showVal", "valColor", "valStyle");
-  levelRow(t11(TEXT7.poc), "showPoc", "pocColor", "pocStyle");
-  levelRow(t11(TEXT7.developingPOC), "showDevelopingPoc", "developingPocColor", "developingPocStyle");
-  levelRow(t11(TEXT7.developingVA), "showDevelopingVa", "developingVaColor", "developingVaStyle");
+  levelRow(t12(TEXT8.vah), "showVah", "vahColor", "vahStyle");
+  levelRow(t12(TEXT8.val), "showVal", "valColor", "valStyle");
+  levelRow(t12(TEXT8.poc), "showPoc", "pocColor", "pocStyle");
+  levelRow(t12(TEXT8.developingPOC), "showDevelopingPoc", "developingPocColor", "developingPocStyle");
+  levelRow(t12(TEXT8.developingVA), "showDevelopingVa", "developingVaColor", "developingVaStyle");
 }
 var STYLE_MENU_TEXT = {
   styles: msg("drawing.settings.styles", "Styles"),
@@ -29313,22 +30578,28 @@ var STYLE_MENU_TEXT = {
   saveAsStyle: msg("drawing.settings.saveAsStyle", "Save as style…"),
   deleteStyle: msg("drawing.settings.deleteStyle", "Delete {name}"),
   styleName: msg("drawing.settings.styleName", "Style name"),
-  save: msg("drawing.settings.save", "Save")
+  save: msg("drawing.settings.save", "Save"),
+  replace: msg("drawing.settings.replace", "Replace"),
+  replaceSaved: msg("drawing.settings.replaceSaved", "Replace a saved style"),
+  replacesStyle: msg("drawing.settings.replacesStyle", "Replaces your saved “{name}”"),
+  replaceTitle: msg("drawing.settings.replaceTitle", "Replace “{name}”?"),
+  replaceNote: msg("drawing.settings.replaceNote", "Its saved look is replaced with this drawing's. This can't be undone."),
+  cancel: msg("drawing.settings.cancel", "Cancel")
 };
-var TEXT8 = STYLE_MENU_TEXT;
+var TEXT9 = STYLE_MENU_TEXT;
 var STYLE_ID3 = "vela-dsm-styles";
-var STYLE_REV = "3";
-var CROSS = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>';
+var STYLE_REV2 = "7";
+var CROSS2 = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>';
 function ensureStyles3() {
   if (typeof document === "undefined") return;
   const existing = document.getElementById(STYLE_ID3);
-  if (existing?.dataset.rev === STYLE_REV) return;
+  if (existing?.dataset.rev === STYLE_REV2) return;
   const s = existing ?? document.createElement("style");
   s.id = STYLE_ID3;
-  s.dataset.rev = STYLE_REV;
+  s.dataset.rev = STYLE_REV2;
   s.textContent = css.css`@layer vela.chrome {
 
-.vela-dsp-menu { min-width: 220px; max-height: 320px; overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 1px; }
+.vela-dsp-menu { min-width: 220px; max-width: 300px; max-height: 320px; overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 1px; }
 .vela-dsp-mi { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 8px; height: 30px; border-radius: ${t.t.radius.sm}; color: inherit; }
 .vela-dsp-mi:hover, .vela-dsp-mi:focus-visible { background: ${t.t.hover.strong}; }
 .vela-dsp-mi[aria-checked='true'] { color: ${t.t.fg.bright}; font-weight: 600; }
@@ -29339,6 +30610,18 @@ function ensureStyles3() {
 .vela-dsp-mname { display: flex; gap: 6px; padding: 4px; }
 .vela-dsp-mname > input { flex: 1; min-width: 0; height: 28px; box-sizing: border-box; padding: 0 8px; border-radius: ${t.t.radius.md}; border: 1px solid ${t.t.border.strong}; background: transparent; color: inherit; font: inherit; outline: 2px solid transparent; }
 .vela-dsp-mname > input:focus { border-color: ${t.t.selected.bg}; }
+.vela-dsp-mcap { padding: 2px 8px 4px; font-size: 11px; color: ${t.t.fg.muted}; }
+.vela-dsp-opts { display: flex; flex-direction: column; gap: 1px; max-height: 217px; overflow-y: auto; flex: none; }
+.vela-dsp-opt { box-sizing: border-box; flex: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 0 8px; height: 30px; border-radius: ${t.t.radius.sm}; }
+.vela-dsp-opt:hover, .vela-dsp-opt[aria-selected='true'] { background: ${t.t.hover.strong}; }
+.vela-dsp-opt > svg { flex: none; color: ${t.t.fg.muted}; }
+.vela-dsp-opt > .vela-dsp-mi-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vela-dsp-hit { color: ${t.t.fg.bright}; font-weight: 600; }
+.vela-dsp-ask { padding: 4px; display: flex; flex-direction: column; gap: 4px; }
+.vela-dsp-ask-t { padding: 4px 4px 0; color: ${t.t.fg.bright}; font-weight: 600; overflow-wrap: anywhere; }
+.vela-dsp-ask-d { padding: 0 4px 4px; font-size: 12px; line-height: 1.45; color: ${t.t.fg.muted}; }
+.vela-dsp-ask-b { display: flex; justify-content: flex-end; gap: 6px; }
+.vela-dsp-mcap[hidden], .vela-dsp-opts:empty { display: none; }
 }`;
   if (!existing) document.head.appendChild(s);
 }
@@ -29354,6 +30637,7 @@ function openStyleMenu(anchor, o) {
   const th = o.theme;
   const doc = anchor.ownerDocument;
   let outsideDismiss = false;
+  let leaveAsk = null;
   const onDown = (e) => {
     const target = e.target;
     outsideDismiss = target != null && !el.contains(target) && !anchor.contains(target);
@@ -29370,6 +30654,7 @@ function openStyleMenu(anchor, o) {
     align: o.align,
     zIndex: 6e3,
     onClose: () => {
+      leaveAsk?.();
       doc.removeEventListener("pointerdown", onDown, true);
       o.actions.preview?.(null);
       anchor.setAttribute("aria-expanded", "false");
@@ -29395,6 +30680,7 @@ function openStyleMenu(anchor, o) {
     rows[next].focus();
   });
   const fill2 = (focus) => {
+    leaveAsk?.();
     el.replaceChildren();
     const saved = toolStyles(o.actions);
     let namedRow = null;
@@ -29413,8 +30699,8 @@ function openStyleMenu(anchor, o) {
       const x = document.createElement("span");
       x.className = "vela-dsp-mi-x";
       x.setAttribute("role", "button");
-      x.setAttribute("aria-label", o.t(TEXT8.deleteStyle, { name: styleName(tpl, o.t) }));
-      x.innerHTML = CROSS;
+      x.setAttribute("aria-label", o.t(TEXT9.deleteStyle, { name: styleName(tpl, o.t) }));
+      x.innerHTML = CROSS2;
       const remove = () => {
         const at = [...el.querySelectorAll(".vela-dsp-mi")].indexOf(row2);
         o.actions.preview?.(null);
@@ -29446,24 +30732,184 @@ function openStyleMenu(anchor, o) {
       return row2;
     };
     for (const tpl of saved) el.appendChild(item(tpl));
-    if (saved.length) el.appendChild(separator());
-    if (o.actions.saveTemplate) el.appendChild(saveRow(o, fill2, () => pop.reposition()));
+    if (saved.length) el.appendChild(separator2());
+    if (o.actions.saveTemplate) el.appendChild(saveRow(o, fillSave));
+    el.appendChild(resetRow());
+    if (pop.open) pop.reposition();
+    const rows = [...el.querySelectorAll(".vela-dsp-mi")];
+    const target = typeof focus === "string" ? namedRow ?? el.querySelector('[aria-checked="true"]') : focus == null ? null : rows[Math.min(focus, rows.length - 1)];
+    target?.focus();
+  };
+  const resetRow = () => {
     const reset = document.createElement("button");
     reset.type = "button";
     reset.className = "vela-dsp-mi";
     reset.setAttribute("role", "menuitem");
-    reset.appendChild(menuText(o.t(TEXT8.resetToDefault)));
+    reset.appendChild(menuText(o.t(TEXT9.resetToDefault)));
     reset.addEventListener("click", () => {
       const restoreFocus = el.contains(doc.activeElement);
       pop.hide();
       o.actions.resetSettings();
       o.onApplied(restoreFocus);
     });
-    el.appendChild(reset);
-    if (pop.open) pop.reposition();
-    const rows = [...el.querySelectorAll(".vela-dsp-mi")];
-    const target = typeof focus === "string" ? namedRow ?? el.querySelector('[aria-checked="true"]') : focus == null ? null : rows[Math.min(focus, rows.length - 1)];
-    target?.focus();
+    return reset;
+  };
+  const fillSave = () => {
+    leaveAsk?.();
+    el.replaceChildren();
+    const saved = toolStyles(o.actions);
+    const listId = `vela-dsp-opts-${++menuSeq}`;
+    const form = document.createElement("div");
+    form.className = "vela-dsp-mname";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.placeholder = o.t(TEXT9.styleName);
+    input.maxLength = 60;
+    input.setAttribute("aria-label", o.t(TEXT9.styleName));
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-controls", listId);
+    const button2 = button$1.createButton({ text: o.t(TEXT9.save), variant: "default", size: "sm", onClick: () => commit() });
+    button2.el.style.height = "28px";
+    form.append(input, button2.el);
+    const caption = document.createElement("div");
+    caption.className = "vela-dsp-mcap";
+    const list = document.createElement("div");
+    list.className = "vela-dsp-opts";
+    list.id = listId;
+    list.setAttribute("role", "listbox");
+    list.setAttribute("aria-label", o.t(TEXT9.replaceSaved));
+    el.append(form, caption, list);
+    el.appendChild(separator2());
+    el.appendChild(resetRow());
+    const fold = (name) => name.trim().toLocaleLowerCase();
+    const existing = () => {
+      const typed = fold(input.value);
+      return typed ? saved.find((tpl) => fold(tpl.name) === typed) : void 0;
+    };
+    let shown = [];
+    let active = -1;
+    const options = () => [...list.querySelectorAll('[role="option"]')];
+    const highlight = (at) => {
+      active = at;
+      options().forEach((opt2, i) => opt2.setAttribute("aria-selected", String(i === at)));
+      const opt = options()[at];
+      if (opt) {
+        input.setAttribute("aria-activedescendant", opt.id);
+        opt.scrollIntoView?.({ block: "nearest" });
+      } else input.removeAttribute("aria-activedescendant");
+    };
+    const pick = (tpl) => {
+      input.value = tpl.name;
+      update();
+      input.focus();
+    };
+    const update = () => {
+      const match = existing();
+      const typed = fold(input.value);
+      button2.setText(o.t(match ? TEXT9.replace : TEXT9.save));
+      shown = match ? [] : saved.filter((tpl) => !typed || fold(styleName(tpl, o.t)).includes(typed));
+      const note = match ? o.t(TEXT9.replacesStyle, { name: styleName(match, o.t) }) : shown.length ? o.t(TEXT9.replaceSaved) : "";
+      caption.textContent = note;
+      caption.hidden = !note;
+      list.replaceChildren(
+        ...shown.map((tpl, i) => {
+          const opt = document.createElement("div");
+          opt.className = "vela-dsp-opt";
+          opt.id = `${listId}-${i}`;
+          opt.setAttribute("role", "option");
+          opt.setAttribute("aria-selected", "false");
+          opt.innerHTML = icons.iconAt("reset", 14);
+          opt.appendChild(nameWithHit(styleName(tpl, o.t), typed));
+          opt.addEventListener("pointerdown", (e) => e.preventDefault());
+          opt.addEventListener("click", () => pick(tpl));
+          return opt;
+        })
+      );
+      input.setAttribute("aria-expanded", String(shown.length > 0));
+      highlight(-1);
+      if (pop.open) pop.reposition();
+    };
+    const commit = () => {
+      const name = input.value.trim();
+      if (!name) return;
+      const match = existing();
+      if (match) return ask(match);
+      o.actions.saveTemplate?.(name);
+      fill2(name);
+      o.onSavedChange?.();
+    };
+    const ask = (tpl) => {
+      const view = [form, caption, list];
+      const box = document.createElement("div");
+      box.className = "vela-dsp-ask";
+      box.setAttribute("role", "alertdialog");
+      const title = document.createElement("div");
+      title.className = "vela-dsp-ask-t";
+      title.id = `${listId}-ask`;
+      title.textContent = o.t(TEXT9.replaceTitle, { name: styleName(tpl, o.t) });
+      const note = document.createElement("div");
+      note.className = "vela-dsp-ask-d";
+      note.id = `${listId}-ask-d`;
+      note.textContent = o.t(TEXT9.replaceNote);
+      box.setAttribute("aria-labelledby", title.id);
+      box.setAttribute("aria-describedby", note.id);
+      const back = () => {
+        leaveAsk?.();
+        box.replaceWith(...view);
+        update();
+        input.focus();
+      };
+      const cancel = button$1.createButton({ text: o.t(TEXT9.cancel), variant: "secondary", size: "sm", onClick: back });
+      const replace = button$1.createButton({
+        text: o.t(TEXT9.replace),
+        variant: "destructive",
+        size: "sm",
+        onClick: () => {
+          o.actions.saveTemplate?.(tpl.name);
+          fill2(tpl.name);
+          o.onSavedChange?.();
+        }
+      });
+      const buttons = document.createElement("div");
+      buttons.className = "vela-dsp-ask-b";
+      buttons.append(cancel.el, replace.el);
+      box.append(title, note, buttons);
+      form.before(box);
+      for (const n of view) n.remove();
+      const win = doc.defaultView;
+      const onEscape = (e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        back();
+      };
+      win?.addEventListener("keydown", onEscape, true);
+      leaveAsk = () => {
+        win?.removeEventListener("keydown", onEscape, true);
+        leaveAsk = null;
+      };
+      if (pop.open) pop.reposition();
+      cancel.el.focus();
+    };
+    input.addEventListener("input", update);
+    input.addEventListener("keydown", (ev) => {
+      ev.stopPropagation();
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if ((ev.key === "ArrowDown" || ev.key === "ArrowUp") && shown.length > 0) {
+        ev.preventDefault();
+        const n = shown.length;
+        highlight(ev.key === "ArrowDown" ? (active + 1) % n : (active <= 0 ? n : active) - 1);
+        return;
+      }
+      if (ev.key !== "Enter") return;
+      ev.preventDefault();
+      const chosen = shown[active];
+      if (chosen) pick(chosen);
+      else commit();
+    });
+    update();
+    input.focus();
   };
   fill2();
   anchor.setAttribute("aria-expanded", "true");
@@ -29472,44 +30918,34 @@ function openStyleMenu(anchor, o) {
   if (o.focusFirst) el.querySelector(".vela-dsp-mi")?.focus();
   return pop;
 }
-function saveRow(o, refill, reposition) {
-  const wrap2 = document.createElement("div");
+function saveRow(o, openSave) {
   const start = document.createElement("button");
   start.type = "button";
   start.className = "vela-dsp-mi";
   start.setAttribute("role", "menuitem");
-  start.appendChild(menuText(o.t(TEXT8.saveAsStyle)));
+  start.appendChild(menuText(o.t(TEXT9.saveAsStyle)));
   start.addEventListener("click", (e) => {
     e.stopPropagation();
-    const form = document.createElement("div");
-    form.className = "vela-dsp-mname";
-    const input = document.createElement("input");
-    input.type = "text";
-    input.placeholder = o.t(TEXT8.styleName);
-    input.maxLength = 60;
-    input.setAttribute("aria-label", o.t(TEXT8.styleName));
-    const save = button$1.createButton({ text: o.t(TEXT8.save), variant: "default", size: "sm", onClick: () => commit() }).el;
-    save.style.height = "28px";
-    const commit = () => {
-      const name = input.value.trim();
-      if (!name) return;
-      o.actions.saveTemplate?.(name);
-      refill(name);
-      o.onSavedChange?.();
-    };
-    input.addEventListener("keydown", (ev) => {
-      ev.stopPropagation();
-      if (ev.key === "Enter") commit();
-    });
-    form.append(input, save);
-    wrap2.replaceChildren(form);
-    reposition();
-    input.focus();
+    openSave();
   });
-  wrap2.appendChild(start);
-  return wrap2;
+  return start;
 }
-function separator() {
+var menuSeq = 0;
+function nameWithHit(name, typed) {
+  const span = document.createElement("span");
+  span.className = "vela-dsp-mi-t";
+  const at = typed ? name.toLocaleLowerCase().indexOf(typed) : -1;
+  if (at < 0) {
+    span.textContent = name;
+    return span;
+  }
+  const hit = document.createElement("span");
+  hit.className = "vela-dsp-hit";
+  hit.textContent = name.slice(at, at + typed.length);
+  span.append(name.slice(0, at), hit, name.slice(at + typed.length));
+  return span;
+}
+function separator2() {
   const el = document.createElement("div");
   el.className = "vela-dsp-msep";
   return el;
@@ -29530,7 +30966,7 @@ function matchesTemplate(d, s) {
   for (const [k, v] of Object.entries(s.props ?? {})) if (!same(props[k], v)) return false;
   return Object.keys(s.style ?? {}).length + Object.keys(s.text ?? {}).length + Object.keys(s.props ?? {}).length > 0;
 }
-var TEXT9 = {
+var TEXT10 = {
   settings: msg("drawing.settings.settings", "Settings"),
   cancel: msg("drawing.settings.cancel", "Cancel"),
   ok: msg("drawing.settings.ok", "OK"),
@@ -29551,6 +30987,7 @@ var TEXT9 = {
   arrow: msg("drawing.settings.arrow", "Arrow"),
   ends: msg("drawing.settings.ends", "Ends"),
   fill: msg("drawing.settings.fill", "Fill"),
+  priceLabels: msg("drawing.settings.priceLabels", "Price labels"),
   text: msg("drawing.settings.text", "Text"),
   numbers: msg("drawing.settings.numbers", "Numbers"),
   numbersSize: msg("drawing.settings.numbersSize", "Numbers size"),
@@ -29606,7 +31043,7 @@ var TEXT9 = {
   unitPercent: msg("drawing.settings.unitPercent", "Percent"),
   unitTicks: msg("drawing.settings.unitTicks", "Ticks")
 };
-var UNIT_LABELS = { price: TEXT9.unitPrice, points: TEXT9.unitPoints, percent: TEXT9.unitPercent, ticks: TEXT9.unitTicks };
+var UNIT_LABELS = { price: TEXT10.unitPrice, points: TEXT10.unitPoints, percent: TEXT10.unitPercent, ticks: TEXT10.unitTicks };
 var LINE_LABEL_TYPES = /* @__PURE__ */ new Set(["trendline", "ray", "extendedline", "infoline", "trendangle", "hline", "hray"]);
 var LEVEL_LINE_TYPES = /* @__PURE__ */ new Set(["hline", "hray"]);
 var NO_POINTS = /* @__PURE__ */ new Set(["freehand", "highlighter", "vline", "position"]);
@@ -29619,8 +31056,8 @@ var INTRADAY = ["s", "1", "5", "15", "60", "240"];
 var HIGHER = ["60", "240", "D", "W", "M"];
 var openFolds = /* @__PURE__ */ new Map();
 var STYLE_ID4 = "vela-dsp-styles";
-var STYLE_REV2 = "4";
-var CHEVRON = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 2.5 3.5 3.5-3.5 3.5"/></svg>';
+var STYLE_REV3 = "4";
+var CHEVRON2 = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 2.5 3.5 3.5-3.5 3.5"/></svg>';
 var CHEVRON_DOWN = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>';
 var EXTEND_ICONS = {
   none: '<svg viewBox="0 0 18 14" width="18" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5 7h8"/><circle cx="5" cy="7" r="1.5" fill="currentColor"/><circle cx="13" cy="7" r="1.5" fill="currentColor"/></svg>',
@@ -29633,10 +31070,10 @@ var dashIcon = (s) => `<svg viewBox="0 0 18 14" width="18" height="14" fill="non
 function ensureStyles4() {
   if (typeof document === "undefined") return;
   const existing = document.getElementById(STYLE_ID4);
-  if (existing?.dataset.rev === STYLE_REV2) return;
+  if (existing?.dataset.rev === STYLE_REV3) return;
   const s = existing ?? document.createElement("style");
   s.id = STYLE_ID4;
-  s.dataset.rev = STYLE_REV2;
+  s.dataset.rev = STYLE_REV3;
   s.textContent = css.css`@layer vela.chrome {
 
 .vela-dsp-pass { pointer-events: none !important; }
@@ -29772,7 +31209,7 @@ var DrawingSettingsPanel = class {
     const i18n = this.env.i18n?.();
     const ui = new dialog.Dialog({
       host: this.host,
-      title: meta?.label ?? this.t(TEXT9.settings),
+      title: meta?.label ?? this.t(TEXT10.settings),
       ...i18n ? { i18n } : {},
       modal: false,
       contained: true,
@@ -29788,9 +31225,9 @@ var DrawingSettingsPanel = class {
           b.dataset.drawingAction = extra.id;
           foot.append(b);
         }
-        const cancelBtn = button(this.t(TEXT9.cancel), false, cancel);
+        const cancelBtn = button(this.t(TEXT10.cancel), false, cancel);
         if (extras.length > 0) cancelBtn.style.marginInlineStart = "auto";
-        foot.append(cancelBtn, button(this.t(TEXT9.ok), true, () => this.close()));
+        foot.append(cancelBtn, button(this.t(TEXT10.ok), true, () => this.close()));
       },
       onOpenChange: (open) => {
         if (!open) this.close();
@@ -29881,8 +31318,8 @@ var DrawingSettingsPanel = class {
     const style = this.styleBlock(b, fields, has);
     if (style) out.push(style);
     if (d.editableLevels()) out.push(this.levelsBlock(b));
-    if (d instanceof PositionTool) out.push(this.richBlock(this.t(TEXT9.position), (grid) => buildPositionSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
-    if (d instanceof FixedRangeVolumeProfile) out.push(this.richBlock(this.t(TEXT9.profile), (grid) => buildProfileSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
+    if (d instanceof PositionTool) out.push(this.richBlock(this.t(TEXT10.position), (grid) => buildPositionSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
+    if (d instanceof FixedRangeVolumeProfile) out.push(this.richBlock(this.t(TEXT10.profile), (grid) => buildProfileSection(grid, d, b.actions, this.theme, (m, v) => this.t(m, v))));
     const own = this.optionsBlock(b, fields, d);
     if (own) out.push(own);
     out.push(...this.sectionBlocks(b, fields, d));
@@ -29897,38 +31334,41 @@ var DrawingSettingsPanel = class {
     const rows = [];
     if (has("style.lineColor") || has("style.lineWidth")) {
       const ctrls = [];
-      if (has("style.lineColor")) ctrls.push(this.swatch(b, this.t(TEXT9.lineColor), () => b.live().style.lineColor || DEFAULT_DRAWING_COLOR, "style.lineColor"));
+      if (has("style.lineColor")) ctrls.push(this.swatch(b, this.t(TEXT10.lineColor), () => b.live().style.lineColor || DEFAULT_DRAWING_COLOR, "style.lineColor"));
       const wf = fields.find((f) => f.path === "style.lineWidth");
       if (wf) {
-        if ((wf.min ?? 1) > 1) ctrls.push(this.number(b, this.t(TEXT9.lineWidth), () => b.live().style.lineWidth, "style.lineWidth", wf));
-        else ctrls.push(this.seg(b, this.t(TEXT9.lineWidth), [1, 2, 3, 4].map((w) => ({ value: w, html: widthIcon(w), title: `${w}px` })), () => b.live().style.lineWidth, (v) => b.edit({ "style.lineWidth": v })));
+        if ((wf.min ?? 1) > 1) ctrls.push(this.number(b, this.t(TEXT10.lineWidth), () => b.live().style.lineWidth, "style.lineWidth", wf));
+        else ctrls.push(this.seg(b, this.t(TEXT10.lineWidth), [1, 2, 3, 4].map((w) => ({ value: w, html: widthIcon(w), title: `${w}px` })), () => b.live().style.lineWidth, (v) => b.edit({ "style.lineWidth": v })));
       }
-      rows.push(row(this.t(TEXT9.line), ...ctrls));
+      rows.push(row(this.t(TEXT10.line), ...ctrls));
     }
     if (has("style.lineStyle")) {
-      rows.push(row(this.t(TEXT9.style), this.seg(b, this.t(TEXT9.lineStyle), LINE_STYLE_OPTIONS.map((o) => ({ value: o.value, html: dashIcon(o.value), title: this.t(o.label) })), () => b.live().style.lineStyle, (v) => b.edit({ "style.lineStyle": v }))));
+      rows.push(row(this.t(TEXT10.style), this.seg(b, this.t(TEXT10.lineStyle), LINE_STYLE_OPTIONS.map((o) => ({ value: o.value, html: dashIcon(o.value), title: this.t(o.label) })), () => b.live().style.lineStyle, (v) => b.edit({ "style.lineStyle": v }))));
     }
     if (has("style.extendLeft") && has("style.extendRight")) {
       const opts = [
-        { value: "none", html: EXTEND_ICONS.none, title: this.t(TEXT9.dontExtend) },
-        { value: "left", html: EXTEND_ICONS.left, title: this.t(TEXT9.extendLeft) },
-        { value: "right", html: EXTEND_ICONS.right, title: this.t(TEXT9.extendRight) },
-        { value: "both", html: EXTEND_ICONS.both, title: this.t(TEXT9.extendBothWays) }
+        { value: "none", html: EXTEND_ICONS.none, title: this.t(TEXT10.dontExtend) },
+        { value: "left", html: EXTEND_ICONS.left, title: this.t(TEXT10.extendLeft) },
+        { value: "right", html: EXTEND_ICONS.right, title: this.t(TEXT10.extendRight) },
+        { value: "both", html: EXTEND_ICONS.both, title: this.t(TEXT10.extendBothWays) }
       ];
       const read = () => {
         const { extendLeft: l, extendRight: r } = b.live().style;
         return l && r ? "both" : l ? "left" : r ? "right" : "none";
       };
-      rows.push(row(this.t(TEXT9.extend), this.seg(b, this.t(TEXT9.extend), opts, read, (v) => b.edit({ "style.extendLeft": v === "left" || v === "both", "style.extendRight": v === "right" || v === "both" }))));
+      rows.push(row(this.t(TEXT10.extend), this.seg(b, this.t(TEXT10.extend), opts, read, (v) => b.edit({ "style.extendLeft": v === "left" || v === "both", "style.extendRight": v === "right" || v === "both" }))));
     }
     const arrows = [];
-    if (has("style.arrowLeft")) arrows.push(this.chip(b, this.t(TEXT9.startArrow), () => !!b.live().style.arrowLeft, (on) => b.edit({ "style.arrowLeft": on })));
-    if (has("style.arrowRight")) arrows.push(this.chip(b, has("style.arrowLeft") ? this.t(TEXT9.endArrow) : this.t(TEXT9.arrow), () => !!b.live().style.arrowRight, (on) => b.edit({ "style.arrowRight": on })));
-    if (arrows.length) rows.push(row(this.t(TEXT9.ends), chips(...arrows)));
+    if (has("style.arrowLeft")) arrows.push(this.chip(b, this.t(TEXT10.startArrow), () => !!b.live().style.arrowLeft, (on) => b.edit({ "style.arrowLeft": on })));
+    if (has("style.arrowRight")) arrows.push(this.chip(b, has("style.arrowLeft") ? this.t(TEXT10.endArrow) : this.t(TEXT10.arrow), () => !!b.live().style.arrowRight, (on) => b.edit({ "style.arrowRight": on })));
+    if (arrows.length) rows.push(row(this.t(TEXT10.ends), chips(...arrows)));
     if (has("style.fillColor")) {
-      rows.push(row(this.t(TEXT9.fill), this.swatch(b, this.t(TEXT9.fill), () => effectiveFillColor(b.live(), this.theme) ?? b.live().style.fillColor ?? DEFAULT_DRAWING_COLOR, "style.fillColor")));
+      rows.push(row(this.t(TEXT10.fill), this.swatch(b, this.t(TEXT10.fill), () => effectiveFillColor(b.live(), this.theme) ?? b.live().style.fillColor ?? DEFAULT_DRAWING_COLOR, "style.fillColor")));
     }
-    if (!has("text.value") && has("text.color")) rows.push(row(this.t(TEXT9.text), ...this.textStyling(b, has)));
+    if (!has("text.value") && has("text.color")) rows.push(row(this.t(TEXT10.text), ...this.textStyling(b, has)));
+    if (b.live().priceLabelPrices().length > 0) {
+      rows.push(row(this.t(TEXT10.priceLabels), this.switch(b, () => b.live().showsPriceLabels(), (on) => b.edit({ "style.priceLabels": on }))));
+    }
     return rows.length ? block(null, ...rows) : null;
   }
   /** The schema fields the shared look and the rich sections don't cover. */
@@ -29943,8 +31383,8 @@ var DrawingSettingsPanel = class {
     if (d instanceof FibRatios) {
       const sizes = TEXT_SIZE_OPTIONS.map((o) => ({ value: o.value, html: this.t(o.label) }));
       const fib = () => b.live();
-      rows.push(row(this.t(TEXT9.numbers), this.seg(b, this.t(TEXT9.numbersSize), sizes, () => fib().numbersSize ?? "small", (v) => b.edit({ numbersSize: v }), true)));
-      rows.push(row(this.t(TEXT9.labels), this.seg(b, this.t(TEXT9.labelsSize), sizes, () => fib().labelsSize ?? "normal", (v) => b.edit({ labelsSize: v }), true)));
+      rows.push(row(this.t(TEXT10.numbers), this.seg(b, this.t(TEXT10.numbersSize), sizes, () => fib().numbersSize ?? "small", (v) => b.edit({ numbersSize: v }), true)));
+      rows.push(row(this.t(TEXT10.labels), this.seg(b, this.t(TEXT10.labelsSize), sizes, () => fib().labelsSize ?? "normal", (v) => b.edit({ labelsSize: v }), true)));
     }
     return rows.length ? block(null, ...rows) : null;
   }
@@ -30083,7 +31523,7 @@ var DrawingSettingsPanel = class {
           compact: true,
           fill: false,
           commit: "blur",
-          title: this.t(TEXT9.level, { n: i + 1 }),
+          title: this.t(TEXT10.level, { n: i + 1 }),
           onChange: (n) => {
             if (!Number.isFinite(n) || !free && n <= 0) {
               num4.setValue?.(ratio);
@@ -30097,7 +31537,7 @@ var DrawingSettingsPanel = class {
         const swatch = field.buildFieldControl({
           kind: "color",
           theme: this.theme,
-          title: this.t(TEXT9.levelColor, { n: i + 1 }),
+          title: this.t(TEXT10.levelColor, { n: i + 1 }),
           get: () => color,
           onChange: (v) => {
             color = v;
@@ -30115,7 +31555,7 @@ var DrawingSettingsPanel = class {
       rows.push(
         this.seg(
           b,
-          this.t(TEXT9.levelSet),
+          this.t(TEXT10.levelSet),
           FIB_PRESETS.map((p) => ({ value: p.key, html: this.t(p.label) })),
           () => {
             const f = b.live();
@@ -30129,28 +31569,28 @@ var DrawingSettingsPanel = class {
         )
       );
     }
-    if (d instanceof MachFigure) rows.push(row(this.t(TEXT9.ratios), this.switch(b, () => b.live().showRatios !== false, (v) => b.edit({ showRatios: v }))));
+    if (d instanceof MachFigure) rows.push(row(this.t(TEXT10.ratios), this.switch(b, () => b.live().showRatios !== false, (v) => b.edit({ showRatios: v }))));
     rows.push(grid);
     if (d instanceof FibLevels) {
       const fib = () => b.live();
       const flags = [
-        this.chip(b, this.t(TEXT9.ratios), () => fib().showRatios, (on) => b.edit({ showRatios: on })),
-        this.chip(b, this.t(TEXT9.prices), () => fib().showPrices, (on) => b.edit({ showPrices: on })),
-        this.chip(b, this.t(TEXT9.background), () => fib().background, (on) => b.edit({ background: on }))
+        this.chip(b, this.t(TEXT10.ratios), () => fib().showRatios, (on) => b.edit({ showRatios: on })),
+        this.chip(b, this.t(TEXT10.prices), () => fib().showPrices, (on) => b.edit({ showPrices: on })),
+        this.chip(b, this.t(TEXT10.background), () => fib().background, (on) => b.edit({ background: on }))
       ];
-      if (d instanceof FibRetracement) flags.push(this.chip(b, this.t(TEXT9.reverse), () => b.live().reverse, (on) => b.edit({ reverse: on })));
-      rows.push(row(this.t(TEXT9.show), chips(...flags)));
+      if (d instanceof FibRetracement) flags.push(this.chip(b, this.t(TEXT10.reverse), () => b.live().reverse, (on) => b.edit({ reverse: on })));
+      rows.push(row(this.t(TEXT10.show), chips(...flags)));
       rows.push(
         row(
-          this.t(TEXT9.labelSide),
-          this.seg(b, this.t(TEXT9.labelSide), [
-            { value: "left", html: this.t(TEXT9.left) },
-            { value: "right", html: this.t(TEXT9.right) }
+          this.t(TEXT10.labelSide),
+          this.seg(b, this.t(TEXT10.labelSide), [
+            { value: "left", html: this.t(TEXT10.left) },
+            { value: "right", html: this.t(TEXT10.right) }
           ], () => fib().labelSide, (v) => b.edit({ labelSide: v }))
         )
       );
     }
-    return block(this.t(TEXT9.levels), ...rows);
+    return block(this.t(TEXT10.levels), ...rows);
   }
   /** A rich per-type section on the shared field grid. */
   richBlock(title, fill2) {
@@ -30161,7 +31601,7 @@ var DrawingSettingsPanel = class {
   }
   /** A note, a callout, a text label: the words lead the panel. */
   textContentBlock(b, has) {
-    return block(null, this.textArea(b, this.t(TEXT9.text), 3), row(this.t(TEXT9.style), ...this.textStyling(b, has)));
+    return block(null, this.textArea(b, this.t(TEXT10.text), 3), row(this.t(TEXT10.style), ...this.textStyling(b, has)));
   }
   /** A shape's optional label: folded to one line saying what it reads. */
   textFold(b, has) {
@@ -30170,28 +31610,28 @@ var DrawingSettingsPanel = class {
     const summary = () => {
       if (!has("text.value")) return this.t(sizeLabel(b.live().text?.size));
       const w = words();
-      return w ? `“${w.split("\n")[0]}”` : this.t(TEXT9.none);
+      return w ? `“${w.split("\n")[0]}”` : this.t(TEXT10.none);
     };
-    return this.fold(b, "text", has("text.value") ? this.t(TEXT9.label) : this.t(TEXT9.text), summary, () => {
+    return this.fold(b, "text", has("text.value") ? this.t(TEXT10.label) : this.t(TEXT10.text), summary, () => {
       const rows = [];
-      if (has("text.value")) rows.push(this.textArea(b, this.t(TEXT9.addALabel), 1));
-      rows.push(row(this.t(TEXT9.style), ...this.textStyling(b, has)));
+      if (has("text.value")) rows.push(this.textArea(b, this.t(TEXT10.addALabel), 1));
+      rows.push(row(this.t(TEXT10.style), ...this.textStyling(b, has)));
       if (LINE_LABEL_TYPES.has(type) && has("text.value")) {
         const level = LEVEL_LINE_TYPES.has(type);
         const defaultPlace = type === "hline" ? void 0 : type === "hray" ? "start" : "middle";
         const place = row(
-          this.t(TEXT9.place),
-          this.seg(b, this.t(TEXT9.positionAlongTheLine), [
-            { value: "start", html: this.t(level ? TEXT9.left : TEXT9.start) },
-            { value: "middle", html: this.t(TEXT9.middle) },
-            { value: "end", html: this.t(level ? TEXT9.right : TEXT9.end) }
+          this.t(TEXT10.place),
+          this.seg(b, this.t(TEXT10.positionAlongTheLine), [
+            { value: "start", html: this.t(level ? TEXT10.left : TEXT10.start) },
+            { value: "middle", html: this.t(TEXT10.middle) },
+            { value: "end", html: this.t(level ? TEXT10.right : TEXT10.end) }
           ], () => b.live().text?.place ?? defaultPlace, (v) => b.edit({ "text.place": v }), true)
         );
         const side = row(
-          this.t(TEXT9.side),
-          this.seg(b, this.t(TEXT9.sideOfTheLine), [
-            { value: "above", html: this.t(TEXT9.above) },
-            { value: "below", html: this.t(TEXT9.below) }
+          this.t(TEXT10.side),
+          this.seg(b, this.t(TEXT10.sideOfTheLine), [
+            { value: "above", html: this.t(TEXT10.above) },
+            { value: "below", html: this.t(TEXT10.below) }
           ], () => b.live().text?.side ?? "above", (v) => b.edit({ "text.side": v }), true)
         );
         b.watch(() => place.hidden = side.hidden = words() === "");
@@ -30222,7 +31662,7 @@ var DrawingSettingsPanel = class {
   }
   textStyling(b, has) {
     const out = [];
-    if (has("text.color")) out.push(this.swatch(b, this.t(TEXT9.textColor), () => b.live().text?.color || this.theme.textColor, "text.color"));
+    if (has("text.color")) out.push(this.swatch(b, this.t(TEXT10.textColor), () => b.live().text?.color || this.theme.textColor, "text.color"));
     if (has("text.size")) {
       const sel = field.buildFieldControl({
         kind: "select",
@@ -30236,8 +31676,8 @@ var DrawingSettingsPanel = class {
       out.push(sel.el);
     }
     const flags = [];
-    if (has("text.bold")) flags.push(this.chip(b, "B", () => !!b.live().text?.bold, (on) => b.edit({ "text.bold": on }), this.t(TEXT9.bold)));
-    if (has("text.italic")) flags.push(this.chip(b, "I", () => !!b.live().text?.italic, (on) => b.edit({ "text.italic": on }), this.t(TEXT9.italic)));
+    if (has("text.bold")) flags.push(this.chip(b, "B", () => !!b.live().text?.bold, (on) => b.edit({ "text.bold": on }), this.t(TEXT10.bold)));
+    if (has("text.italic")) flags.push(this.chip(b, "I", () => !!b.live().text?.italic, (on) => b.edit({ "text.italic": on }), this.t(TEXT10.italic)));
     if (flags.length) out.push(chips(...flags));
     return out;
   }
@@ -30258,16 +31698,16 @@ var DrawingSettingsPanel = class {
     const summary = () => {
       const a = b.live().anchors;
       if (priced.length) return priced.map((i) => fmt(a[i]?.price ?? 0)).join(" → ");
-      const t11 = a[shown[0]]?.time;
-      return shown.length === 1 && t11 != null ? formatTimeStamp2(t11, this.env.timeZone(), this.env.chartBarMs()) : this.t(TEXT9.pointCount, { count: shown.length });
+      const t12 = a[shown[0]]?.time;
+      return shown.length === 1 && t12 != null ? formatTimeStamp2(t12, this.env.timeZone(), this.env.chartBarMs()) : this.t(TEXT10.pointCount, { count: shown.length });
     };
     return this.fold(
       b,
       "points",
-      this.t(TEXT9.points),
+      this.t(TEXT10.points),
       summary,
       () => shown.map((i, n) => {
-        const key = shown.length === 1 ? this.t(free(i) === "x" ? TEXT9.pointTime : TEXT9.pointPrice) : String.fromCharCode(65 + n);
+        const key = shown.length === 1 ? this.t(free(i) === "x" ? TEXT10.pointTime : TEXT10.pointPrice) : String.fromCharCode(65 + n);
         const line = document.createElement("div");
         line.className = "vela-dsp-pt";
         const k = document.createElement("span");
@@ -30280,7 +31720,7 @@ var DrawingSettingsPanel = class {
             value: shownPrice(d.anchors[i].price),
             fill: true,
             commit: "blur",
-            title: this.t(TEXT9.pointPriceTitle, { point: key }),
+            title: this.t(TEXT10.pointPriceTitle, { point: key }),
             onChange: (v) => b.edit({ [`anchors.${i}.price`]: v })
           });
           const input = ni.el.querySelector("input");
@@ -30291,13 +31731,13 @@ var DrawingSettingsPanel = class {
         } else {
           line.appendChild(document.createElement("span"));
         }
-        const t11 = document.createElement("span");
-        t11.className = "vela-dsp-pt-t";
+        const t12 = document.createElement("span");
+        t12.className = "vela-dsp-pt-t";
         b.watch(() => {
           const time = b.live().anchors[i]?.time;
-          t11.textContent = time != null ? formatTimeStamp2(time, this.env.timeZone(), this.env.chartBarMs()) : "";
+          t12.textContent = time != null ? formatTimeStamp2(time, this.env.timeZone(), this.env.chartBarMs()) : "";
         });
-        line.appendChild(t11);
+        line.appendChild(t12);
         return line;
       })
     );
@@ -30311,25 +31751,25 @@ var DrawingSettingsPanel = class {
     const here = timeframeBandOf(this.env.chartBarMs());
     const summary = () => {
       const s = bands();
-      if (!s) return this.t(TEXT9.allTimeframes);
-      if (mode() === "intraday") return this.t(TEXT9.intraday);
-      if (mode() === "higher") return this.t(TEXT9.n1HAndUp);
-      if (s.length === 0) return this.t(TEXT9.nowhere);
+      if (!s) return this.t(TEXT10.allTimeframes);
+      if (mode() === "intraday") return this.t(TEXT10.intraday);
+      if (mode() === "higher") return this.t(TEXT10.n1HAndUp);
+      if (s.length === 0) return this.t(TEXT10.nowhere);
       return s.map((k) => {
-        const band = TIMEFRAME_BANDS.find((t11) => t11.key === k);
+        const band = TIMEFRAME_BANDS.find((t12) => t12.key === k);
         return band ? this.t(band.label) : k;
       }).join(", ");
     };
-    return this.fold(b, "show", this.t(TEXT9.showOn), summary, () => {
+    return this.fold(b, "show", this.t(TEXT10.showOn), summary, () => {
       const set = (next) => b.edit({ showOn: next });
       const pick = this.seg(
         b,
-        this.t(TEXT9.showOn),
+        this.t(TEXT10.showOn),
         [
-          { value: "all", html: this.t(TEXT9.all) },
-          { value: "intraday", html: this.t(TEXT9.intraday) },
-          { value: "higher", html: this.t(TEXT9.n1HAndUp) },
-          { value: "custom", html: this.t(TEXT9.custom) }
+          { value: "all", html: this.t(TEXT10.all) },
+          { value: "intraday", html: this.t(TEXT10.intraday) },
+          { value: "higher", html: this.t(TEXT10.n1HAndUp) },
+          { value: "custom", html: this.t(TEXT10.custom) }
         ],
         mode,
         (v) => {
@@ -30337,7 +31777,7 @@ var DrawingSettingsPanel = class {
           if (v === "all") set(void 0);
           else if (v === "intraday") set([...INTRADAY]);
           else if (v === "higher") set([...HIGHER]);
-          else set([...bands() ?? TIMEFRAME_BANDS.map((t11) => t11.key)]);
+          else set([...bands() ?? TIMEFRAME_BANDS.map((t12) => t12.key)]);
         },
         true
       );
@@ -30349,13 +31789,13 @@ var DrawingSettingsPanel = class {
         btn.textContent = this.t(band.label);
         if (band.key === here) {
           btn.dataset.here = "";
-          btn.title = this.t(TEXT9.chartTimeframe);
+          btn.title = this.t(TEXT10.chartTimeframe);
         }
         btn.addEventListener("click", () => {
           const cur = new Set(bands() ?? []);
           if (cur.has(band.key)) cur.delete(band.key);
           else cur.add(band.key);
-          set(TIMEFRAME_BANDS.map((t11) => t11.key).filter((k) => cur.has(k)));
+          set(TIMEFRAME_BANDS.map((t12) => t12.key).filter((k) => cur.has(k)));
         });
         b.watch(() => btn.setAttribute("aria-pressed", String(bands()?.includes(band.key) ?? true)));
         grid.appendChild(btn);
@@ -30367,7 +31807,7 @@ var DrawingSettingsPanel = class {
         const s = bands();
         const hidden = s != null && here != null && !s.includes(here);
         note.hidden = !hidden;
-        note.textContent = s?.length === 0 ? this.t(TEXT9.hiddenOnEveryTimeframe) : this.t(TEXT9.hiddenOnThisTimeframe);
+        note.textContent = s?.length === 0 ? this.t(TEXT10.hiddenOnEveryTimeframe) : this.t(TEXT10.hiddenOnThisTimeframe);
       });
       return [pick, grid, note];
     });
@@ -30387,10 +31827,10 @@ var DrawingSettingsPanel = class {
     chev.innerHTML = CHEVRON_DOWN;
     btn.append(label, chev);
     const refresh = () => {
-      const match = toolStyles(b.actions).filter((t11) => matchesTemplate(b.live(), t11.settings)).pop();
+      const match = toolStyles(b.actions).filter((t12) => matchesTemplate(b.live(), t12.settings)).pop();
       const name = match ? styleName(match, (m, v) => this.t(m, v)) : null;
-      label.textContent = name ?? this.t(TEXT9.style);
-      btn.title = name ? this.t(TEXT9.styleTitle, { name }) : this.t(STYLE_MENU_TEXT.styles);
+      label.textContent = name ?? this.t(TEXT10.style);
+      btn.title = name ? this.t(TEXT10.styleTitle, { name }) : this.t(STYLE_MENU_TEXT.styles);
     };
     btn.addEventListener("pointerdown", (e) => e.stopPropagation());
     btn.addEventListener("click", (e) => {
@@ -30431,15 +31871,15 @@ var DrawingSettingsPanel = class {
     const head = document.createElement("button");
     head.type = "button";
     head.className = "vela-dsp-fold-h";
-    const t11 = document.createElement("span");
-    t11.className = "vela-dsp-fold-t";
-    t11.textContent = title;
+    const t12 = document.createElement("span");
+    t12.className = "vela-dsp-fold-t";
+    t12.textContent = title;
     const s = document.createElement("span");
     s.className = "vela-dsp-fold-s";
     const chev = document.createElement("span");
     chev.className = "vela-dsp-chev";
-    chev.innerHTML = CHEVRON;
-    head.append(t11, s, chev);
+    chev.innerHTML = CHEVRON2;
+    head.append(t12, s, chev);
     const content = document.createElement("div");
     content.className = "vela-dsp-fold-b";
     let built = false;
@@ -30587,7 +32027,7 @@ var DrawingSettingsPanel = class {
         value: unit,
         fill: false,
         theme: this.theme,
-        title: this.t(TEXT9.unit, { field: title }),
+        title: this.t(TEXT10.unit, { field: title }),
         onChange: (v) => pick(v)
       });
       wrap2.appendChild(sel.el);
@@ -30631,7 +32071,7 @@ function button(label, primary, onClick) {
   return button$1.createButton({ text: label, variant: primary ? "default" : "outline", size: "sm", onClick }).el;
 }
 function sizeLabel(size) {
-  return TEXT_SIZE_OPTIONS.find((o) => o.value === (size ?? "normal"))?.label ?? TEXT9.normal;
+  return TEXT_SIZE_OPTIONS.find((o) => o.value === (size ?? "normal"))?.label ?? TEXT10.normal;
 }
 function readPath(d, path) {
   let cur = d;
@@ -30661,7 +32101,7 @@ function modeOf(showOn) {
   if (same(HIGHER)) return "higher";
   return "custom";
 }
-var TEXT10 = {
+var TEXT11 = {
   icon: msg("drawing.bar.icon", "Icon"),
   iconSize: msg("drawing.bar.iconSize", "Icon size"),
   lowerTimeframe: msg("drawing.bar.lowerTimeframe", "Lower timeframe"),
@@ -30771,14 +32211,14 @@ function distinctValues(drawings, read) {
 var BTN = 30;
 var ICON = 21;
 var STYLE_ID5 = "vela-drawing-popup-styles";
-var STYLE_REV3 = "4";
+var STYLE_REV4 = "4";
 function ensureStyles5() {
   if (typeof document === "undefined") return;
   const existing = document.getElementById(STYLE_ID5);
-  if (existing?.dataset.rev === STYLE_REV3) return;
+  if (existing?.dataset.rev === STYLE_REV4) return;
   const s = existing ?? document.createElement("style");
   s.id = STYLE_ID5;
-  s.dataset.rev = STYLE_REV3;
+  s.dataset.rev = STYLE_REV4;
   s.textContent = css.css`@layer vela.chrome {
 
 .vela-dpop-btn{background:transparent;color:${t.t.fg.muted};transition:background ${t.t.dur.fast} ease,color ${t.t.dur.fast} ease;}
@@ -30895,7 +32335,7 @@ var DrawingSettingsPopup = class {
     this.current = drawings.length === 1 ? { drawing, actions, anchor } : null;
     ensureStyles5();
     this.onClose = onClose ?? null;
-    const t11 = this.theme;
+    const t12 = this.theme;
     const multi = drawings.length > 1;
     const schema = drawing.schema();
     const paths = sharedPaths(drawings);
@@ -30905,15 +32345,15 @@ var DrawingSettingsPopup = class {
     const textOnBar = multi || schema.textIsContent === true || !paths.has("text.value");
     const el = document.createElement("div");
     el.className = "vela-dpop";
-    el.style.cssText = `position:absolute;z-index:22;background:${t11.background};border:1px solid var(--vela-border);border-radius:var(--vela-radius-lg);box-shadow:var(--vela-shadow);color:${t11.textColor};font:var(--vela-font-size-md) ${t11.fontFamily};display:flex;flex-direction:column;pointer-events:auto;overflow:hidden;`;
-    applyChromeTokens(el, t11);
+    el.style.cssText = `position:absolute;z-index:22;background:${t12.background};border:1px solid var(--vela-border);border-radius:var(--vela-radius-lg);box-shadow:var(--vela-shadow);color:${t12.textColor};font:var(--vela-font-size-md) ${t12.fontFamily};display:flex;flex-direction:column;pointer-events:auto;overflow:hidden;width:max-content;max-width:calc(100% - 8px);`;
+    applyChromeTokens(el, t12);
     el.addEventListener("pointerdown", (e) => {
-      const t12 = e.target;
-      if (t12?.closest(".vela-select-trigger, .vela-color-field")) return;
+      const t13 = e.target;
+      if (t13?.closest(".vela-select-trigger, .vela-color-field")) return;
       popover.closeOpenPopovers();
     });
     const bar = document.createElement("div");
-    bar.style.cssText = "display:flex;align-items:center;gap:2px;padding:4px;";
+    bar.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:4px;";
     bar.appendChild(this.dragHandle());
     if (!multi && actions.applyToolSettings) {
       bar.appendChild(this.stylesButton(actions));
@@ -30921,27 +32361,27 @@ var DrawingSettingsPopup = class {
     }
     if (paths.has("glyph")) {
       const cur = common((d) => d.glyph ?? GLYPH_OPTIONS[0]);
-      bar.appendChild(this.dropdown(this.t(TEXT10.icon), GLYPH_OPTIONS, cur, (g) => glyphIcon(g), (v) => actions.patch({ glyph: v })));
+      bar.appendChild(this.dropdown(this.t(TEXT11.icon), GLYPH_OPTIONS, cur, (g) => glyphIcon(g), (v) => actions.patch({ glyph: v })));
     }
     if (paths.has("size")) {
       const sz = common((d) => d.size ?? "normal");
-      bar.appendChild(this.dropdown(this.t(TEXT10.iconSize), STAMP_SIZE_OPTIONS, sz, (s) => stampSizeIcon(s), (v) => actions.patch({ size: v }), { label: (v) => this.sizeLabel(v) }));
+      bar.appendChild(this.dropdown(this.t(TEXT11.iconSize), STAMP_SIZE_OPTIONS, sz, (s) => stampSizeIcon(s), (v) => actions.patch({ size: v }), { label: (v) => this.sizeLabel(v) }));
     }
     if (paths.has("magnifier.timeframe") && every((d) => d instanceof Magnifier)) {
       const mag = (d) => d;
       const options = magnifierTimeframesBelow(this.chartBarMs());
       if (options.length > 0) {
         bar.appendChild(
-          this.dropdown(this.t(TEXT10.lowerTimeframe), options.map((o) => o.value), common((d) => mag(d).magnifier.timeframe), () => "", (v) => actions.patch({ "magnifier.timeframe": v }), {
+          this.dropdown(this.t(TEXT11.lowerTimeframe), options.map((o) => o.value), common((d) => mag(d).magnifier.timeframe), () => "", (v) => actions.patch({ "magnifier.timeframe": v }), {
             label: (v) => this.t(magnifierTimeframeLabel(String(v))),
             labelInTrigger: true
           })
         );
       }
-      bar.appendChild(swatch(this.t(TEXT10.upCandles), BUCKET_ICON, (d) => mag(d).magnifier.upColor || t11.upColor, "magnifier.upColor"));
-      bar.appendChild(swatch(this.t(TEXT10.downCandles), BUCKET_ICON, (d) => mag(d).magnifier.downColor || t11.downColor, "magnifier.downColor"));
+      bar.appendChild(swatch(this.t(TEXT11.upCandles), BUCKET_ICON, (d) => mag(d).magnifier.upColor || t12.upColor, "magnifier.upColor"));
+      bar.appendChild(swatch(this.t(TEXT11.downCandles), BUCKET_ICON, (d) => mag(d).magnifier.downColor || t12.downColor, "magnifier.downColor"));
     }
-    if (paths.has("style.lineColor")) bar.appendChild(swatch(this.t(TEXT10.lineColor), BRUSH_ICON, (d) => d.style.lineColor || (d instanceof Magnifier ? contrastColor(this.theme.background) : DEFAULT_DRAWING_COLOR), "style.lineColor"));
+    if (paths.has("style.lineColor")) bar.appendChild(swatch(this.t(TEXT11.lineColor), BRUSH_ICON, (d) => d.style.lineColor || (d instanceof Magnifier ? contrastColor(this.theme.background) : DEFAULT_DRAWING_COLOR), "style.lineColor"));
     if (paths.has("style.lineWidth")) {
       const widthField = (d) => d.schema().fields.find((f) => f.path === "style.lineWidth");
       const wf = widthField(drawing);
@@ -30951,54 +32391,54 @@ var DrawingSettingsPopup = class {
         return f?.kind === "number" && (f.min ?? 1) > 1;
       });
       if (markers && wf?.kind === "number") {
-        bar.appendChild(this.numberInput(this.t(TEXT10.lineWidth), width, wf.min ?? 1, wf.max ?? 60, wf.step ?? 1, (v) => actions.patch({ "style.lineWidth": v })));
+        bar.appendChild(this.numberInput(this.t(TEXT11.lineWidth), width, wf.min ?? 1, wf.max ?? 60, wf.step ?? 1, (v) => actions.patch({ "style.lineWidth": v })));
       } else {
-        bar.appendChild(this.dropdown(this.t(TEXT10.lineWidth), [1, 2, 3, 4], width, (w) => lineIcon(w, "solid"), (v) => actions.patch({ "style.lineWidth": v }), { label: (v) => `${v}px`, labelInTrigger: true }));
+        bar.appendChild(this.dropdown(this.t(TEXT11.lineWidth), [1, 2, 3, 4], width, (w) => lineIcon(w, "solid"), (v) => actions.patch({ "style.lineWidth": v }), { label: (v) => `${v}px`, labelInTrigger: true }));
       }
     }
-    if (paths.has("style.lineStyle")) bar.appendChild(this.dropdown(this.t(TEXT10.lineStyle), LINE_STYLE_OPTIONS.map((o) => o.value), common((d) => d.style.lineStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "style.lineStyle": v }), { label: (v) => this.styleLabel(v) }));
-    if (paths.has("style.fillColor")) bar.appendChild(swatch(this.t(TEXT10.fill), BUCKET_ICON, (d) => effectiveFillColor(d, this.theme) ?? d.style.fillColor ?? DEFAULT_DRAWING_COLOR, "style.fillColor"));
+    if (paths.has("style.lineStyle")) bar.appendChild(this.dropdown(this.t(TEXT11.lineStyle), LINE_STYLE_OPTIONS.map((o) => o.value), common((d) => d.style.lineStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "style.lineStyle": v }), { label: (v) => this.styleLabel(v) }));
+    if (paths.has("style.fillColor")) bar.appendChild(swatch(this.t(TEXT11.fill), BUCKET_ICON, (d) => effectiveFillColor(d, this.theme) ?? d.style.fillColor ?? DEFAULT_DRAWING_COLOR, "style.fillColor"));
     const isPosition = paths.has("riskPercent") && every((d) => d instanceof PositionTool);
     if (isPosition) {
       const pos = (d) => d;
-      bar.appendChild(swatch(this.t(TEXT10.profitZone), BUCKET_ICON, (d) => pos(d).profitColor, "profitColor"));
-      bar.appendChild(swatch(this.t(TEXT10.lossZone), BUCKET_ICON, (d) => pos(d).lossColor, "lossColor"));
+      bar.appendChild(swatch(this.t(TEXT11.profitZone), BUCKET_ICON, (d) => pos(d).profitColor, "profitColor"));
+      bar.appendChild(swatch(this.t(TEXT11.lossZone), BUCKET_ICON, (d) => pos(d).lossColor, "lossColor"));
     }
     const regOf = (d) => d.reg;
     if (paths.has("reg.midColor") && every((d) => regOf(d) != null)) {
       const reg = (d) => regOf(d);
       const styles = LINE_STYLE_OPTIONS.map((o) => o.value);
-      bar.appendChild(swatch(this.t(TEXT10.midlineColor), BRUSH_ICON, (d) => reg(d).midColor, "reg.midColor"));
-      bar.appendChild(this.dropdown(this.t(TEXT10.midlineStyle), styles, common((d) => reg(d).midStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.midStyle": v }), { label: (v) => this.styleLabel(v) }));
-      bar.appendChild(swatch(this.t(TEXT10.upperLineColor), BRUSH_ICON, (d) => reg(d).upperColor, "reg.upperColor"));
-      bar.appendChild(this.dropdown(this.t(TEXT10.upperLineStyle), styles, common((d) => reg(d).upperStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.upperStyle": v }), { label: (v) => this.styleLabel(v) }));
-      bar.appendChild(swatch(this.t(TEXT10.lowerLineColor), BRUSH_ICON, (d) => reg(d).lowerColor, "reg.lowerColor"));
-      bar.appendChild(this.dropdown(this.t(TEXT10.lowerLineStyle), styles, common((d) => reg(d).lowerStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.lowerStyle": v }), { label: (v) => this.styleLabel(v) }));
-      bar.appendChild(swatch(this.t(TEXT10.upperFill), BUCKET_ICON, (d) => reg(d).upperFill, "reg.upperFill"));
-      bar.appendChild(swatch(this.t(TEXT10.lowerFill), BUCKET_ICON, (d) => reg(d).lowerFill, "reg.lowerFill"));
-      bar.appendChild(this.toggle(this.t(TEXT10.showRSquared), R2_ICON, common((d) => reg(d).showR2), (v) => actions.patch({ "reg.showR2": v })));
+      bar.appendChild(swatch(this.t(TEXT11.midlineColor), BRUSH_ICON, (d) => reg(d).midColor, "reg.midColor"));
+      bar.appendChild(this.dropdown(this.t(TEXT11.midlineStyle), styles, common((d) => reg(d).midStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.midStyle": v }), { label: (v) => this.styleLabel(v) }));
+      bar.appendChild(swatch(this.t(TEXT11.upperLineColor), BRUSH_ICON, (d) => reg(d).upperColor, "reg.upperColor"));
+      bar.appendChild(this.dropdown(this.t(TEXT11.upperLineStyle), styles, common((d) => reg(d).upperStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.upperStyle": v }), { label: (v) => this.styleLabel(v) }));
+      bar.appendChild(swatch(this.t(TEXT11.lowerLineColor), BRUSH_ICON, (d) => reg(d).lowerColor, "reg.lowerColor"));
+      bar.appendChild(this.dropdown(this.t(TEXT11.lowerLineStyle), styles, common((d) => reg(d).lowerStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "reg.lowerStyle": v }), { label: (v) => this.styleLabel(v) }));
+      bar.appendChild(swatch(this.t(TEXT11.upperFill), BUCKET_ICON, (d) => reg(d).upperFill, "reg.upperFill"));
+      bar.appendChild(swatch(this.t(TEXT11.lowerFill), BUCKET_ICON, (d) => reg(d).lowerFill, "reg.lowerFill"));
+      bar.appendChild(this.toggle(this.t(TEXT11.showRSquared), R2_ICON, common((d) => reg(d).showR2), (v) => actions.patch({ "reg.showR2": v })));
     }
     const vwapOf = (d) => d.vwap;
     if (paths.has("vwap.midColor") && every((d) => vwapOf(d) != null)) {
       const vwap2 = (d) => vwapOf(d);
       const styles = LINE_STYLE_OPTIONS.map((o) => o.value);
       const MULTS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
-      bar.appendChild(swatch(this.t(TEXT10.vwapColor), BRUSH_ICON, (d) => vwap2(d).midColor, "vwap.midColor"));
-      bar.appendChild(this.dropdown(this.t(TEXT10.vwapStyle), styles, common((d) => vwap2(d).midStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "vwap.midStyle": v }), { label: (v) => this.styleLabel(v) }));
+      bar.appendChild(swatch(this.t(TEXT11.vwapColor), BRUSH_ICON, (d) => vwap2(d).midColor, "vwap.midColor"));
+      bar.appendChild(this.dropdown(this.t(TEXT11.vwapStyle), styles, common((d) => vwap2(d).midStyle), (s) => lineIcon(2, s), (v) => actions.patch({ "vwap.midStyle": v }), { label: (v) => this.styleLabel(v) }));
       bar.appendChild(
-        this.dropdown(this.t(TEXT10.bandMultiplier), MULTS, common((d) => vwap2(d).multiplier), () => BANDS_ICON, (v) => actions.patch({ "vwap.multiplier": v }), {
+        this.dropdown(this.t(TEXT11.bandMultiplier), MULTS, common((d) => vwap2(d).multiplier), () => BANDS_ICON, (v) => actions.patch({ "vwap.multiplier": v }), {
           label: (v) => `${v}σ`,
           labelInTrigger: true
         })
       );
-      bar.appendChild(swatch(this.t(TEXT10.upperBandColor), BRUSH_ICON, (d) => vwap2(d).upperColor, "vwap.upperColor"));
-      bar.appendChild(swatch(this.t(TEXT10.lowerBandColor), BRUSH_ICON, (d) => vwap2(d).lowerColor, "vwap.lowerColor"));
-      bar.appendChild(swatch(this.t(TEXT10.bandFill), BUCKET_ICON, (d) => vwap2(d).bandFill, "vwap.bandFill"));
+      bar.appendChild(swatch(this.t(TEXT11.upperBandColor), BRUSH_ICON, (d) => vwap2(d).upperColor, "vwap.upperColor"));
+      bar.appendChild(swatch(this.t(TEXT11.lowerBandColor), BRUSH_ICON, (d) => vwap2(d).lowerColor, "vwap.lowerColor"));
+      bar.appendChild(swatch(this.t(TEXT11.bandFill), BUCKET_ICON, (d) => vwap2(d).bandFill, "vwap.bandFill"));
     }
     if (paths.has("maxCurvature")) {
       const cur = common((d) => d.maxCurvature ?? 24);
       bar.appendChild(
-        this.dropdown(this.t(TEXT10.maxCurvature), DEDEKIND_CURVATURE_OPTIONS, cur, () => DEDEKIND_ICON2, (v) => actions.patch({ maxCurvature: v }), {
+        this.dropdown(this.t(TEXT11.maxCurvature), DEDEKIND_CURVATURE_OPTIONS, cur, () => DEDEKIND_ICON2, (v) => actions.patch({ maxCurvature: v }), {
           label: (v) => `n=${v}`,
           labelInTrigger: true
         })
@@ -31007,7 +32447,7 @@ var DrawingSettingsPopup = class {
     if (paths.has("mach")) {
       const cur = common((d) => d.mach ?? 2);
       bar.appendChild(
-        this.dropdown(this.t(TEXT10.machNumber), MACH_NUMBER_OPTIONS, cur, () => SUPERSONIC_ICON2, (v) => actions.patch({ mach: v }), {
+        this.dropdown(this.t(TEXT11.machNumber), MACH_NUMBER_OPTIONS, cur, () => SUPERSONIC_ICON2, (v) => actions.patch({ mach: v }), {
           label: (v) => `M=${v}`,
           labelInTrigger: true
         })
@@ -31016,26 +32456,26 @@ var DrawingSettingsPopup = class {
     if (paths.has("waveCount")) {
       const cur = common((d) => d.waveCount ?? 6);
       bar.appendChild(
-        this.dropdown(this.t(TEXT10.waves), MACH_WAVE_COUNT_OPTIONS, cur, () => SONIC_ICON2, (v) => actions.patch({ waveCount: v }), {
+        this.dropdown(this.t(TEXT11.waves), MACH_WAVE_COUNT_OPTIONS, cur, () => SONIC_ICON2, (v) => actions.patch({ waveCount: v }), {
           label: (v) => `${v}`,
           labelInTrigger: true
         })
       );
     }
     const flags = (d) => d;
-    if (paths.has("showPrice")) bar.appendChild(this.toggle(this.t(TEXT10.showPrice), PRICE_DELTA_ICON, common((d) => flags(d).showPrice !== false), (v) => actions.patch({ showPrice: v })));
-    if (paths.has("showDate")) bar.appendChild(this.toggle(this.t(TEXT10.showDate), DATE_DELTA_ICON, common((d) => flags(d).showDate !== false), (v) => actions.patch({ showDate: v })));
-    if (paths.has("text.color") && textOnBar) bar.appendChild(swatch(this.t(TEXT10.textColor), TYPE_ICON, (d) => d.text?.color || t11.textColor, "text.color"));
-    if (paths.has("text.size") && textOnBar) bar.appendChild(this.dropdown(this.t(TEXT10.textSize), TEXT_SIZE_OPTIONS.map((o) => o.value), common((d) => d.text?.size ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ "text.size": v }), { label: (v) => this.sizeLabel(v) }));
+    if (paths.has("showPrice")) bar.appendChild(this.toggle(this.t(TEXT11.showPrice), PRICE_DELTA_ICON, common((d) => flags(d).showPrice !== false), (v) => actions.patch({ showPrice: v })));
+    if (paths.has("showDate")) bar.appendChild(this.toggle(this.t(TEXT11.showDate), DATE_DELTA_ICON, common((d) => flags(d).showDate !== false), (v) => actions.patch({ showDate: v })));
+    if (paths.has("text.color") && textOnBar) bar.appendChild(swatch(this.t(TEXT11.textColor), TYPE_ICON, (d) => d.text?.color || t12.textColor, "text.color"));
+    if (paths.has("text.size") && textOnBar) bar.appendChild(this.dropdown(this.t(TEXT11.textSize), TEXT_SIZE_OPTIONS.map((o) => o.value), common((d) => d.text?.size ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ "text.size": v }), { label: (v) => this.sizeLabel(v) }));
     const textField = !multi && paths.has("text.value");
-    if (paths.has("text.bold") && !textField) bar.appendChild(this.toggle(this.t(TEXT10.bold), BOLD_ICON, common((d) => !!d.text?.bold), (v) => actions.patch({ "text.bold": v })));
-    if (paths.has("text.italic") && !textField) bar.appendChild(this.toggle(this.t(TEXT10.italic), ITALIC_ICON, common((d) => !!d.text?.italic), (v) => actions.patch({ "text.italic": v })));
-    if (textField) bar.appendChild(this.iconBtn(this.t(TEXT10.text), TYPE_ICON, () => this.toggleTextPanel(drawing, actions, !textOnBar)));
+    if (paths.has("text.bold") && !textField) bar.appendChild(this.toggle(this.t(TEXT11.bold), BOLD_ICON, common((d) => !!d.text?.bold), (v) => actions.patch({ "text.bold": v })));
+    if (paths.has("text.italic") && !textField) bar.appendChild(this.toggle(this.t(TEXT11.italic), ITALIC_ICON, common((d) => !!d.text?.italic), (v) => actions.patch({ "text.italic": v })));
+    if (textField) bar.appendChild(this.iconBtn(this.t(TEXT11.text), TYPE_ICON, () => this.toggleTextPanel(drawing, actions, !textOnBar)));
     if (every((d) => d instanceof FibRatios)) {
       const fib = (d) => d;
       const sizes = TEXT_SIZE_OPTIONS.map((o) => o.value);
-      bar.appendChild(this.dropdown(this.t(TEXT10.numbersSize), sizes, common((d) => fib(d).numbersSize ?? "small"), (s) => numbersSizeIcon(s), (v) => actions.patch({ numbersSize: v }), { label: (v) => this.sizeLabel(v) }));
-      bar.appendChild(this.dropdown(this.t(TEXT10.labelSize), sizes, common((d) => fib(d).labelsSize ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ labelsSize: v }), { label: (v) => this.sizeLabel(v) }));
+      bar.appendChild(this.dropdown(this.t(TEXT11.numbersSize), sizes, common((d) => fib(d).numbersSize ?? "small"), (s) => numbersSizeIcon(s), (v) => actions.patch({ numbersSize: v }), { label: (v) => this.sizeLabel(v) }));
+      bar.appendChild(this.dropdown(this.t(TEXT11.labelSize), sizes, common((d) => fib(d).labelsSize ?? "normal"), (s) => labelSizeIcon(s), (v) => actions.patch({ labelsSize: v }), { label: (v) => this.sizeLabel(v) }));
     }
     for (const f of schema.fields) {
       if (!f.quick || !paths.has(f.path) || BAR_PATHS.has(f.path)) continue;
@@ -31044,22 +32484,25 @@ var DrawingSettingsPopup = class {
       control.dataset.quick = f.path;
       bar.appendChild(control);
     }
-    bar.appendChild(this.divider());
+    const trailing = document.createElement("div");
+    trailing.style.cssText = "display:flex;flex-wrap:nowrap;align-items:center;gap:2px;";
+    trailing.appendChild(this.divider());
     if (!multi) {
       for (const extra of actions.extras?.() ?? []) {
         if (!extra.toolbar) continue;
         const b = this.iconBtn(extra.label, icons.icon(extra.icon), () => extra.run());
         b.setAttribute("aria-label", extra.label);
         b.dataset.drawingAction = extra.id;
-        bar.appendChild(b);
+        trailing.appendChild(b);
       }
     }
-    if (!multi) bar.appendChild(this.iconBtn(this.t(TEXT10.settings), GEAR_ICON, () => this.openPanel()));
-    bar.appendChild(this.toggle(this.t(TEXT10.lock), LOCK_ICON, common((d) => d.locked), (v) => actions.setLocked(v), UNLOCK_ICON));
-    const del = this.iconBtn(this.t(TEXT10.delete), TRASH_ICON, () => actions.remove());
+    if (!multi) trailing.appendChild(this.iconBtn(this.t(TEXT11.settings), GEAR_ICON, () => this.openPanel()));
+    trailing.appendChild(this.toggle(this.t(TEXT11.lock), LOCK_ICON, common((d) => d.locked), (v) => actions.setLocked(v), UNLOCK_ICON));
+    const del = this.iconBtn(this.t(TEXT11.delete), TRASH_ICON, () => actions.remove());
     del.style.color = "var(--vela-danger)";
-    bar.appendChild(del);
-    bar.appendChild(this.kebabButton(actions, multi));
+    trailing.appendChild(del);
+    trailing.appendChild(this.kebabButton(actions, multi));
+    bar.appendChild(trailing);
     el.append(bar);
     this.host.appendChild(el);
     this.el = el;
@@ -31115,7 +32558,7 @@ var DrawingSettingsPopup = class {
       size: "sm",
       autoGrow: true,
       maxLines: 4,
-      placeholder: this.t(TEXT10.label),
+      placeholder: this.t(TEXT11.label),
       onChange: (v) => {
         actions.patch({ "text.value": v });
         this.reposition();
@@ -31139,13 +32582,13 @@ var DrawingSettingsPopup = class {
     tools.style.cssText = `display:flex;align-items:center;justify-content:flex-start;gap:0;transform:scale(0.8);transform-origin:left center;`;
     if (withColorAndSize) {
       tools.append(
-        this.colorButton(this.t(TEXT10.textColor), TYPE_ICON, text?.color || this.theme.textColor, (v) => actions.patch({ "text.color": v }), 14),
-        this.dropdown(this.t(TEXT10.textSize), TEXT_SIZE_OPTIONS.map((o) => o.value), text?.size ?? "normal", (s) => sizeIcon(s), (v) => actions.patch({ "text.size": v }), { label: (v) => this.sizeLabel(v) })
+        this.colorButton(this.t(TEXT11.textColor), TYPE_ICON, text?.color || this.theme.textColor, (v) => actions.patch({ "text.color": v }), 14),
+        this.dropdown(this.t(TEXT11.textSize), TEXT_SIZE_OPTIONS.map((o) => o.value), text?.size ?? "normal", (s) => sizeIcon(s), (v) => actions.patch({ "text.size": v }), { label: (v) => this.sizeLabel(v) })
       );
     }
     tools.append(
-      this.toggle(this.t(TEXT10.bold), BOLD_ICON, !!text?.bold, (v) => actions.patch({ "text.bold": v })),
-      this.toggle(this.t(TEXT10.italic), ITALIC_ICON, !!text?.italic, (v) => actions.patch({ "text.italic": v }))
+      this.toggle(this.t(TEXT11.bold), BOLD_ICON, !!text?.bold, (v) => actions.patch({ "text.bold": v })),
+      this.toggle(this.t(TEXT11.italic), ITALIC_ICON, !!text?.italic, (v) => actions.patch({ "text.italic": v }))
     );
     panel.append(ta.el, tools);
     this.el?.appendChild(panel);
@@ -31309,7 +32752,7 @@ var DrawingSettingsPopup = class {
    *  host-contributed menu actions. Those act on one drawing, so a multi-selection has
    *  none, and they are read each time the menu opens. */
   kebabButton(actions, multi) {
-    const b = this.base(this.t(TEXT10.more));
+    const b = this.base(this.t(TEXT11.more));
     b.innerHTML = sized(KEBAB_ICON);
     b.addEventListener("pointerdown", (e) => e.stopPropagation());
     b.addEventListener("click", (e) => {
@@ -31319,10 +32762,10 @@ var DrawingSettingsPopup = class {
         return;
       }
       this.openActionMenu(b, [
-        { icon: CLONE_ICON, label: this.t(TEXT10.duplicate), onClick: () => actions.duplicate() },
-        { icon: FRONT_ICON, label: this.t(TEXT10.bringToFront), onClick: () => actions.reorder("front") },
-        { icon: BACK_ICON, label: this.t(TEXT10.sendToBack), onClick: () => actions.reorder("back") },
-        { icon: RESET_ICON, label: this.t(TEXT10.resetSettings), onClick: () => actions.resetSettings() },
+        { icon: CLONE_ICON, label: this.t(TEXT11.duplicate), onClick: () => actions.duplicate() },
+        { icon: FRONT_ICON, label: this.t(TEXT11.bringToFront), onClick: () => actions.reorder("front") },
+        { icon: BACK_ICON, label: this.t(TEXT11.sendToBack), onClick: () => actions.reorder("back") },
+        { icon: RESET_ICON, label: this.t(TEXT11.resetSettings), onClick: () => actions.resetSettings() },
         ...(multi ? [] : actions.extras?.() ?? []).filter((extra) => extra.menu).map((extra) => ({ icon: icons.icon(extra.icon), label: extra.label, action: extra.id, onClick: () => extra.run() }))
       ]);
     });
@@ -31331,11 +32774,11 @@ var DrawingSettingsPopup = class {
   /** Host-anchored floating shell (stays inside the chart). Content is filled after
    *  construction so `fill` can close over the live `Popover` without hitting TDZ. */
   hostFloat(anchor, opts) {
-    const t11 = this.theme;
+    const t12 = this.theme;
     const pop = new popover.Popover({
       trigger: anchor,
       host: this.host,
-      theme: t11,
+      theme: t12,
       position: "absolute",
       collisionBoundary: this.host,
       boundaryInset: 4,
@@ -31357,7 +32800,7 @@ var DrawingSettingsPopup = class {
       }
     });
     const el = pop.el;
-    el.style.background = t11.background;
+    el.style.background = t12.background;
     el.style.border = "1px solid var(--vela-border)";
     el.style.borderRadius = "var(--vela-radius-lg)";
     el.style.boxShadow = "var(--vela-shadow)";
@@ -31365,8 +32808,8 @@ var DrawingSettingsPopup = class {
     el.style.display = "flex";
     el.style.flexDirection = "column";
     el.style.gap = "1px";
-    el.style.color = t11.textColor;
-    el.style.font = `var(--vela-font-size-md) ${t11.fontFamily}`;
+    el.style.color = t12.textColor;
+    el.style.font = `var(--vela-font-size-md) ${t12.fontFamily}`;
     el.style.pointerEvents = "auto";
     opts.fill(el, pop);
     pop.show();
@@ -31393,7 +32836,7 @@ var DrawingSettingsPopup = class {
         if (options.length === 0) {
           const note = document.createElement("div");
           note.style.cssText = "padding:6px 10px;opacity:0.65;white-space:nowrap;";
-          note.textContent = this.t(TEXT10.noLowerTimeframeAvailable);
+          note.textContent = this.t(TEXT11.noLowerTimeframeAvailable);
           menu.appendChild(note);
           return;
         }
@@ -31455,10 +32898,10 @@ var DrawingSettingsPopup = class {
       this.hideTip();
       return;
     }
-    const t11 = this.theme;
+    const t12 = this.theme;
     if (!this.tipEl) {
       const tp = document.createElement("div");
-      tp.style.cssText = `position:absolute;z-index:27;pointer-events:none;white-space:nowrap;background:${t11.textColor};color:${t11.background};padding:3px 7px;border-radius:5px;font:var(--vela-font-size-sm) ${t11.fontFamily};box-shadow:var(--vela-shadow);`;
+      tp.style.cssText = `position:absolute;z-index:27;pointer-events:none;white-space:nowrap;background:${t12.textColor};color:${t12.background};padding:3px 7px;border-radius:5px;font:var(--vela-font-size-sm) ${t12.fontFamily};box-shadow:var(--vela-shadow);`;
       this.host.appendChild(tp);
       this.tipEl = tp;
     }
@@ -31712,7 +33155,7 @@ var DrawingSettingsPopup = class {
   /** A floating RGB picker + opacity slider anchored to a color swatch — emits `#RRGGBB(AA)`.
    *  `used` (a mixed swatch's colors) leads the picker as one-click unify shortcuts. */
   openColorPopover(anchor, color, used, onChange) {
-    const t11 = this.theme;
+    const t12 = this.theme;
     this.colorPop = this.hostFloat(anchor, {
       zIndex: 25,
       padding: "10px",
@@ -31721,7 +33164,7 @@ var DrawingSettingsPopup = class {
           const row2 = document.createElement("div");
           row2.style.cssText = "display:flex;align-items:center;gap:6px;padding-bottom:9px;border-bottom:1px solid var(--vela-border);";
           const lbl = document.createElement("span");
-          lbl.textContent = this.t(TEXT10.inUse);
+          lbl.textContent = this.t(TEXT11.inUse);
           lbl.style.cssText = "font:var(--vela-font-size-sm) inherit;opacity:0.7;margin-right:2px;";
           row2.appendChild(lbl);
           for (const c of used) {
@@ -31738,7 +33181,7 @@ var DrawingSettingsPopup = class {
           }
           el.appendChild(row2);
         }
-        el.appendChild(colorPicker.buildColorPicker(color, t11, onChange, { i18n: this.i18n?.() ?? null }));
+        el.appendChild(colorPicker.buildColorPicker(color, t12, onChange, { i18n: this.i18n?.() ?? null }));
       }
     });
     this.colorOwner = anchor;
@@ -31814,7 +33257,7 @@ function capitalize(s) {
 function sized(svg, size = ICON) {
   return svg.replace("<svg ", `<svg width="${size}" height="${size}" `);
 }
-var TEXT11 = {
+var TEXT12 = {
   cursor: msg("drawing.toolbar.cursor", "Cursor"),
   measure: msg("drawing.toolbar.measure", "Measure"),
   eraser: msg("drawing.toolbar.eraser", "Eraser (click/drag to delete)"),
@@ -31929,12 +33372,12 @@ var DrawingToolbar = class {
    *  hover/active state without per-frame JS — and so a workspace can dock the bar outside a
    *  chart container and still resolve them. */
   styleRoot() {
-    const t11 = this.theme;
-    applyChromeTokens(this.root, t11);
+    const t12 = this.theme;
+    applyChromeTokens(this.root, t12);
     const width = this.collapsed ? TOOLBAR_COLLAPSED_WIDTH : this.width;
     this.root.dataset.collapsed = this.collapsed ? "1" : "";
     const placement = this.dock === "absolute" ? `position:absolute;left:0;top:0;height:100%;width:${width}px;z-index:21;` : `position:relative;height:100%;width:${width}px;flex:none;`;
-    this.root.style.cssText = placement + `display:${this.visible ? "flex" : "none"};flex-direction:column;gap:4px;padding:6px 0;box-sizing:border-box;background:${t11.background};border-right:1px solid ${this.borderColor};color:var(--vela-fg-muted);pointer-events:auto;overflow-y:auto;overflow-x:hidden;`;
+    this.root.style.cssText = placement + `display:${this.visible ? "flex" : "none"};flex-direction:column;gap:4px;padding:6px 0;box-sizing:border-box;background:${t12.background};border-right:1px solid ${this.borderColor};color:var(--vela-fg-muted);pointer-events:auto;overflow-y:auto;overflow-x:hidden;`;
   }
   setDefinition(def) {
     this.closeFlyout();
@@ -31960,7 +33403,7 @@ var DrawingToolbar = class {
   paintStar(el, type) {
     const on = this.favorites.has(type);
     el.classList.toggle("vela-fav", on);
-    el.setAttribute("aria-label", this.t(on ? TEXT11.removeFavorite : TEXT11.addFavorite));
+    el.setAttribute("aria-label", this.t(on ? TEXT12.removeFavorite : TEXT12.addFavorite));
     el.setAttribute("aria-pressed", on ? "true" : "false");
     el.innerHTML = sizedIcon(on ? STAR_FILLED_ICON : STAR_ICON);
   }
@@ -31971,7 +33414,7 @@ var DrawingToolbar = class {
   setActiveTool(type) {
     this.active = type;
     if (type) {
-      const group = this.def.groups.find((g) => g.tools.some((t11) => t11.type === type));
+      const group = this.def.groups.find((g) => g.tools.some((t12) => t12.type === type));
       if (group) {
         this.lastUsed.set(group.id, type);
         this.paintGroupIcon(group);
@@ -31997,7 +33440,7 @@ var DrawingToolbar = class {
     this.root.replaceChildren();
     this.groupCells.clear();
     this.groupIcons.clear();
-    this.cursorBtn = this.makeButton(CURSOR_ICON, this.t(TEXT11.cursor), () => this.onCursorClick());
+    this.cursorBtn = this.makeButton(CURSOR_ICON, this.t(TEXT12.cursor), () => this.onCursorClick());
     this.root.appendChild(this.cursorBtn);
     if (this.def.groups.length > 0) this.root.appendChild(this.divider());
     for (const g of this.def.groups) {
@@ -32006,18 +33449,18 @@ var DrawingToolbar = class {
       this.paintGroupIcon(g);
     }
     this.root.appendChild(this.divider());
-    this.measureBtn = this.makeButton(RULER_ICON, this.t(TEXT11.measure), () => this.onMeasure());
+    this.measureBtn = this.makeButton(RULER_ICON, this.t(TEXT12.measure), () => this.onMeasure());
     this.root.appendChild(this.measureBtn);
-    this.eraserBtn = this.makeButton(ERASER_ICON, this.t(TEXT11.eraser), () => this.onEraser());
+    this.eraserBtn = this.makeButton(ERASER_ICON, this.t(TEXT12.eraser), () => this.onEraser());
     this.root.appendChild(this.eraserBtn);
     this.root.appendChild(this.makeMagnetCell());
-    this.stayBtn = this.makeButton(STAY_ICON, this.t(TEXT11.stay), () => this.toggleStay());
+    this.stayBtn = this.makeButton(STAY_ICON, this.t(TEXT12.stay), () => this.toggleStay());
     this.root.appendChild(this.stayBtn);
     if (this.onDrawingsSync) {
-      this.syncBtn = this.makeButton(SYNC_ICON, this.t(TEXT11.sync), () => this.toggleDrawingsSync());
+      this.syncBtn = this.makeButton(SYNC_ICON, this.t(TEXT12.sync), () => this.toggleDrawingsSync());
       this.root.appendChild(this.syncBtn);
     }
-    this.collapseBtn = this.makeButton(COLLAPSE_ICON, this.t(TEXT11.collapse), () => this.toggleCollapsed());
+    this.collapseBtn = this.makeButton(COLLAPSE_ICON, this.t(TEXT12.collapse), () => this.toggleCollapsed());
     this.collapseBtn.classList.add("vela-dtb-collapse");
     this.root.appendChild(this.collapseBtn);
     this.paintMeasure();
@@ -32040,7 +33483,7 @@ var DrawingToolbar = class {
   paintCollapse() {
     const b = this.collapseBtn;
     if (!b) return;
-    const label = this.t(this.collapsed ? TEXT11.expand : TEXT11.collapse);
+    const label = this.t(this.collapsed ? TEXT12.expand : TEXT12.collapse);
     b.innerHTML = hitHtml(this.collapsed ? EXPAND_ICON : COLLAPSE_ICON, 12);
     b.setAttribute("aria-label", label);
     this.tipText.set(b, label);
@@ -32066,7 +33509,7 @@ var DrawingToolbar = class {
       arrow = document.createElement("button");
       arrow.type = "button";
       arrow.className = "vela-dtb-arrow";
-      arrow.setAttribute("aria-label", this.t(TEXT11.more, { tool: label }));
+      arrow.setAttribute("aria-label", this.t(TEXT12.more, { tool: label }));
       arrow.innerHTML = arrowHitHtml(ARROW_ICON2);
       arrow.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -32093,7 +33536,7 @@ var DrawingToolbar = class {
     return cell;
   }
   makeMagnetCell() {
-    const { cell, icon: icon2 } = this.makeCell(this.t(TEXT11.magnetSnap), {
+    const { cell, icon: icon2 } = this.makeCell(this.t(TEXT12.magnetSnap), {
       iconSvg: MAGNET_ICON,
       multi: true,
       onIcon: () => this.toggleMagnet(),
@@ -32125,7 +33568,7 @@ var DrawingToolbar = class {
    *  listed, else its first. */
   toolOf(group) {
     const type = this.lastUsed.get(group.id);
-    return group.tools.find((t11) => t11.type === type) ?? group.tools[0];
+    return group.tools.find((t12) => t12.type === type) ?? group.tools[0];
   }
   /** Clicking the chevron toggles the group's flyout (same group → close; another → switch). */
   onArrowClick(group) {
@@ -32183,7 +33626,7 @@ var DrawingToolbar = class {
     const cell = this.magnetCell;
     const icon2 = this.magnetIcon;
     if (!cell || !icon2) return;
-    this.tipText.set(cell, this.t(this.magnetMode === "off" ? TEXT11.magnetOff : this.magnetMode === "weak" ? TEXT11.magnetWeak : TEXT11.magnetStrong));
+    this.tipText.set(cell, this.t(this.magnetMode === "off" ? TEXT12.magnetOff : this.magnetMode === "weak" ? TEXT12.magnetWeak : TEXT12.magnetStrong));
     const on = this.magnetMode !== "off";
     cell.dataset.active = on ? "1" : "";
     icon2.style.opacity = on ? "1" : "0.5";
@@ -32226,7 +33669,7 @@ var DrawingToolbar = class {
   /** Create the positioned flyout panel anchored to a cell, register it as open, and start the
    *  outside-dismiss. Callers fill it with items. */
   beginFlyout(ownerId, cell) {
-    const t11 = this.theme;
+    const t12 = this.theme;
     const back = this.exitingFlyouts.get(ownerId);
     if (back) {
       this.exitingFlyouts.delete(ownerId);
@@ -32236,7 +33679,7 @@ var DrawingToolbar = class {
     const fly = back?.fly ?? document.createElement("div");
     fly.className = "vela-dtb-flyout";
     fly.style.cssText = `position:absolute;z-index:23;display:flex;flex-direction:column;gap:2px;padding:4px;border-radius:var(--vela-radius-md);background:var(--vela-surface);border:1px solid ${this.borderOverride ?? "var(--vela-border-strong)"};box-shadow:var(--vela-shadow);pointer-events:auto;overflow-y:auto;overscroll-behavior:contain;`;
-    applyChromeTokens(fly, t11);
+    applyChromeTokens(fly, t12);
     this.host.appendChild(fly);
     const r = cell.getBoundingClientRect();
     const rootR = this.root.getBoundingClientRect();
@@ -32305,11 +33748,11 @@ var DrawingToolbar = class {
     const cell = this.magnetCell;
     if (!cell) return;
     const fly = this.beginFlyout(MAGNET_ID, cell);
-    fly.appendChild(this.flyoutHeader(this.t(TEXT11.magnet)));
+    fly.appendChild(this.flyoutHeader(this.t(TEXT12.magnet)));
     const modes = [
-      ["off", TEXT11.off],
-      ["weak", TEXT11.weak],
-      ["strong", TEXT11.strong]
+      ["off", TEXT12.off],
+      ["weak", TEXT12.weak],
+      ["strong", TEXT12.strong]
     ];
     for (const [mode, label] of modes) {
       fly.appendChild(
@@ -32326,10 +33769,10 @@ var DrawingToolbar = class {
     surfaceEvents.announceSurface(fly, true, "menu", cell);
   }
   flyoutHeader(text) {
-    const t11 = this.theme;
+    const t12 = this.theme;
     const header = document.createElement("div");
     header.textContent = upperCase(text, this.i18n?.().locale);
-    header.style.cssText = `padding:6px 12px 2px 8px;font:var(--vela-font-size-sm) ${t11.fontFamily};font-weight:600;letter-spacing:0.04em;color:var(--vela-fg-muted);user-select:none;`;
+    header.style.cssText = `padding:6px 12px 2px 8px;font:var(--vela-font-size-sm) ${t12.fontFamily};font-weight:600;letter-spacing:0.04em;color:var(--vela-fg-muted);user-select:none;`;
     return header;
   }
   flyoutSeparator() {
@@ -32341,14 +33784,14 @@ var DrawingToolbar = class {
    *  selected entry, an optional shortcut hint, and — at the far right — the favorite star (tool
    *  rows). Hover tint is CSS (`.vela-dtb-item:hover`), so navigating the menu stays smooth. */
   makeFlyoutItem(opts) {
-    const t11 = this.theme;
+    const t12 = this.theme;
     const item = document.createElement("button");
     item.type = "button";
     item.className = "vela-dtb-item";
     item.setAttribute("aria-label", opts.label);
     const badged = opts.badge === true || !!opts.icon;
     const box = badged ? "gap:10px;padding:4px 10px 4px 6px;" : "gap:8px;padding:5px 10px 5px 8px;";
-    item.style.cssText = `display:flex;align-items:center;${box}cursor:pointer;color:${t11.textColor};border-radius:var(--vela-radius-sm);font:13px ${t11.fontFamily};white-space:nowrap;min-width:148px;`;
+    item.style.cssText = `display:flex;align-items:center;${box}cursor:pointer;color:${t12.textColor};border-radius:var(--vela-radius-sm);font:13px ${t12.fontFamily};white-space:nowrap;min-width:148px;`;
     if (opts.selected) item.dataset.selected = "1";
     if (opts.action) item.dataset.action = opts.action;
     if (badged) {
@@ -32369,7 +33812,7 @@ var DrawingToolbar = class {
       const hint = document.createElement("span");
       hint.className = "vela-dtb-hint";
       hint.textContent = opts.shortcut;
-      hint.style.cssText = `flex:none;font:var(--vela-font-size-md) ${t11.fontFamily};color:var(--vela-fg-muted);`;
+      hint.style.cssText = `flex:none;font:var(--vela-font-size-md) ${t12.fontFamily};color:var(--vela-fg-muted);`;
       item.appendChild(hint);
     }
     if (opts.favorite) {
@@ -32424,7 +33867,7 @@ var DrawingToolbar = class {
   /** Reconcile active tints from state (armed group / open flyout / cursor / modes). Active is a
    *  `data-active` attribute the stylesheet paints — no inline background, so hover never sticks. */
   highlight() {
-    const activeGroup = this.active ? this.def.groups.find((g) => g.tools.some((t11) => t11.type === this.active)) : null;
+    const activeGroup = this.active ? this.def.groups.find((g) => g.tools.some((t12) => t12.type === this.active)) : null;
     for (const [id, cell] of this.groupCells) {
       const on = id === activeGroup?.id;
       cell.dataset.active = on ? "1" : "";
@@ -32739,6 +34182,7 @@ function sliceKeyFor(zIndex, boundaries) {
   if (boundaries.length === 0 || zIndex > boundaries[boundaries.length - 1]) return null;
   return boundaries.find((b) => b >= zIndex);
 }
+var EMPTY_USER_SLICES = /* @__PURE__ */ new Map();
 var UserDrawingController = class {
   constructor(toolbarHost, overlayHost, canvas, deps) {
     this.toolbarHost = toolbarHost;
@@ -32746,6 +34190,8 @@ var UserDrawingController = class {
     this.canvas = canvas;
     this.deps = deps;
     this.ctx = null;
+    this.painted = false;
+    this.hasPriceTags = false;
     this.drawings = [];
     /** Ids painted on an interleave layer this frame — the top canvas paints only their handles. */
     this.sliced = /* @__PURE__ */ new Set();
@@ -32781,6 +34227,14 @@ var UserDrawingController = class {
     this.seriesGwUnsub = null;
     /** Last draft fingerprint reported upstream — gates the per-render emission to actual changes. */
     this.lastDraftKey = null;
+    /** Last drag fingerprint reported upstream (null: no drag reported), and the frame that
+     *  will report the drag's next shape. */
+    this.lastDragKey = null;
+    this.dragFrame = null;
+    /** The drawings as the core last pushed them, and the ids shown in another chart's drag
+     *  shape instead (drawings sync) — the records those go back to. */
+    this.storeDocs = [];
+    this.externalDragIds = /* @__PURE__ */ new Set();
     // Transient ruler — not a persistent drawing. It reads the live projector lazily
     // (never during construction), so its ends stay on their time and price as the chart moves.
     this.measure = new MeasureOverlay(() => this.deps.projector());
@@ -32828,7 +34282,6 @@ var UserDrawingController = class {
       if (pressed && this.selectedIds.has(pressed)) return;
       this.clearSelection();
     };
-    this.ctx = canvas.getContext("2d");
     this.popup = new DrawingSettingsPopup(overlayHost, deps.theme(), {
       chartBarMs: () => deps.chartBarMs(),
       timeZone: () => deps.timeZone?.() ?? "UTC",
@@ -32909,12 +34362,12 @@ var UserDrawingController = class {
     const candleY = proj.yOf(candle.price, paneId);
     let best = candle;
     let bestDist = snapped && candleY != null ? Math.hypot(proj.xOf(candle.time) - cx, candleY - cy) : Infinity;
-    for (const t11 of targets) {
-      const y = t11.price !== void 0 ? proj.yOf(t11.price, paneId) : cy;
+    for (const t12 of targets) {
+      const y = t12.price !== void 0 ? proj.yOf(t12.price, paneId) : cy;
       if (y == null) continue;
-      const dist = Math.hypot(t11.time !== void 0 ? proj.xOf(t11.time) - cx : 0, y - cy);
+      const dist = Math.hypot(t12.time !== void 0 ? proj.xOf(t12.time) - cx : 0, y - cy);
       if (!(dist <= SNAP_TARGET_PX) || !(dist < bestDist)) continue;
-      best = { time: t11.time ?? candle.time, price: t11.price ?? candle.price };
+      best = { time: t12.time ?? candle.time, price: t12.price ?? candle.price };
       bestDist = dist;
     }
     return best;
@@ -33030,7 +34483,29 @@ var UserDrawingController = class {
     this.externalGhost = doc ? deserializeDrawing(doc) : null;
     this.render();
   }
+  /** Core push: show drawings in another chart's drag shapes (`null`/`[]` puts them back). */
+  setExternalDrag(docs) {
+    const next = new Map((docs ?? []).map((doc) => [doc.id, doc]));
+    if (next.size === 0 && this.externalDragIds.size === 0) return;
+    const stored = new Map(this.storeDocs.map((doc) => [doc.id, doc]));
+    const shown = /* @__PURE__ */ new Set();
+    this.drawings = this.drawings.map((d) => {
+      const remote = next.get(d.id);
+      const doc = remote ?? (this.externalDragIds.has(d.id) ? stored.get(d.id) : void 0);
+      if (!doc) return d;
+      if (remote) shown.add(d.id);
+      const fresh = reviveDrawing(doc);
+      fresh.mount({ prev: d, invalidate: this.invalidate });
+      return fresh;
+    });
+    this.externalDragIds = shown;
+    this.invalidateSlices();
+    this.render();
+    this.deps.requestScaleUpdate();
+  }
   syncDrawings(docs) {
+    this.storeDocs = docs;
+    this.externalDragIds.clear();
     const prev2 = new Map(this.drawings.map((d) => [d.id, d]));
     this.drawings = docs.map((doc) => reviveDrawing(doc));
     for (const d of this.drawings) d.mount({ prev: prev2.get(d.id) ?? null, invalidate: this.invalidate });
@@ -33275,6 +34750,7 @@ var UserDrawingController = class {
       return;
     }
     this.interaction.move(x, y, snap, shift2);
+    this.noteDrag();
     this.updateHover(x, y, mod);
   }
   /** Track which drawing is hovered so its handles appear on hover (and only then). While
@@ -33332,6 +34808,7 @@ var UserDrawingController = class {
     }
     const dragged = this.interaction.isDragging() ? this.interaction.pressedId() : null;
     this.interaction.up(x, y);
+    this.noteDrag();
     if (dragged && this.selectedIds.has(dragged) && !this.popup.isOpen()) {
       if (this.selectedIds.size >= 2) this.openSettingsForSelection(this.selectionIds());
       else this.openSettingsById(dragged, x, y);
@@ -33394,13 +34871,13 @@ var UserDrawingController = class {
     if (!d) return;
     this.closeTextEditor();
     const initial = d.text?.value ?? "";
-    const css13 = this.inlineEditorCss(d, initial);
-    if (!css13) return;
+    const css14 = this.inlineEditorCss(d, initial);
+    if (!css14) return;
     const ta = document.createElement("textarea");
     ta.value = initial;
     ta.placeholder = this.t(TEXT_PLACEHOLDER);
     ta.spellcheck = false;
-    ta.style.cssText = css13;
+    ta.style.cssText = css14;
     const sync = () => {
       this.editedDrawing(id)?.applySettings({ "text.value": ta.value });
       this.render();
@@ -33486,9 +34963,13 @@ var UserDrawingController = class {
     const w = Math.ceil(this.measureTextWidth(lines, font)) + CARET_ROOM;
     return base + `left:${Math.round(anchor[0] + 2) - TEXT_FRAME_INSET}px;top:${Math.round(anchor[1] + 2 - (lh - fs) / 2) - TEXT_FRAME_RISE}px;width:${w + TEXT_FRAME_INSET * 2}px;height:${lines.length * lh + TEXT_FRAME_RISE * 2}px;padding:${TEXT_FRAME_RISE - EDITOR_BORDER}px ${TEXT_FRAME_INSET - EDITOR_BORDER}px;border:${EDITOR_BORDER}px solid ${color.withAlpha(theme.textColor, 0.3)};border-radius:4px;background:transparent;color:${text?.color ?? theme.textColor};font:${font};line-height:${lh}px;white-space:pre;`;
   }
+  /** Lazily acquire the drawings canvas 2D context so untouched charts allocate no backing store. */
+  context() {
+    return this.ctx ?? (this.ctx = this.canvas.getContext("2d"));
+  }
   /** Widest of `lines` at `font`, measured on the drawings canvas (transform-independent). */
   measureTextWidth(lines, font) {
-    const ctx = this.ctx;
+    const ctx = this.context();
     if (!ctx) return 120;
     const prev2 = ctx.font;
     ctx.font = font;
@@ -33501,8 +34982,8 @@ var UserDrawingController = class {
     const ed = this.textEditor;
     if (!ed) return;
     const d = this.editedDrawing(ed.id);
-    const css13 = d && this.inlineEditorCss(d, ed.el.value);
-    if (css13) ed.el.style.cssText = css13;
+    const css14 = d && this.inlineEditorCss(d, ed.el.value);
+    if (css14) ed.el.style.cssText = css14;
   }
   closeTextEditor() {
     const ed = this.textEditor;
@@ -33568,7 +35049,10 @@ var UserDrawingController = class {
         this.clearSelection();
         return true;
       }
-      if (this.interaction.cancel()) return true;
+      if (this.interaction.cancel()) {
+        this.noteDrag();
+        return true;
+      }
       if (this.measureMode) {
         this.withModeIntent(() => this.exitMeasure());
         return true;
@@ -33693,10 +35177,10 @@ var UserDrawingController = class {
   prepareSlices(paneIds) {
     this.sliced.clear();
     this.lastBounds = new Map(paneIds.map((id) => [id, this.deps.seriesBoundaries(id)]));
-    const out = /* @__PURE__ */ new Map();
-    const dpr = this.deps.dpr();
-    const proj = this.deps.projector();
-    const theme = this.deps.theme();
+    if (this.drawings.length === 0) {
+      if (this.sliceCache.size > 0) this.clearSliceCache();
+      return EMPTY_USER_SLICES;
+    }
     const buckets = /* @__PURE__ */ new Map();
     for (const d of this.onScreen()) {
       if (!d.visible || this.lifted.has(d.id)) continue;
@@ -33708,6 +35192,15 @@ var UserDrawingController = class {
       else buckets.set(key, { paneId: d.paneId, beforeZ, drawings: [d] });
       this.sliced.add(d.id);
     }
+    if (buckets.size === 0) {
+      if (this.sliceCache.size > 0) this.clearSliceCache();
+      return EMPTY_USER_SLICES;
+    }
+    const out = /* @__PURE__ */ new Map();
+    const dpr = this.deps.dpr();
+    const proj = this.deps.projector();
+    const theme = this.deps.theme();
+    this.deps.ensureCanvas?.();
     for (const [key, { paneId, beforeZ, drawings }] of buckets) {
       let canvas = this.sliceCache.get(key);
       if (!canvas) {
@@ -33734,21 +35227,68 @@ var UserDrawingController = class {
       slices.push({ beforeZ, canvas });
       out.set(paneId, slices);
     }
-    for (const key of [...this.sliceCache.keys()]) if (!buckets.has(key)) this.sliceCache.delete(key);
+    for (const [key, canvas] of [...this.sliceCache.entries()]) {
+      if (!buckets.has(key)) {
+        canvas.width = 0;
+        canvas.height = 0;
+        this.sliceCache.delete(key);
+      }
+    }
     for (const slices of out.values()) slices.sort((a, b) => a.beforeZ - b.beforeZ);
     return out;
+  }
+  /** Release cached interleave slice canvases without touching the top layer's painted flag. */
+  clearSliceCache() {
+    for (const canvas of this.sliceCache.values()) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    this.sliceCache.clear();
+  }
+  /** Release cached interleave slice canvases and mark the top layer clean (used on suspend). */
+  releaseSlices() {
+    this.clearSliceCache();
+    this.painted = false;
   }
   /** Repaint the TOP drawings layer (called every data frame + on internal changes): the
    *  drawings over the series stack, every selection handle (interleaved drawings' included,
    *  or a drawing sent under the candles could never show what you grabbed), and the
    *  transients — the placing ghost, anchor markers, the snap ring, the ruler. */
   render() {
-    const ctx = this.ctx;
+    const proj = this.deps.projector();
+    const shown = this.onScreen();
+    const clones = this.interaction.dragClones();
+    const ghost = this.interaction.ghost();
+    const step = this.interaction.placingStep();
+    const markers = this.interaction.placingMarkers(proj);
+    const m = this.interaction.snapMarker();
+    const marquee = this.interaction.marqueeRect();
+    this.layoutTextEditor();
+    this.emitDraft(ghost);
+    const hasContent = shown.length > 0 || clones !== null || ghost !== null || this.externalGhost !== null || step !== null || this.activeTool !== null || markers !== null || m !== null || this.measure.isActive() || marquee !== null || this.hoverTip !== null || this.textEditor !== null;
+    if (!hasContent) {
+      this.hasPriceTags = false;
+      if (this.painted) {
+        this.painted = false;
+        if (this.deps.releaseCanvas) {
+          this.deps.releaseCanvas();
+        } else if (this.ctx && this.canvas.width > 0 && this.canvas.height > 0) {
+          const dpr2 = this.deps.dpr();
+          beginPlotFrame(this.ctx, dpr2);
+          this.ctx.clearRect(0, 0, this.canvas.width / dpr2, this.canvas.height / dpr2);
+        }
+      } else {
+        this.deps.releaseCanvas?.();
+      }
+      return;
+    }
+    this.deps.ensureCanvas?.();
+    const ctx = this.context();
     if (!ctx) return;
+    this.painted = true;
     const dpr = this.deps.dpr();
     beginPlotFrame(ctx, dpr);
     ctx.clearRect(0, 0, this.canvas.width / dpr, this.canvas.height / dpr);
-    const proj = this.deps.projector();
     const edited = this.textEditor ? this.editedDrawing(this.textEditor.id) : null;
     const targets = {
       selected: this.selectedIds,
@@ -33760,47 +35300,50 @@ var UserDrawingController = class {
     this.painter.seriesLook = this.deps.seriesLook();
     this.painter.i18n = this.i18n();
     const onTop = (d) => !this.isInterleaved(d) || this.lifted.has(d.id);
-    const shown = this.onScreen();
     this.painter.paintAll(ctx, shown.filter(onTop), proj, this.deps.theme(), targets);
     const under = shown.filter((d) => !onTop(d));
     this.painter.paintFront(ctx, under, proj, this.deps.theme(), targets);
     this.painter.paintHighlights(ctx, under, proj, handleIdsFor(targets));
-    const clones = this.interaction.dragClones();
     if (clones) this.painter.paintAll(ctx, clones, proj, this.deps.theme(), { selected: new Set(clones.map((c) => c.id)) });
-    this.layoutTextEditor();
-    const ghost = this.interaction.ghost();
     if (ghost) this.painter.paintGhost(ctx, ghost, proj, this.deps.theme());
-    if (this.externalGhost) this.painter.paintGhost(ctx, this.externalGhost, proj, this.deps.theme());
-    this.emitDraft(ghost);
-    const step = this.interaction.placingStep();
+    if (this.externalGhost) this.painter.paintGhost(ctx, this.externalGhost, proj, this.deps.theme(), true);
     const stepHint = step ? step.draft.stepHint(step.index) : null;
     if (stepHint) this.painter.paintPlacementHint(ctx, this.t(stepHint), this.deps.theme(), proj.width, proj.height);
     else if (this.activeTool && !ghost) {
       const hint = getDrawingType(this.activeTool, this.i18n())?.placementHint;
       if (hint) this.painter.paintPlacementHint(ctx, hint, this.deps.theme(), proj.width, proj.height);
     }
-    const markers = this.interaction.placingMarkers(proj);
     if (markers) this.painter.paintHandles(ctx, markers);
-    const m = this.interaction.snapMarker();
     const my = m ? proj.yOf(m.point.price, m.paneId) : null;
     if (m && my != null) this.painter.paintSnapRing(ctx, proj.xOf(m.point.time), my, this.deps.theme());
     if (this.measure.isActive()) this.measure.paint(ctx, proj, this.deps.theme(), this.i18n());
-    const marquee = this.interaction.marqueeRect();
     if (marquee) this.painter.paintMarquee(ctx, marquee);
     const zone = this.deps.timeZone?.() ?? "UTC";
     const barMs = this.deps.chartBarMs();
-    this.painter.paintAxisTags(ctx, shown, proj, this.deps.theme(), (time) => formatTimeStamp2(time, zone, barMs, this.i18n().format), targets);
+    this.hasPriceTags = this.painter.paintAxisTags(ctx, shown, proj, this.deps.theme(), (time) => formatTimeStamp2(time, zone, barMs, this.i18n().format), targets, {
+      taken: this.deps.scaleChips ? (paneId) => this.deps.scaleChips(paneId) : void 0,
+      text: this.deps.scaleText ? (price, paneId) => this.deps.scaleText(price, paneId) : void 0
+    });
     if (this.hoverTip) this.painter.paintTip(ctx, this.hoverTip.text, this.hoverTip.x, this.hoverTip.y, this.deps.theme(), proj.width);
   }
   destroy() {
+    if (this.dragFrame != null) cancelAnimationFrame(this.dragFrame);
+    this.dragFrame = null;
     this.closeTextEditor();
     this.popup.destroy();
     this.toolbar.destroy();
+    for (const canvas of this.sliceCache.values()) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    this.sliceCache.clear();
     this.seriesGwUnsub?.();
     this.seriesGwUnsub = null;
     this.seriesGw = null;
     this.intentCb = null;
     this.drawings = [];
+    this.ctx = null;
+    this.painted = false;
   }
   /** Mark nothing as edited: close the popup + clear the selection (handles then follow hover). */
   clearSelection() {
@@ -33927,7 +35470,7 @@ var UserDrawingController = class {
       extras: () => this.drawingActions?.(id) ?? [],
       saveTemplate: (name) => {
         const d = live();
-        if (d) this.emit({ kind: "template-save", type: d.type, name, settings: captureToolDefaults(d) });
+        if (d) this.emit({ kind: "template-save", type: d.type, name, settings: captureToolTemplate(d) });
       },
       removeTemplate: (name) => this.emit({ kind: "template-remove", type: drawing.type, name }),
       applyToolSettings: (settings) => {
@@ -33972,6 +35515,39 @@ var UserDrawingController = class {
     if (key === this.lastDraftKey) return;
     this.lastDraftKey = key;
     this.intentCb?.({ kind: "draft", doc: ghost ? ghost.serialize() : null });
+  }
+  /** A pointer move, release or cancel may have changed a drag: report its end at once,
+   *  and its shapes on the next frame (one report per frame, however many moves). */
+  noteDrag() {
+    if (this.interaction.movingIds().size === 0) {
+      if (this.dragFrame != null) cancelAnimationFrame(this.dragFrame);
+      this.dragFrame = null;
+      this.flushDrag();
+      return;
+    }
+    if (this.dragFrame != null) return;
+    if (typeof requestAnimationFrame !== "function") {
+      this.flushDrag();
+      return;
+    }
+    this.dragFrame = requestAnimationFrame(() => {
+      this.dragFrame = null;
+      this.flushDrag();
+    });
+  }
+  /** Report the moving drawings' shapes upstream (`drag` intent), or `null` once nothing
+   *  moves — only when that differs from the last report. */
+  flushDrag() {
+    const moving = this.interaction.movingIds();
+    const docs = [];
+    for (const id of moving) {
+      const d = this.drawings.find((x) => x.id === id);
+      if (d) docs.push(d.serialize());
+    }
+    const key = docs.length ? JSON.stringify(docs) : null;
+    if (key === this.lastDragKey) return;
+    this.lastDragKey = key;
+    this.intentCb?.({ kind: "drag", docs: docs.length ? docs : null });
   }
   emit(i) {
     if (i.kind === "create") {
@@ -34021,13 +35597,13 @@ function fontPxOf(size) {
   if (typeof size === "number") return size > 0 ? size : SIZE_PX4.auto;
   return SIZE_PX4[size] ?? SIZE_PX4.auto;
 }
-function tableHasContent(t11) {
-  return t11.cells.some((row2) => row2?.some((c) => c != null && !c.merged));
+function tableHasContent(t12) {
+  return t12.cells.some((row2) => row2?.some((c) => c != null && !c.merged));
 }
-function mergeRenderPlan(t11) {
+function mergeRenderPlan(t12) {
   const span = /* @__PURE__ */ new Map();
   const omit = /* @__PURE__ */ new Set();
-  for (const m of t11.merges) {
+  for (const m of t12.merges) {
     span.set(`${m.startRow}:${m.startCol}`, { cs: m.endCol - m.startCol + 1, rs: m.endRow - m.startRow + 1 });
     for (let r = m.startRow; r <= m.endRow; r += 1) {
       for (let c = m.startCol; c <= m.endCol; c += 1) {
@@ -34035,9 +35611,9 @@ function mergeRenderPlan(t11) {
       }
     }
   }
-  for (let r = 0; r < t11.rows; r += 1) {
-    for (let c = 0; c < t11.columns; c += 1) {
-      if (t11.cells[r]?.[c]?.merged && !span.has(`${r}:${c}`)) omit.add(`${r}:${c}`);
+  for (let r = 0; r < t12.rows; r += 1) {
+    for (let c = 0; c < t12.columns; c += 1) {
+      if (t12.cells[r]?.[c]?.merged && !span.has(`${r}:${c}`)) omit.add(`${r}:${c}`);
     }
   }
   for (const key of span.keys()) omit.delete(key);
@@ -34049,20 +35625,20 @@ var PAD_X = 6;
 var PAD_Y = 2;
 var MARGIN = 6;
 var LINE_HEIGHT = 1.2;
-function paintTable(ctx, t11, args, tips) {
-  if (!tableHasContent(t11)) return;
-  const layout = layoutTable(ctx, t11, args);
+function paintTable(ctx, t12, args, tips) {
+  if (!tableHasContent(t12)) return;
+  const layout = layoutTable(ctx, t12, args);
   if (!layout || layout.w <= 0 || layout.h <= 0) return;
-  const fw = t11.frameColor && t11.frameWidth > 0 ? t11.frameWidth : 0;
-  const { x, y } = anchorOrigin(t11.position, layout.w + 2 * fw, layout.h + 2 * fw, args);
+  const fw = t12.frameColor && t12.frameWidth > 0 ? t12.frameWidth : 0;
+  const { x, y } = anchorOrigin(t12.position, layout.w + 2 * fw, layout.h + 2 * fw, args);
   const x0 = x + fw;
   const y0 = y + fw;
-  if (t11.bgColor) {
-    ctx.fillStyle = t11.bgColor;
+  if (t12.bgColor) {
+    ctx.fillStyle = t12.bgColor;
     ctx.fillRect(x0, y0, layout.w, layout.h);
   }
-  if (fw > 0 && t11.frameColor) {
-    ctx.strokeStyle = t11.frameColor;
+  if (fw > 0 && t12.frameColor) {
+    ctx.strokeStyle = t12.frameColor;
     ctx.lineWidth = fw;
     ctx.strokeRect(x + fw / 2, y + fw / 2, layout.w + fw, layout.h + fw);
   }
@@ -34099,9 +35675,9 @@ function paintTable(ctx, t11, args, tips) {
   }
   ctx.textBaseline = prevBaseline;
   ctx.textAlign = prevAlign;
-  if (t11.borderColor && t11.borderWidth > 0) {
-    ctx.strokeStyle = t11.borderColor;
-    ctx.lineWidth = t11.borderWidth;
+  if (t12.borderColor && t12.borderWidth > 0) {
+    ctx.strokeStyle = t12.borderColor;
+    ctx.lineWidth = t12.borderWidth;
     const seen = /* @__PURE__ */ new Set();
     ctx.beginPath();
     const edge = (ax, ay, bx, by) => {
@@ -34124,18 +35700,18 @@ function paintTable(ctx, t11, args, tips) {
     ctx.stroke();
   }
 }
-function layoutTable(ctx, t11, args) {
-  const { span, omit } = mergeRenderPlan(t11);
-  const colW = new Array(t11.columns).fill(0);
-  const rowH = new Array(t11.rows).fill(0);
+function layoutTable(ctx, t12, args) {
+  const { span, omit } = mergeRenderPlan(t12);
+  const colW = new Array(t12.columns).fill(0);
+  const rowH = new Array(t12.rows).fill(0);
   const boxes = [];
-  for (let r = 0; r < t11.rows; r += 1) {
-    for (let c = 0; c < t11.columns; c += 1) {
+  for (let r = 0; r < t12.rows; r += 1) {
+    for (let c = 0; c < t12.columns; c += 1) {
       if (omit.has(`${r}:${c}`)) continue;
-      const cell = t11.cells[r]?.[c];
+      const cell = t12.cells[r]?.[c];
       if (cell == null) continue;
       const sp = span.get(`${r}:${c}`);
-      boxes.push({ cell, r, c, cs: Math.min(sp?.cs ?? 1, t11.columns - c), rs: Math.min(sp?.rs ?? 1, t11.rows - r) });
+      boxes.push({ cell, r, c, cs: Math.min(sp?.cs ?? 1, t12.columns - c), rs: Math.min(sp?.rs ?? 1, t12.rows - r) });
     }
   }
   if (boxes.length === 0) return null;
@@ -34196,6 +35772,7 @@ function cellFont(cell, px, theme) {
 function indicatorSliceKey(z, boundaries) {
   return boundaries.find((b) => b > z) ?? Infinity;
 }
+var EMPTY_SLICES = /* @__PURE__ */ new Map();
 var IndicatorDrawingSlices = class {
   constructor() {
     this.drawScene = new DrawingSceneRenderer({ timeToLogical: () => 0, barAt: () => null, theme: {} });
@@ -34211,10 +35788,9 @@ var IndicatorDrawingSlices = class {
    */
   prepare(scene, coords, theme, ref) {
     this.tips = [];
-    const out = /* @__PURE__ */ new Map();
     if (ref.width === 0 || ref.height === 0) {
-      this.sliceCache.clear();
-      return out;
+      this.release();
+      return EMPTY_SLICES;
     }
     this.drawScene.setDeps({
       timeToLogical: (ms) => coords.timeToLogical(ms),
@@ -34238,7 +35814,7 @@ var IndicatorDrawingSlices = class {
       const boundaries = scene.seriesBoundaries(pane.id);
       for (const m of scene.orderedIndicatorsForPane(pane.id)) {
         const set = modelDrawingSet(m, false);
-        const tables = (m.tables ?? []).filter((t11) => !t11.overlay);
+        const tables = (m.tables ?? []).filter((t12) => !t12.overlay);
         if (drawingSetEmpty(set) && tables.length === 0) continue;
         const sc = scene.scaleFor(m, pane);
         const mp = sc === pane.scale ? pane : { ...pane, scale: sc };
@@ -34248,12 +35824,17 @@ var IndicatorDrawingSlices = class {
       if (pane.kind === "price") {
         for (const m of scene.indicators.values()) {
           const set = modelDrawingSet(m, true);
-          const tables = (m.tables ?? []).filter((t11) => t11.overlay === true);
+          const tables = (m.tables ?? []).filter((t12) => t12.overlay === true);
           if (drawingSetEmpty(set) && tables.length === 0) continue;
           add(pane.id, Infinity, { set, tables, pane, indexOffset: scene.offsetOf(m.id) });
         }
       }
     }
+    if (buckets.size === 0) {
+      if (this.sliceCache.size > 0) this.release();
+      return EMPTY_SLICES;
+    }
+    const out = /* @__PURE__ */ new Map();
     for (const [key, { paneId, beforeZ, entries: entries2 }] of buckets) {
       let canvas = this.sliceCache.get(key);
       if (!canvas) {
@@ -34273,9 +35854,28 @@ var IndicatorDrawingSlices = class {
       slices.push({ beforeZ, canvas });
       out.set(paneId, slices);
     }
-    for (const key of [...this.sliceCache.keys()]) if (!buckets.has(key)) this.sliceCache.delete(key);
+    for (const [key, canvas] of [...this.sliceCache.entries()]) {
+      if (!buckets.has(key)) {
+        canvas.width = 0;
+        canvas.height = 0;
+        this.sliceCache.delete(key);
+      }
+    }
     for (const slices of out.values()) slices.sort((a, b) => a.beforeZ - b.beforeZ);
     return out;
+  }
+  /** Release cached slice canvases (used on suspend and unmount). */
+  release() {
+    for (const canvas of this.sliceCache.values()) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    this.sliceCache.clear();
+    this.tips = [];
+  }
+  /** Release cached slice canvases when the renderer unmounts. */
+  destroy() {
+    this.release();
   }
   paintEntry(ctx, e, coords, dataW, theme) {
     const { pane } = e;
@@ -34294,7 +35894,7 @@ var IndicatorDrawingSlices = class {
       (price) => coords.priceToY(price, pane.scale, pane.bounds) - pane.bounds.top
     );
     paneTips.push(...this.drawScene.labelTipRegions());
-    for (const t11 of e.tables) paintTable(ctx, t11, { paneHeight: pane.bounds.height, plotWidth: dataW, theme }, paneTips);
+    for (const t12 of e.tables) paintTable(ctx, t12, { paneHeight: pane.bounds.height, plotWidth: dataW, theme }, paneTips);
     ctx.restore();
     for (const r of paneTips) {
       this.tips.push({ ...r, top: r.top + pane.bounds.top, bottom: r.bottom + pane.bounds.top });
@@ -34310,6 +35910,7 @@ var IndicatorDrawingSlices = class {
   }
 };
 function mergeSlices(indicator, user) {
+  if (indicator.size === 0 && user.size === 0) return EMPTY_SLICES;
   const out = /* @__PURE__ */ new Map();
   for (const [paneId, slices] of indicator) out.set(paneId, [...slices]);
   for (const [paneId, slices] of user) out.set(paneId, [...out.get(paneId) ?? [], ...slices]);
@@ -34447,10 +36048,6 @@ function expandScaleByPixels(scale, heightPx, abovePx, belowPx) {
   const perPx = (scale.max - scale.min) / content;
   return { ...scale, min: scale.min - belowPx * perPx, max: scale.max + abovePx * perPx };
 }
-function injectChromeStyles(id, css13, root = document) {
-  styles.injectLayerOrder(root);
-  return styles.injectStyles(id, css13, root);
-}
 var MARKS_STYLE_ID = "vela-marks-popover";
 var MARKS_CSS = css.css`@layer vela.chrome {
 
@@ -34471,7 +36068,7 @@ var MARKS_CSS = css.css`@layer vela.chrome {
 .vela-marks-loading, .vela-marks-error { color: ${t.t.fg.muted}; font-style: italic; }
 
 }`;
-var TEXT12 = {
+var TEXT13 = {
   loading: msg("chart.marks.loading", "Loading…"),
   failed: msg("chart.marks.failed", "Couldn’t load this entry.")
 };
@@ -34590,7 +36187,7 @@ var MarkPopover = class {
       if (typeof content === "function") {
         const slot = doc.createElement("div");
         slot.className = "vela-marks-loading";
-        slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT12.loading);
+        slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT13.loading);
         section.appendChild(slot);
         pending.push({ el: section, resolve: () => this.resolveLazy(content, slot, gen) });
       } else if (content !== void 0) {
@@ -34620,7 +36217,7 @@ var MarkPopover = class {
       () => {
         if (gen !== this.generation) return;
         slot.className = "vela-marks-error";
-        slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT12.failed);
+        slot.textContent = textOf(this.deps.i18n?.() ?? null, TEXT13.failed);
       }
     );
   }
@@ -34835,8 +36432,8 @@ var BackdropRenderer = class {
         ctx.globalAlpha = gridAlpha;
         ctx.strokeStyle = horzColor;
         ctx.beginPath();
-        for (const t11 of this.axisTicks.ticksFor(scene, pane, coords)) {
-          const y = Math.round(coords.priceToY(t11.price, pane.scale, pane.bounds)) + 0.5;
+        for (const t12 of this.axisTicks.ticksFor(scene, pane, coords)) {
+          const y = Math.round(coords.priceToY(t12.price, pane.scale, pane.bounds)) + 0.5;
           if (y < pane.bounds.top || y > pane.bounds.top + pane.bounds.height) continue;
           ctx.moveTo(0, y);
           ctx.lineTo(dataW, y);
@@ -34874,34 +36471,54 @@ var VolumeRenderer = class {
   constructor() {
     this.canvas = null;
     this.ctx = null;
+    this.painted = false;
   }
   mount(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
+    this.ctx = null;
+    this.painted = false;
+  }
+  /** Mark the canvas clean after the renderer released its backing store. */
+  reset() {
+    this.painted = false;
   }
   destroy() {
     this.canvas = null;
     this.ctx = null;
+    this.painted = false;
   }
   render(args) {
-    const ctx = this.ctx;
     const canvas = this.canvas;
-    if (!ctx || !canvas) return;
+    if (!canvas) return;
     const { bars, data, visible, coords, bounds, fillPane } = args;
+    const active = !!data && visible && bars.length > 0 && bounds.height > 0;
+    if (!active && !this.painted) return;
+    const ctx = this.ctx ?? (this.ctx = canvas.getContext("2d"));
+    if (!ctx) return;
     const dpr = coords.dpr;
     beginPlotFrame(ctx, dpr);
     ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
-    if (!data || !visible || bars.length === 0 || bounds.height <= 0) return;
+    if (!active) {
+      this.painted = false;
+      return;
+    }
     const r = coords.visibleLogicalRange();
     const i0 = Math.max(0, Math.floor(r.from));
     const i1 = Math.min(bars.length - 1, Math.ceil(r.to));
-    if (i0 > i1) return;
+    if (i0 > i1) {
+      this.painted = false;
+      return;
+    }
     let maxVol = 0;
     for (let i = i0; i <= i1; i += 1) {
       const v = bars[i]?.volume;
       if (v != null && v > maxVol) maxVol = v;
     }
-    if (maxVol <= 0) return;
+    if (maxVol <= 0) {
+      this.painted = false;
+      return;
+    }
+    this.painted = true;
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, bounds.top, coords.width, bounds.height);
@@ -35017,7 +36634,7 @@ var VELA_MARK_SVG = '<svg viewBox="0 -142 161.66 148" aria-hidden="true"><g fill
 var VELA_LETTERS_SVG = '<svg viewBox="161.66 -142 310.57 148" aria-hidden="true"><g fill="currentColor"><path d="M226.3 1.17Q200.81 1.17 186.12 -12.99Q171.42 -27.15 171.42 -51.17Q171.42 -75.2 185.87 -89.6Q200.33 -104 224.25 -104Q247.4 -104 261.7 -90.58Q276.01 -77.15 276.3 -54.59Q276.3 -49.9 275.42 -45.02H200.81V-43.55Q201.2 -32.62 207.75 -26.42Q214.29 -20.21 225.03 -20.21Q233.72 -20.21 239.34 -23.93Q244.95 -27.64 246.81 -34.77H274.64Q272.1 -19.14 259.16 -8.98Q246.22 1.17 226.3 1.17ZM201.5 -63.38H247.88Q246.42 -72.75 240.27 -77.88Q234.12 -83.01 224.45 -83.01Q215.17 -83.01 208.92 -77.73Q202.67 -72.46 201.5 -63.38ZM287.54 0V-140.04H315.76V0ZM429.34 -23.83H432.56V0H418.11Q407.76 0 403.36 -4.44Q398.97 -8.89 399.16 -16.8Q387.83 1.17 365.57 1.17Q348.48 1.17 337.88 -6.74Q327.29 -14.65 327.29 -29Q327.29 -45.41 339.45 -54.3Q351.6 -63.18 374.55 -63.18H394.96V-68.16Q394.96 -75.2 390.08 -79.3Q385.2 -83.4 376.51 -83.4Q368.3 -83.4 363.03 -79.98Q357.76 -76.56 356.88 -70.8H329.73Q331.19 -85.84 344.08 -94.92Q356.97 -104 377.29 -104Q399.06 -104 410.88 -94.43Q422.7 -84.86 422.7 -66.6V-30.18Q422.7 -26.37 424.26 -25.1Q425.82 -23.83 429.34 -23.83ZM394.96 -42.38V-44.43H374.36Q365.47 -44.43 360.59 -40.92Q355.7 -37.4 355.7 -30.96Q355.7 -25.59 359.81 -22.41Q363.91 -19.24 370.94 -19.24Q381.97 -19.24 388.37 -25.54Q394.77 -31.84 394.96 -42.38Z"/><path fill-opacity="0.55" d="M437.44 -124.28H441.96V-113.41H445.34V-124.28H449.87V-127.4H437.44ZM451.43 -113.41H454.7V-123.29L458.97 -113.41H461.62L465.99 -123.29V-113.41H469.21V-127.4H464.53L460.42 -117.68L456.16 -127.4H451.43Z"/></g></svg>';
 var ATTRIBUTION_URL = "https://velacharts.dev/?utm_source=vela&utm_medium=attribution";
 var STYLE_ID7 = "vela-attribution-styles";
-var CSS = css.css`@layer vela.chrome {
+var CSS2 = css.css`@layer vela.chrome {
 
 .vela-attribution {
     text-decoration: none;
@@ -35081,7 +36698,7 @@ function ensureStyles7(doc) {
     s.id = STYLE_ID7;
     doc.head.appendChild(s);
   }
-  s.textContent = CSS;
+  s.textContent = CSS2;
 }
 function attributionMarkColor(background) {
   return color.isDarkColor(background) ? "#ffffff" : "#000000";
@@ -35345,10 +36962,10 @@ function buildVpvrProfile(bars, i0, i1, rowCount, valueAreaFrac) {
   let maxTotal = 0;
   let poc = 0;
   for (let k = 0; k < n; k += 1) {
-    const t11 = rows[k].up + rows[k].down;
-    total += t11;
-    if (t11 > maxTotal) {
-      maxTotal = t11;
+    const t12 = rows[k].up + rows[k].down;
+    total += t12;
+    if (t12 > maxTotal) {
+      maxTotal = t12;
       poc = k;
     }
   }
@@ -35417,32 +37034,50 @@ var VpvrRenderer = class {
   constructor() {
     this.canvas = null;
     this.ctx = null;
+    this.painted = false;
     this.memoKey = "";
     this.memo = null;
   }
   mount(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
+    this.ctx = null;
+    this.painted = false;
+  }
+  /** Mark the canvas clean and drop the cached profile after the renderer released its backing store. */
+  reset() {
+    this.painted = false;
+    this.memoKey = "";
+    this.memo = null;
   }
   destroy() {
     this.canvas = null;
     this.ctx = null;
+    this.painted = false;
     this.memoKey = "";
     this.memo = null;
   }
   render(args) {
-    const ctx = this.ctx;
     const canvas = this.canvas;
-    if (!ctx || !canvas) return;
+    if (!canvas) return;
     const { bars, data, visible, coords, scale, bounds, theme } = args;
+    const active = !!data && visible && bars.length > 0 && bounds.height > 0;
+    if (!active && !this.painted) return;
+    const ctx = this.ctx ?? (this.ctx = canvas.getContext("2d"));
+    if (!ctx) return;
     const dpr = coords.dpr;
     beginPlotFrame(ctx, dpr);
     ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
-    if (!data || !visible || bars.length === 0 || bounds.height <= 0) return;
+    if (!active) {
+      this.painted = false;
+      return;
+    }
     const r = coords.visibleLogicalRange();
     const i0 = Math.max(0, Math.floor(r.from));
     const i1 = Math.min(bars.length - 1, Math.ceil(r.to));
-    if (i0 > i1) return;
+    if (i0 > i1) {
+      this.painted = false;
+      return;
+    }
     const last = bars[i1];
     const key = `${i0}:${i1}:${bars.length}:${last.high}:${last.low}:${last.close}:${last.volume ?? 0}:${data.rows}:${data.valueAreaFrac}`;
     if (key !== this.memoKey) {
@@ -35450,7 +37085,11 @@ var VpvrRenderer = class {
       this.memo = buildVpvrProfile(bars, i0, i1, data.rows, data.valueAreaFrac);
     }
     const profile = this.memo;
-    if (!profile) return;
+    if (!profile) {
+      this.painted = false;
+      return;
+    }
+    this.painted = true;
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, bounds.top, coords.width, bounds.height);
@@ -35491,7 +37130,7 @@ function frameNow() {
 var PRICE_SCALE_K = 4e-3;
 var KEY_ZOOM_STEP = 0.2;
 var SEPARATOR_HIT_PX = 4;
-var TEXT13 = {
+var TEXT14 = {
   chartSettings: msg("chart.settingsButton", "Chart settings"),
   scrollToLatest: msg("chart.scrollToLatest.label", "Scroll to most recent bar"),
   scrollToLatestTitle: msg("chart.scrollToLatest.title", "Scroll to most recent bar (Alt+Shift+→)"),
@@ -35504,7 +37143,7 @@ var TEXT13 = {
   barSummary: msg("chart.a11y.barSummary", "Open {open}, High {high}, Low {low}, Close {close}"),
   valueSummary: msg("chart.a11y.valueSummary", "{name} {value}")
 };
-var NativeRenderer = class {
+var NativeRenderer = class _NativeRenderer {
   constructor(opts) {
     this.capabilities = NATIVE_CAPABILITIES;
     // The app "chrome" surface (drawing toolbar + in-chart dialogs): background + text.
@@ -35514,6 +37153,14 @@ var NativeRenderer = class {
     /** The app theme as given, before the config's candle colors: what the settings
      *  dialog's theme choice identifies. */
     this.appTheme = DARK_THEME;
+    /** The plot background someone chose (settings dialog, `applyConfig`, a restored config);
+     *  `null` follows the app theme. Kept through theme switches (see {@link plotTheme}). */
+    this.chosenBackground = null;
+    /** The text color someone chose, with the background it was chosen on; `null` follows
+     *  the theme. Shown while it reads on the background (see {@link plotTheme}). */
+    this.chosenText = null;
+    /** The font someone chose; `null` follows the app theme. */
+    this.chosenFontFamily = null;
     this.surfaceBackground = DARK_THEME.background;
     this.surfaceTextColor = DARK_THEME.textColor;
     // outer root: holds the left toolbar gutter + the plot sub-container
@@ -35538,13 +37185,16 @@ var NativeRenderer = class {
     this.volumeRenderer = new VolumeRenderer();
     /** SDK renderer layers instantiated at mount ({@link registerRendererLayer}). */
     /**
-     * The mounted SDK layers. One BASE entry per registered definition (channel = the layer
-     * id, no owner of its own), plus one DEDICATED entry per mounted native indicator whose
-     * model names its own channel (`native.channel` — an instance of a multi-instance type):
-     * same definition, its own canvas, reading that instance's channel and following that
-     * instance's pane and z key. `channel` is unique across the array.
+     * The mounted SDK layers. One BASE entry per registered definition that can receive base
+     * traffic (pure `multiInstance` native indicators skip the idle base entry and mount a
+     * dedicated entry per indicator instance), plus one DEDICATED entry per mounted native
+     * indicator whose model names its own channel (`native.channel`): same definition, its
+     * own canvas, reading that instance's channel and following that instance's pane and z
+     * key. `channel` is unique across the array.
      */
     this.extLayers = [];
+    /** Registered layer definitions captured at mount (used to look up defs for `multiInstance` types without keeping an idle base entry). */
+    this.layerDefs = /* @__PURE__ */ new Map();
     /** Last applied layer-canvas order (ids below + above the data canvas) — re-slotted only on change. */
     this.layerOrderSig = "";
     // The attribution mark (see chrome/AttributionMark + the NOTICE file): default-on;
@@ -35561,6 +37211,22 @@ var NativeRenderer = class {
      *  it paints the plot into. `null` until the first report or where the box type is
      *  unsupported (WebKit); syncSize then falls back to rounding the client rect. */
     this.plotDeviceSize = null;
+    /** Current plot backing-store and CSS dimensions from `syncSize()`, reused when lazily backing an inactive canvas. */
+    this.plotBackingWidth = 0;
+    this.plotBackingHeight = 0;
+    this.plotCssWidth = 0;
+    this.plotCssHeight = 0;
+    /** Effective device pixel ratio cap (`null` = uncapped). */
+    this.maxDpr = null;
+    /** WebGL2 hardware MSAA policy (`false` default, `'auto'` disables MSAA at DPR ≥ 2, `true` enables). */
+    this.webglAntialiasMode = false;
+    /** True while canvases are shrunk and frame scheduling is paused via {@link setSuspended}. */
+    this.suspended = false;
+    /** 2D canvases listening for `contextrestored` so Chrome 2D context recovery repaints automatically. */
+    this.restored2dCanvases = /* @__PURE__ */ new Set();
+    this.on2dContextRestored = () => {
+      this.scheduler?.invalidate(4 /* Full */);
+    };
     this.coords = new CoordinateSystem();
     this.scene = new SceneGraph();
     // chosen at mount (WebGL2 if available, else canvas2d)
@@ -35600,6 +37266,8 @@ var NativeRenderer = class {
     this.legendOverviewAction = null;
     /** Host opener of indicator settings — held here so a rebuild of the legend re-wires it. */
     this.indicatorSettingsOpener = null;
+    /** The chart's saved indicator settings (the settings dialog's Templates menu). */
+    this.indicatorPresets = null;
     // ── keyboard navigation / accessibility (item 11) ──
     this.keyboard = null;
     this.keyboardEnabled = true;
@@ -35673,6 +37341,8 @@ var NativeRenderer = class {
     this.liveEaseClose = 0;
     // ── axis-drag / manual-scale (price-axis rescale + vertical price pan) ──
     this.axisDragEnabled = true;
+    // The preference survives series replacements. The frozen bounds belong to one series only.
+    this.priceAuto = true;
     this.freePanOn = false;
     this.freePanTrigger = "drag";
     this.scaleDragHolder = null;
@@ -35758,7 +37428,7 @@ var NativeRenderer = class {
     /** The active symbol's style-deciding facts; null while unknown (every style applies). */
     this.symbolFacts = null;
     this.name = "native";
-    this.features = ["logScale", "currentPriceLine", "priceLabel", "countdown", "indicatorValueLabels", "indicatorNameLabels", "upColor", "downColor", "glow", "animZoom", "animPan", "animScroll", "animAutoscale", "animLiveBar", "intro", "zoomAnchor", "axisDrag", "paneResize", "freePan", "candleZOrder", "candleVisible", "seriesOrder", "highlights", "sessionZones", "gridlines", "axisLabels", "scaleMode", "invertScale", "scalePriceOnly", "paneScales", "autoScale", "timezone", "keyboard", "historyChords", "priceStyle", "shownPriceStyle", "priceBaseline", "baselinePrice", "previousClose", "settings", "attribution", "dialogHost", "tradeMarkers", "marks", "indicatorTitles", "indicatorValues", "crosshairOverride", "drawingsInteractive", "priceAxisTicks"];
+    this.features = ["logScale", "currentPriceLine", "priceLabel", "countdown", "indicatorValueLabels", "indicatorNameLabels", "bidAskLabels", "bidAskLines", "quote", "upColor", "downColor", "glow", "animZoom", "animPan", "animScroll", "animAutoscale", "animLiveBar", "intro", "zoomAnchor", "axisDrag", "paneResize", "freePan", "candleZOrder", "candleVisible", "seriesOrder", "highlights", "sessionZones", "gridlines", "axisLabels", "scaleMode", "invertScale", "scalePriceOnly", "paneScales", "autoScale", "timezone", "keyboard", "historyChords", "priceStyle", "shownPriceStyle", "priceBaseline", "baselinePrice", "previousClose", "settings", "attribution", "dialogHost", "tradeMarkers", "marks", "indicatorTitles", "indicatorValues", "crosshairOverride", "drawingsInteractive", "priceAxisTicks", "maxDevicePixelRatio", "webglAntialias"];
     /** Track cursor proximity to the scroll button on the plot (bubbles from the button too,
      *  so moving onto the button doesn't count as leaving). */
     this.onScrollProximityMove = (e) => {
@@ -35779,6 +37449,8 @@ var NativeRenderer = class {
     };
     this.onDprChange = () => {
       this.watchDpr();
+      if (this.suspended) return;
+      this.maybeReconcileWebglAntialias();
       this.resize();
     };
     /** How many times the whole series was set (`setBars`): another series on the same time
@@ -35808,6 +37480,8 @@ var NativeRenderer = class {
       this.scene.candleOverride = candleOverrideFor(opts.priceStyle, this.scene.style.chartTypes);
       if (typeof opts.priceAxisTicks === "function") this.priceAxisTicks.setHook(opts.priceAxisTicks);
       if (opts.freePan !== void 0) this.applyFreePan(opts.freePan);
+      if (opts.maxDevicePixelRatio !== void 0) this.maxDpr = normalizeMaxDevicePixelRatio(opts.maxDevicePixelRatio);
+      if (opts.webglAntialias !== void 0) this.webglAntialiasMode = opts.webglAntialias === "auto" ? "auto" : Boolean(opts.webglAntialias);
     }
     this.theme = this.deriveTheme(DARK_THEME);
   }
@@ -35820,24 +37494,35 @@ var NativeRenderer = class {
           this.setPaneLog(v.pane ?? PRICE_PANE_ID, Boolean(v.value));
           return;
         }
-        this.scene.logScale = Boolean(value);
-        break;
+        return this.setPaneLog(PRICE_PANE_ID, Boolean(value));
       case "currentPriceLine":
-        this.scene.showPriceLine = Boolean(value);
-        break;
+        return this.setPriceFlag("showPriceLine", Boolean(value));
       case "priceLabel":
-        this.scene.showPriceLabel = Boolean(value);
-        break;
+        return this.setPriceFlag("showPriceLabel", Boolean(value));
       case "countdown":
-        this.scene.showCountdown = Boolean(value);
-        this.syncCountdownTimer();
-        break;
+        return this.setPriceFlag("showCountdown", Boolean(value));
       case "indicatorValueLabels":
-        this.scene.showIndicatorValueLabels = Boolean(value);
-        break;
+        return this.setPriceFlag("showIndicatorValueLabels", Boolean(value));
       case "indicatorNameLabels":
-        this.scene.showIndicatorNameLabels = Boolean(value);
-        break;
+        return this.setPriceFlag("showIndicatorNameLabels", Boolean(value));
+      case "bidAskLabels":
+      case "bidAskLines": {
+        const on = Boolean(value);
+        const field = key === "bidAskLabels" ? "showBidAskLabels" : "showBidAskLines";
+        if (this.scene[field] === on) return;
+        this.scene[field] = on;
+        this.scheduler?.invalidate(2 /* Chrome */);
+        this.emitConfigChanged();
+        return;
+      }
+      case "quote": {
+        const next = cleanQuote(value);
+        const prev2 = this.scene.quote;
+        this.scene.quote = next;
+        if (next?.bid === prev2?.bid && next?.ask === prev2?.ask) return;
+        if (this.scene.showBidAskLabels || this.scene.showBidAskLines) this.scheduler?.invalidate(2 /* Chrome */);
+        return;
+      }
       case "upColor":
         this.candleUp = String(value);
         if (this.theme) this.theme = this.deriveTheme(this.theme);
@@ -35867,10 +37552,12 @@ var NativeRenderer = class {
         this.animAutoscale.set(resolveEaseMs(value, AUTOSCALE_EASE_DEFAULT_MS));
         return;
       // a glide in flight finishes at the new rate (or snaps at 0)
-      case "animLiveBar":
+      case "animLiveBar": {
+        const wasOn = this.animLiveBar.on;
         this.animLiveBar.set(resolveLiveBarEaseMs(value));
+        if (this.animLiveBar.on !== wasOn) this.emitConfigChanged();
         return;
-      // affects the next tick only; a glide in flight finishes at the new rate (or snaps at 0)
+      }
       case "intro": {
         this.setIntro(resolveIntro(value));
         if (this.intro.style) this.playIntro();
@@ -35891,10 +37578,12 @@ var NativeRenderer = class {
         if (this.input) this.input.paneResize = this.paneResizeEnabled;
         return;
       // affects the next gesture only — nothing to repaint
-      case "freePan":
+      case "freePan": {
+        const wasOn = this.freePanOn;
         this.applyFreePan(value);
+        if (this.freePanOn !== wasOn) this.emitConfigChanged();
         return;
-      // affects the next gesture only — nothing to repaint
+      }
       case "candleZOrder":
         this.scene.candleZ = Number(value) || 0;
         break;
@@ -35914,31 +37603,28 @@ var NativeRenderer = class {
         this.scene.showGrid = Boolean(value);
         break;
       case "axisLabels":
-        this.scene.showAxisLabels = Boolean(value);
-        break;
+        return this.setPriceFlag("showAxisLabels", Boolean(value));
       case "scaleMode":
         if (value && typeof value === "object") {
           const v = value;
           this.setPaneScaleMode(v.pane ?? PRICE_PANE_ID, asScaleMode(v.mode));
           return;
         }
-        this.scene.scaleMode = asScaleMode(value);
-        break;
+        return this.setPaneScaleMode(PRICE_PANE_ID, asScaleMode(value));
       case "invertScale":
         if (value && typeof value === "object") {
           const v = value;
           this.setPaneInvert(v.pane ?? PRICE_PANE_ID, Boolean(v.value));
           return;
         }
-        this.scene.invertScale = Boolean(value);
-        break;
+        return this.setPaneInvert(PRICE_PANE_ID, Boolean(value));
       case "scalePriceOnly":
-        this.scene.scalePriceOnly = Boolean(value);
-        break;
+        return this.setPriceFlag("scalePriceOnly", Boolean(value));
       case "autoScale":
         for (const pane of this.scene.panes.values()) {
-          pane.manualScale = value ? null : { ...pane.scale };
+          if (pane.kind !== "price") pane.manualScale = value ? null : { ...pane.scale };
         }
+        this.setPriceAuto(Boolean(value));
         break;
       case "timezone":
         this.scene.timezone = typeof value === "string" && value ? value : "UTC";
@@ -36004,6 +37690,23 @@ var NativeRenderer = class {
         this.inputsUI?.setDialogHost(this.dialogHost);
         return;
       // own DOM, no repaint needed
+      case "maxDevicePixelRatio": {
+        const next = normalizeMaxDevicePixelRatio(value);
+        if (next === this.maxDpr) return;
+        this.maxDpr = next;
+        if (!this.suspended && this.wrapper) {
+          this.maybeReconcileWebglAntialias();
+          this.syncSize();
+        }
+        return;
+      }
+      case "webglAntialias": {
+        const next = value === "auto" ? "auto" : Boolean(value);
+        if (next === this.webglAntialiasMode) return;
+        this.webglAntialiasMode = next;
+        if (!this.suspended && this.wrapper) this.maybeReconcileWebglAntialias();
+        return;
+      }
       default:
         return;
     }
@@ -36023,6 +37726,12 @@ var NativeRenderer = class {
         return this.scene.showIndicatorValueLabels;
       case "indicatorNameLabels":
         return this.scene.showIndicatorNameLabels;
+      case "bidAskLabels":
+        return this.scene.showBidAskLabels;
+      case "bidAskLines":
+        return this.scene.showBidAskLines;
+      case "quote":
+        return this.scene.quote ? { ...this.scene.quote } : null;
       case "upColor":
         return this.candleUp;
       case "downColor":
@@ -36071,10 +37780,8 @@ var NativeRenderer = class {
         return this.scene.scalePriceOnly;
       case "paneScales":
         return this.paneScaleInfos();
-      case "autoScale": {
-        const price = this.scene.orderedPanes().find((p) => p.kind === "price");
-        return price ? price.manualScale == null : true;
-      }
+      case "autoScale":
+        return this.priceAuto;
       case "timezone":
         return this.scene.timezone;
       case "priceStyle":
@@ -36118,6 +37825,10 @@ var NativeRenderer = class {
         return this.attributionHtml ?? this.attributionEnabled;
       case "dialogHost":
         return this.dialogHost ?? void 0;
+      case "maxDevicePixelRatio":
+        return this.maxDpr;
+      case "webglAntialias":
+        return this.webglAntialiasMode;
       default:
         return void 0;
     }
@@ -36154,8 +37865,7 @@ var NativeRenderer = class {
    */
   setLoading(loading) {
     if (!loading || !this.wrapper) {
-      this.loadingEl?.remove();
-      this.loadingEl = null;
+      this.removeLoading();
       return;
     }
     if (this.loadingEl) return;
@@ -36179,6 +37889,14 @@ var NativeRenderer = class {
     }
     this.wrapper.appendChild(el);
     this.loadingEl = el;
+  }
+  /** Take the loading dots down, their animations (and any a host drew into them) first. */
+  removeLoading() {
+    const el = this.loadingEl;
+    if (!el) return;
+    stopAnimations(el);
+    el.remove();
+    this.loadingEl = null;
   }
   /**
    * Set the active symbol's tick size so the price axis shows the instrument's true
@@ -36204,6 +37922,7 @@ var NativeRenderer = class {
   setSymbolName(name) {
     if (this.scene.symbolName === name) return;
     this.scene.symbolName = name;
+    this.scene.quote = null;
     this.scheduler?.invalidate(2 /* Chrome */);
   }
   /** The registered style ids the active symbol's facts rule out (none while unknown). */
@@ -36219,40 +37938,43 @@ var NativeRenderer = class {
   getConfig() {
     const s = this.scene.style;
     const chartTypesBag = Object.fromEntries(Object.entries(s.chartTypes).map(([k, v]) => [k, { ...v }]));
-    const t11 = this.theme;
+    const t12 = this.theme;
     return {
       version: CHART_CONFIG_VERSION,
       chartTypes: chartTypesBag,
       layout: {
-        background: t11.background,
-        textColor: t11.textColor,
-        fontFamily: t11.fontFamily,
+        background: t12.background,
+        textColor: t12.textColor,
+        fontFamily: t12.fontFamily,
         fontSize: s.fontSize
       },
       grid: {
-        vertLines: { visible: s.gridVert.visible, color: s.gridVert.color ?? t11.gridColor },
-        horzLines: { visible: s.gridHorz.visible, color: s.gridHorz.color ?? t11.gridColor }
+        vertLines: { visible: s.gridVert.visible, color: s.gridVert.color ?? t12.gridColor },
+        horzLines: { visible: s.gridHorz.visible, color: s.gridHorz.color ?? t12.gridColor }
       },
       crosshair: {
-        color: s.crosshair.color ?? t11.textColor,
+        color: s.crosshair.color ?? t12.textColor,
         width: s.crosshair.width,
         style: s.crosshair.style,
         opacity: s.crosshair.opacity,
-        labelBackground: s.crosshair.labelBackground ?? t11.textColor
+        labelBackground: s.crosshair.labelBackground ?? t12.textColor
       },
       priceScale: {
+        auto: this.priceAuto,
         mode: this.scene.scaleMode,
         log: this.scene.logScale,
         invert: this.scene.invertScale,
         priceOnly: this.scene.scalePriceOnly,
         freePan: this.freePanOn,
-        borderColor: s.borderColor ?? t11.borderColor,
+        borderColor: s.borderColor ?? t12.borderColor,
         labelsVisible: this.scene.showAxisLabels,
         currentPriceLine: this.scene.showPriceLine,
         priceLabel: this.scene.showPriceLabel,
         countdown: this.scene.showCountdown,
         indicatorValueLabels: this.scene.showIndicatorValueLabels,
         indicatorNameLabels: this.scene.showIndicatorNameLabels,
+        bidAskLabels: this.scene.showBidAskLabels,
+        bidAskLines: this.scene.showBidAskLines,
         animateLastPrice: this.animLiveBar.on
       },
       animations: {
@@ -36261,7 +37983,7 @@ var NativeRenderer = class {
         autoscale: this.animAutoscale.on,
         intro: this.intro.style !== false
       },
-      panes: { separatorColor: s.separatorColor ?? t11.borderColor },
+      panes: { separatorColor: s.separatorColor ?? t12.borderColor },
       margins: { ...s.margins },
       trades: {
         visible: this.scene.tradeMarkers.visible,
@@ -36343,19 +38065,27 @@ var NativeRenderer = class {
     }
     s.chartTypes = Object.fromEntries(Object.entries(next.chartTypes).map(([k, v]) => [k, { ...v }]));
     const layoutPatch = config && typeof config === "object" ? config.layout : void 0;
-    const patchTextColor = layoutPatch && typeof layoutPatch === "object" ? layoutPatch.textColor : void 0;
-    const explicitTextColor = typeof patchTextColor === "string" && patchTextColor.trim().length > 0;
+    const named = (key) => {
+      const v = layoutPatch && typeof layoutPatch === "object" ? layoutPatch[key] : void 0;
+      return typeof v === "string" && v.trim().length > 0;
+    };
     const prevTheme = this.theme;
-    let inks = { textColor: next.layout.textColor, gridColor: prevTheme.gridColor, borderColor: prevTheme.borderColor };
-    if (!explicitTextColor && color.isDarkColor(next.layout.textColor) === color.isDarkColor(next.layout.background)) {
-      const rebase = color.isDarkColor(next.layout.background) ? DARK_THEME : LIGHT_THEME;
-      inks = { textColor: rebase.textColor, gridColor: rebase.gridColor, borderColor: rebase.borderColor };
+    const app = this.appTheme;
+    if (named("background")) this.chosenBackground = next.layout.background === app.background ? null : next.layout.background;
+    if (named("fontFamily")) this.chosenFontFamily = next.layout.fontFamily === app.fontFamily ? null : next.layout.fontFamily;
+    if (named("textColor")) {
+      const background = this.chosenBackground ?? app.background;
+      const ink = _NativeRenderer.inksFor(background, app).textColor;
+      this.chosenText = next.layout.textColor === ink ? null : { color: next.layout.textColor, on: background };
     }
-    this.theme = { ...this.theme, background: next.layout.background, textColor: inks.textColor, gridColor: inks.gridColor, borderColor: inks.borderColor, fontFamily: next.layout.fontFamily };
+    this.theme = this.plotTheme(app);
     s.fontSize = next.layout.fontSize;
-    const keepInherit = (cur, merged2, resolved4) => cur === null && merged2 === resolved4 ? null : merged2;
-    s.gridVert = { visible: next.grid.vertLines.visible, color: keepInherit(s.gridVert.color, next.grid.vertLines.color, prevTheme.gridColor) };
-    s.gridHorz = { visible: next.grid.horzLines.visible, color: keepInherit(s.gridHorz.color, next.grid.horzLines.color, prevTheme.gridColor) };
+    const keepInherit = (cur, merged2, key) => {
+      if (merged2 === (cur ?? prevTheme[key])) return cur;
+      return merged2 === this.theme[key] ? null : merged2;
+    };
+    s.gridVert = { visible: next.grid.vertLines.visible, color: keepInherit(s.gridVert.color, next.grid.vertLines.color, "gridColor") };
+    s.gridHorz = { visible: next.grid.horzLines.visible, color: keepInherit(s.gridHorz.color, next.grid.horzLines.color, "gridColor") };
     s.crosshair = {
       color: next.crosshair.color,
       width: next.crosshair.width,
@@ -36365,17 +38095,22 @@ var NativeRenderer = class {
     };
     this.scene.scaleMode = next.priceScale.mode;
     this.scene.logScale = next.priceScale.log;
+    this.setPriceAuto(next.priceScale.auto ?? this.priceAuto, false);
+    const price = this.scene.panes.get(PRICE_PANE_ID);
+    if (price?.manualScale) price.manualScale.log = next.priceScale.log;
     this.scene.invertScale = next.priceScale.invert;
     this.scene.scalePriceOnly = next.priceScale.priceOnly;
     this.freePanOn = next.priceScale.freePan;
     if (this.input) this.input.freePan = this.freePanOn ? this.freePanTrigger : false;
-    s.borderColor = keepInherit(s.borderColor, next.priceScale.borderColor, prevTheme.borderColor);
+    s.borderColor = keepInherit(s.borderColor, next.priceScale.borderColor, "borderColor");
     this.scene.showAxisLabels = next.priceScale.labelsVisible;
     this.scene.showPriceLine = next.priceScale.currentPriceLine;
     this.scene.showPriceLabel = next.priceScale.priceLabel;
     this.scene.showCountdown = next.priceScale.countdown;
     this.scene.showIndicatorValueLabels = next.priceScale.indicatorValueLabels;
     this.scene.showIndicatorNameLabels = next.priceScale.indicatorNameLabels;
+    this.scene.showBidAskLabels = next.priceScale.bidAskLabels ?? false;
+    this.scene.showBidAskLines = next.priceScale.bidAskLines ?? false;
     this.syncCountdownTimer();
     this.animLiveBar.toggle(next.priceScale.animateLastPrice);
     this.animZoom.toggle(next.animations.zoom);
@@ -36383,7 +38118,7 @@ var NativeRenderer = class {
     this.animScroll.toggle(next.animations.pan);
     this.animAutoscale.toggle(next.animations.autoscale);
     this.intro = { style: next.animations.intro ? this.introOnStyle : false, duration: this.intro.duration || INTRO_DURATION_DEFAULT_MS };
-    s.separatorColor = keepInherit(s.separatorColor, next.panes.separatorColor, prevTheme.borderColor);
+    s.separatorColor = keepInherit(s.separatorColor, next.panes.separatorColor, "borderColor");
     if (next.margins.right !== s.margins.right && this.coords.barCount > 0) {
       this.applyViewport({ barSpacing: this.coords.getViewport().barSpacing, rightOffset: next.margins.right });
     }
@@ -36437,13 +38172,12 @@ var NativeRenderer = class {
       this.applyBackground();
     }
     this.inputsUI?.setTheme(this.theme);
-    this.paneControls?.setTheme(this.theme);
     this.axisScaleButtons?.setTheme(this.theme);
     this.userDrawings?.setTheme(this.chromeTheme());
     this.refreshScrollButtonTheme();
     this.refreshAttributionColor();
     this.scheduler?.invalidate(4 /* Full */);
-    for (const cb of this.configChangedCbs) cb();
+    this.emitConfigChanged();
   }
   /**
    * Reorder one indicator's series layer. Accepts `{ id, to: 'front' | 'back' }`
@@ -36477,7 +38211,7 @@ var NativeRenderer = class {
   makeSettingsButton() {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.title = this.t(TEXT13.chartSettings);
+    btn.title = this.t(TEXT14.chartSettings);
     btn.innerHTML = icons.iconAt("gear", 14);
     Object.assign(btn.style, {
       position: "absolute",
@@ -36558,7 +38292,7 @@ var NativeRenderer = class {
    * merge, like the type bags) are named back to their host-declared visibility.
    */
   factoryResetDocument(factory) {
-    const doc = followThemeColors(factoryResetConfig(factory, this.chosenStyle), this.factoryTheme, this.appTheme);
+    const doc = this.followThemeSurface(followThemeColors(factoryResetConfig(factory, this.chosenStyle), this.factoryTheme, this.appTheme), this.factoryTheme, this.appTheme);
     const groups = { ...doc.marks.groups };
     for (const g of this.markGroupsInUse()) groups[g.id] = g.visible !== false;
     return { ...doc, marks: { ...doc.marks, groups } };
@@ -36572,8 +38306,8 @@ var NativeRenderer = class {
   makeScrollToRealtimeButton() {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.title = this.t(TEXT13.scrollToLatestTitle);
-    btn.setAttribute("aria-label", this.t(TEXT13.scrollToLatest));
+    btn.title = this.t(TEXT14.scrollToLatestTitle);
+    btn.setAttribute("aria-label", this.t(TEXT14.scrollToLatest));
     btn.innerHTML = this.scrollButtonIcon();
     Object.assign(btn.style, {
       position: "absolute",
@@ -36669,7 +38403,7 @@ var NativeRenderer = class {
    * as a PNG data URL.
    */
   screenshotCanvas() {
-    if (!this.dataCanvas) return null;
+    if (!this.dataCanvas || this.suspended) return null;
     this.computeScales();
     this.paintData();
     const out = document.createElement("canvas");
@@ -36710,6 +38444,7 @@ var NativeRenderer = class {
    * Style and sweep duration come from the resolved `intro` setting.
    */
   playIntro() {
+    if (this.suspended) return;
     if (this.introRaf != null) cancelAnimationFrame(this.introRaf);
     this.introRaf = null;
     const { style, duration } = this.intro;
@@ -36756,17 +38491,17 @@ var NativeRenderer = class {
   revealCandle(b, i, p, n, style) {
     const SPAN = 0.55;
     const local = Math.max(0, Math.min(1, (p - i / Math.max(1, n - 1) * SPAN) / (1 - SPAN)));
-    let t11;
+    let t12;
     if (style === "settle") {
       const c1 = 1.70158;
       const u = local - 1;
-      t11 = 1 + (c1 + 1) * u * u * u + c1 * u * u;
+      t12 = 1 + (c1 + 1) * u * u * u + c1 * u * u;
     } else {
       const u = 1 - local;
-      t11 = 1 - u * u * u;
+      t12 = 1 - u * u * u;
     }
     const o = b.open;
-    return { ...b, high: o + (b.high - o) * t11, low: o + (b.low - o) * t11, close: o + (b.close - o) * t11 };
+    return { ...b, high: o + (b.high - o) * t12, low: o + (b.low - o) * t12, close: o + (b.close - o) * t12 };
   }
   /** A theme's up and down colors are the series' defaults: on a theme switch, every series
    *  color still on the previous theme's moves to the next theme's, and a color a host or
@@ -36795,6 +38530,51 @@ var NativeRenderer = class {
   deriveTheme(theme) {
     return { ...theme, upColor: this.candleUp, downColor: this.candleDown };
   }
+  /** The inks (text, grid, border) that read on `background` under the app theme `app`: the
+   *  app theme's own when the background is in its luminance class, else the built-in
+   *  theme's of the background's class — so a dark background on the light theme gets the
+   *  dark theme's light text instead of the light theme's dark text. */
+  static inksFor(background, app) {
+    if (color.isDarkColor(background) === color.isDarkColor(app.background)) return app;
+    return color.isDarkColor(background) ? DARK_THEME : LIGHT_THEME;
+  }
+  /** The plot theme for the app theme `app`: its colors, except a background, text color or
+   *  font someone chose, which stay through theme switches. The text, grid and border inks
+   *  follow the background (see {@link inksFor}). A chosen text color shows while it reads
+   *  on the background, or on the background it was chosen on; otherwise the readable ink
+   *  stands in, and the chosen color returns with a background it reads on. */
+  plotTheme(app) {
+    const background = this.chosenBackground ?? app.background;
+    const inks = _NativeRenderer.inksFor(background, app);
+    const chosen = this.chosenText;
+    const textColor = chosen && (chosen.on === background || color.isDarkColor(chosen.color) !== color.isDarkColor(background)) ? chosen.color : inks.textColor;
+    return this.deriveTheme({
+      ...app,
+      background,
+      textColor,
+      gridColor: inks.gridColor,
+      borderColor: inks.borderColor,
+      fontFamily: this.chosenFontFamily ?? app.fontFamily
+    });
+  }
+  /** `config` with its surface colors (background, text, grid, border, divider, font) that
+   *  are the app theme `prev`'s moved to `next`'s; a color someone chose stays. */
+  followThemeSurface(config, prev2, next) {
+    const { layout, grid, priceScale, panes } = config;
+    const background = layout.background === prev2.background ? next.background : layout.background;
+    const was = _NativeRenderer.inksFor(layout.background, prev2);
+    const now2 = _NativeRenderer.inksFor(background, next);
+    const text = (c) => c === was.textColor ? now2.textColor : c;
+    const gridInk = (c) => c === was.gridColor ? now2.gridColor : c;
+    const borderInk = (c) => c === was.borderColor ? now2.borderColor : c;
+    return {
+      ...config,
+      layout: { ...layout, background, textColor: text(layout.textColor), fontFamily: layout.fontFamily === prev2.fontFamily ? next.fontFamily : layout.fontFamily },
+      grid: { vertLines: { ...grid.vertLines, color: gridInk(grid.vertLines.color) }, horzLines: { ...grid.horzLines, color: gridInk(grid.horzLines.color) } },
+      priceScale: { ...priceScale, borderColor: borderInk(priceScale.borderColor) },
+      panes: { ...panes, separatorColor: borderInk(panes.separatorColor) }
+    };
+  }
   /** The theme the chrome (drawing toolbar / settings popups) paints with: the live theme
    *  but pinned to the stable surface background, text, and border, so custom plot cosmetics
    *  never recolor the toolbar, gutters, or drawing UI chrome. */
@@ -36818,19 +38598,19 @@ var NativeRenderer = class {
   mount(container, theme) {
     this.mountContainer = container;
     this.publishGutters();
-    this.theme = this.deriveTheme(theme);
     this.appTheme = theme;
+    this.theme = this.plotTheme(theme);
     this.surfaceBackground = theme.background;
     this.surfaceTextColor = theme.textColor;
     this.wrapper = document.createElement("div");
     Object.assign(this.wrapper.style, { position: "relative", width: "100%", height: "100%", overflow: "hidden", cursor: "crosshair", userSelect: "none", webkitUserSelect: "none" });
     applyChromeTokens(this.wrapper, this.chromeTheme());
     this.backdropCanvas = this.createPlotCanvas();
-    this.volumeCanvas = this.createPlotCanvas();
+    this.volumeCanvas = this.createPlotCanvas({ minSize: 1 });
     this.dataCanvas = this.createGeometryBackend();
-    this.vpvrCanvas = this.createPlotCanvas();
+    this.vpvrCanvas = this.createPlotCanvas({ minSize: 0 });
     this.chromeCanvas = this.createPlotCanvas();
-    this.drawingsCanvas = this.createPlotCanvas();
+    this.drawingsCanvas = this.createPlotCanvas({ minSize: 0 });
     this.cursorCanvas = this.createPlotCanvas();
     this.shadeRightEl = document.createElement("div");
     this.shadeRightEl.className = "vela-shade-right";
@@ -36842,7 +38622,17 @@ var NativeRenderer = class {
     Object.assign(this.overlayRoot.style, { position: "absolute", inset: "0", pointerEvents: "none" });
     this.plot = document.createElement("div");
     Object.assign(this.plot.style, { position: "absolute", top: "0", right: "0", bottom: "0", left: "0" });
-    this.extLayers = rendererLayers().map((def) => ({ def, instance: def.create(), canvas: this.createPlotCanvas(), channel: def.id, owner: null }));
+    const defs = rendererLayers();
+    this.layerDefs = new Map(defs.map((d) => [d.id, d]));
+    const baseDefs = defs.filter((d) => !(nativeIndicatorEntry(d.id)?.multiInstance && !chartType(d.id)));
+    this.extLayers = baseDefs.map((def) => ({
+      def,
+      instance: def.create(),
+      canvas: this.createPlotCanvas({ minSize: 0 }),
+      channel: def.id,
+      owner: null,
+      wasActive: false
+    }));
     const below = this.extLayers.filter((l) => l.def.placement === "below-data").map((l) => l.canvas);
     const above = this.extLayers.filter((l) => l.def.placement !== "below-data").map((l) => l.canvas);
     this.plot.append(this.backdropCanvas, ...below, this.dataCanvas, this.volumeCanvas, this.vpvrCanvas, ...above, this.chromeCanvas, this.drawingsCanvas, this.shadeRightEl, this.cursorCanvas, this.overlayRoot);
@@ -36967,7 +38757,16 @@ var NativeRenderer = class {
       priceDecimals: () => this.scene.priceMintick ? tickDecimals(this.scene.priceMintick) : null,
       snap: (pt, paneId, mode, cursorPx) => this.snapToCandle(pt, paneId, mode, cursorPx),
       setSnapMode: (mode) => this.setSnapMode(mode),
-      setToolbarGutter: (px) => this.setToolbarGutter(px)
+      setToolbarGutter: (px) => this.setToolbarGutter(px),
+      ensureCanvas: () => this.ensureCanvasBacked(this.drawingsCanvas),
+      releaseCanvas: () => this.releaseCanvas(this.drawingsCanvas),
+      scaleChips: (paneId) => this.chrome.axisChips(paneId),
+      scaleText: (price, paneId) => {
+        const pane = this.scene.panes.get(paneId);
+        if (!pane) return "";
+        const mintick = paneId === PRICE_PANE_ID ? this.scene.priceMintick : void 0;
+        return formatAxisValue(pane.scale, pane.bounds.height, price, percentScaleFor(this.scene, pane), mintick, pane.axisFormat, this.scene.format, "priceAxis");
+      }
     });
     this.userDrawings.historyChords = this.historyChordsEnabled;
     this.userDrawings.setDrawingActions(this.drawingActionsProvider);
@@ -37001,6 +38800,7 @@ var NativeRenderer = class {
     this.inputsUI.setLegendCallouts(this.legendCalloutsProvider);
     this.inputsUI.setLegendOverviewAction(this.legendOverviewAction);
     this.inputsUI.setSettingsOpener(this.indicatorSettingsOpener);
+    this.inputsUI.setPresets(this.indicatorPresets);
     this.inputsUI.setOnChange((c) => {
       for (const cb of this.inputChangeCbs) cb({ indicatorId: c.indicatorId, key: c.key, value: c.value, ...c.kind ? { kind: c.kind } : {} });
     });
@@ -37016,7 +38816,7 @@ var NativeRenderer = class {
         kind: p.kind,
         // A study pane is named after its master indicator ("Move to RSI"), not a
         // positional "Pane N" (which shifts as panes reorder and means little).
-        label: p.kind === "price" ? this.t(TEXT13.mainChart) : this.paneMasterTitle(p.id) ?? this.t(TEXT13.pane, { n: i }),
+        label: p.kind === "price" ? this.t(TEXT14.mainChart) : this.paneMasterTitle(p.id) ?? this.t(TEXT14.pane, { n: i }),
         top: p.bounds.top,
         height: p.bounds.height
       })),
@@ -37030,25 +38830,13 @@ var NativeRenderer = class {
       raise: (id) => this.restackOverlay(id, raisedZ),
       lower: (id) => this.restackOverlay(id, loweredZ)
     });
-    this.paneControls = new PaneControls(this.plot, theme, {
+    this.paneControls = new PaneControls(this.plot, {
       i18n: () => this.i18n ?? englishTranslator(),
       panes: () => this.paneControlViews(),
       rightAxis: () => this.rightAxisW,
       onMove: (paneId, dir) => this.movePaneLocal(paneId, dir),
-      onToggleCollapse: (paneId) => {
-        const pane = this.scene.panes.get(paneId);
-        if (!pane) return;
-        const collapsed = !pane.collapsed;
-        pane.collapsed = collapsed;
-        this.afterPaneLayoutChange();
-        this.emitPaneAction({ type: "collapse", paneId, collapsed });
-      },
-      onToggleMaximize: (paneId) => {
-        const maximized = this.maximizedPaneId !== paneId;
-        this.maximizedPaneId = maximized ? paneId : null;
-        this.afterPaneLayoutChange();
-        this.emitPaneAction({ type: "maximize", paneId, maximized });
-      }
+      onToggleCollapse: (paneId) => this.togglePaneCollapsedByUser(paneId),
+      onToggleMaximize: (paneId) => this.togglePaneMaximizedByUser(paneId)
     });
     this.paneControls.setSuspended(this.layoutMode === "mobile");
     this.axisScaleButtons = new AxisScaleButtons(this.plot, theme, {
@@ -37096,10 +38884,26 @@ var NativeRenderer = class {
   makeDataCanvas() {
     return this.createPlotCanvas({ pointerEvents: true });
   }
+  /** Effective device pixel ratio for canvas backing stores: real DPR capped by `maxDevicePixelRatio`. */
+  effectiveDpr() {
+    const raw = (typeof window !== "undefined" ? window.devicePixelRatio : 1) || 1;
+    return this.maxDpr !== null ? Math.min(raw, this.maxDpr) : raw;
+  }
+  /** Attach a `contextrestored` listener on a 2D layer canvas so Chromium 2D context recovery repaints automatically. */
+  watch2dContextRestore(canvas) {
+    if (!canvas || typeof canvas.addEventListener !== "function" || this.restored2dCanvases.has(canvas)) return;
+    this.restored2dCanvases.add(canvas);
+    canvas.addEventListener("contextrestored", this.on2dContextRestored);
+  }
+  unwatch2dContextRestore(canvas) {
+    if (!canvas || !this.restored2dCanvases.delete(canvas)) return;
+    canvas.removeEventListener?.("contextrestored", this.on2dContextRestored);
+  }
   createGeometryBackend() {
     if ((this.backendMode === "auto" || this.backendMode === "webgl2") && supportsWebGL2()) {
       const canvas2 = this.makeDataCanvas();
-      const gl = new WebGL2Backend();
+      const antialias = resolveWebGLAntialias(this.webglAntialiasMode, this.effectiveDpr());
+      const gl = new WebGL2Backend({ antialias });
       gl.glow = this.glowAmount;
       gl.onNeedsRedraw = () => this.scheduler?.invalidate(4 /* Full */);
       gl.onContextFailed = () => this.swapToCanvas2dFallback();
@@ -37113,8 +38917,32 @@ var NativeRenderer = class {
     const canvas = this.makeDataCanvas();
     const c2 = new Canvas2dBackend();
     c2.mount(canvas);
+    this.watch2dContextRestore(canvas);
     this.backend = c2;
     return canvas;
+  }
+  /**
+   * When `webglAntialias` is `'auto'` (or toggled live), the desired MSAA state may differ
+   * from the live WebGL2 context's immutable `antialias` attribute (e.g. moving a window
+   * across the 2× DPR boundary). Rebuild the geometry canvas with the new attribute.
+   */
+  maybeReconcileWebglAntialias() {
+    if (!(this.backend instanceof WebGL2Backend)) return;
+    const want = resolveWebGLAntialias(this.webglAntialiasMode, this.effectiveDpr());
+    if (this.backend.antialias === want) return;
+    const old = this.dataCanvas;
+    if (!old || typeof old.replaceWith !== "function") return;
+    this.input?.detach();
+    this.backend.destroy();
+    const canvas = this.createGeometryBackend();
+    old.replaceWith(canvas);
+    this.dataCanvas = canvas;
+    this.input?.attach(canvas);
+    if (this.keyboardEnabled) {
+      this.keyboard?.detach();
+      this.setKeyboardEnabled(true);
+    }
+    this.syncSize();
   }
   /**
    * The WebGL2 context became permanently unusable (a restore couldn't rebuild
@@ -37129,6 +38957,7 @@ var NativeRenderer = class {
     const canvas = this.makeDataCanvas();
     const c2 = new Canvas2dBackend();
     c2.mount(canvas);
+    this.watch2dContextRestore(canvas);
     this.backend = c2;
     old.replaceWith(canvas);
     this.dataCanvas = canvas;
@@ -37140,7 +38969,8 @@ var NativeRenderer = class {
    * e.g. dragging the window to a monitor with different scaling, or an OS/
    * browser zoom change (the ResizeObserver doesn't fire for those). A
    * `(resolution: Xdppx)` query only tracks one dpr boundary, so it's re-armed
-   * for the new dpr each time it fires.
+   * for the new real dpr each time it fires (even when `maxDevicePixelRatio` caps
+   * the backing store, so transitions across the cap boundary are never missed).
    */
   watchDpr() {
     if (typeof window.matchMedia !== "function") return;
@@ -37150,14 +38980,13 @@ var NativeRenderer = class {
   }
   setTheme(theme) {
     this.followThemeCandles(this.appTheme, theme);
-    this.theme = this.deriveTheme(theme);
     this.appTheme = theme;
+    this.theme = this.plotTheme(theme);
     this.surfaceBackground = theme.background;
     this.surfaceTextColor = theme.textColor;
     if (this.wrapper) applyChromeTokens(this.wrapper, this.chromeTheme());
     this.applyBackground();
     this.inputsUI.setTheme(theme);
-    this.paneControls?.setTheme(this.theme);
     this.axisScaleButtons?.setTheme(this.theme);
     this.settingsDialog?.refreshConfig(this.getConfig());
     this.syncThemeControl();
@@ -37207,12 +39036,12 @@ var NativeRenderer = class {
   }
   /** Re-read the chrome text the renderer owns in the current language. */
   relabel() {
-    if (this.settingsButton) this.settingsButton.title = this.t(TEXT13.chartSettings);
+    if (this.settingsButton) this.settingsButton.title = this.t(TEXT14.chartSettings);
     if (this.scrollButton) {
-      this.scrollButton.title = this.t(TEXT13.scrollToLatestTitle);
-      this.scrollButton.setAttribute("aria-label", this.t(TEXT13.scrollToLatest));
+      this.scrollButton.title = this.t(TEXT14.scrollToLatestTitle);
+      this.scrollButton.setAttribute("aria-label", this.t(TEXT14.scrollToLatest));
     }
-    if (this.keyboardEnabled && this.dataCanvas?.hasAttribute("aria-label")) this.dataCanvas.setAttribute("aria-label", this.t(TEXT13.keyboardHelp));
+    if (this.keyboardEnabled && this.dataCanvas?.hasAttribute("aria-label")) this.dataCanvas.setAttribute("aria-label", this.t(TEXT14.keyboardHelp));
     this.paneControls?.refresh();
     this.axisScaleButtons?.relabel();
     if (this.attributionEl && this.attributionHtml === null) this.rebuildAttribution();
@@ -37244,16 +39073,73 @@ var NativeRenderer = class {
     }
     this.syncCountdownTimer();
   }
+  /** Whether rendering surfaces and frame scheduling are currently suspended. */
+  isSuspended() {
+    return this.suspended;
+  }
+  /**
+   * Suspend (`true`) or resume (`false`) canvas backing stores and frame scheduling.
+   * When suspended, every plot canvas shrinks to 1×1 (or 0×0 for lazy optional layers),
+   * offscreen slice/glow buffers are released, animations and countdown ticks stop, and
+   * the scheduler pauses. Resuming restores backing stores and repaints synchronously.
+   */
+  setSuspended(on) {
+    if (this.suspended === on) return;
+    this.suspended = on;
+    if (on) {
+      if (this.introRaf != null) {
+        cancelAnimationFrame(this.introRaf);
+        this.introRaf = null;
+        this.modelAlpha = 1;
+        this.scene.bars = this.bars;
+      }
+      if (this.markPulseRaf !== null) {
+        cancelAnimationFrame(this.markPulseRaf);
+        this.markPulseRaf = null;
+      }
+      this.animator?.stop();
+      this.panVelocity = 0;
+      this.scrollTargetRO = null;
+      this.scheduler?.pause();
+      if (this.countdownUnsub != null) {
+        this.countdownUnsub();
+        this.countdownUnsub = null;
+      }
+      this.backend?.releaseBuffers?.();
+      this.indicatorSlices.release();
+      this.userDrawings?.releaseSlices();
+      this.volumeRenderer.reset();
+      this.vpvrRenderer.reset();
+      this.crosshairLayer.reset();
+      this.releaseCanvas(this.dataCanvas, 1);
+      this.releaseCanvas(this.backdropCanvas, 1);
+      this.releaseCanvas(this.volumeCanvas, 1);
+      this.releaseCanvas(this.vpvrCanvas, 0);
+      this.releaseCanvas(this.chromeCanvas, 1);
+      this.releaseCanvas(this.drawingsCanvas, 0);
+      this.releaseCanvas(this.cursorCanvas, 1);
+      for (const l of this.extLayers) this.releaseCanvas(l.canvas, 0);
+      return;
+    }
+    this.scheduler?.resume();
+    this.syncCountdownTimer();
+    this.maybeReconcileWebglAntialias();
+    if (this.wrapper && this.wrapper.clientWidth > 0 && this.wrapper.clientHeight > 0) {
+      this.syncSize();
+    } else {
+      this.scheduler?.invalidate(4 /* Full */);
+    }
+  }
   /** Subscribe to the second pulse while the countdown chip is on (so it ticks); unsubscribe
    *  otherwise. Chrome tier: only the chip's text moves — an idle chart must not recompute
    *  scales or repaint the geometry/volume/VPVR/SDK layers once a second (that cost
    *  multiplies by the cell count in a multi-chart workspace). */
   syncCountdownTimer() {
-    if (this.scene.showCountdown) {
+    if (this.scene.showCountdown && !this.suspended) {
       if (this.countdownUnsub == null) {
         const clock = this.hostClock ?? (this.ownClock ?? (this.ownClock = new SecondClock()));
         this.countdownUnsub = clock.onTick(() => {
-          if (this.scene.showCountdown && this.scene.bars.length > 0) this.scheduler?.invalidate(2 /* Chrome */);
+          if (this.scene.showCountdown && !this.suspended && this.scene.bars.length > 0) this.scheduler?.invalidate(2 /* Chrome */);
         });
       }
     } else if (this.countdownUnsub != null) {
@@ -37263,8 +39149,7 @@ var NativeRenderer = class {
   }
   destroy() {
     if (this.introRaf != null) cancelAnimationFrame(this.introRaf);
-    this.loadingEl?.remove();
-    this.loadingEl = null;
+    this.removeLoading();
     if (this.countdownUnsub != null) {
       this.countdownUnsub();
       this.countdownUnsub = null;
@@ -37282,6 +39167,8 @@ var NativeRenderer = class {
     this.resizeObserver = null;
     this.dprMedia?.removeEventListener("change", this.onDprChange);
     this.dprMedia = null;
+    for (const c of [...this.restored2dCanvases]) this.unwatch2dContextRestore(c);
+    this.restored2dCanvases.clear();
     this.userDrawings?.destroy();
     this.userDrawings = null;
     this.settingsDialog?.destroy();
@@ -37299,14 +39186,25 @@ var NativeRenderer = class {
     this.markPulseRaf = null;
     this.scrollButton?.remove();
     this.scrollButton = null;
-    for (const l of this.extLayers) l.instance.destroy?.();
+    for (const l of this.extLayers) {
+      l.instance.destroy?.();
+      this.releaseCanvas(l.canvas);
+    }
     this.extLayers = [];
+    this.layerDefs.clear();
+    this.indicatorSlices.destroy();
     this.backdropRenderer.destroy();
     this.volumeRenderer.destroy();
     this.vpvrRenderer.destroy();
     this.backend.destroy();
     this.chrome.destroy();
     this.crosshairLayer.destroy();
+    this.releaseCanvas(this.backdropCanvas);
+    this.releaseCanvas(this.volumeCanvas);
+    this.releaseCanvas(this.vpvrCanvas);
+    this.releaseCanvas(this.chromeCanvas);
+    this.releaseCanvas(this.drawingsCanvas);
+    this.releaseCanvas(this.cursorCanvas);
     this.shadeRightEl?.remove();
     this.shadeRightEl = null;
     this.attributionEl?.remove();
@@ -37463,6 +39361,7 @@ var NativeRenderer = class {
   setPaneCollapsed(paneId, collapsed) {
     const pane = this.scene.panes.get(paneId);
     if (!pane || pane.collapsed === collapsed) return;
+    if (collapsed && this.maximizedPaneId === paneId) this.maximizedPaneId = null;
     pane.collapsed = collapsed;
     this.layoutPanes();
     this.paneControls?.refresh();
@@ -37470,10 +39369,43 @@ var NativeRenderer = class {
   }
   setPaneMaximized(paneId) {
     if (paneId !== null && !this.scene.panes.has(paneId)) paneId = null;
+    if (paneId !== null) this.scene.panes.get(paneId).collapsed = false;
     this.maximizedPaneId = paneId;
     this.layoutPanes();
     this.paneControls?.refresh();
     this.scheduler.invalidate(4 /* Full */);
+  }
+  /**
+   * The user collapsed or expanded a pane (its hover button). Collapsing the maximized
+   * pane restores the split first, reported as its own `maximize` action, so core's
+   * record never holds a pane that is both collapsed and maximized.
+   */
+  togglePaneCollapsedByUser(paneId) {
+    const pane = this.scene.panes.get(paneId);
+    if (!pane) return;
+    const collapsed = !pane.collapsed;
+    const restored = collapsed && this.maximizedPaneId === paneId;
+    if (restored) this.maximizedPaneId = null;
+    pane.collapsed = collapsed;
+    this.afterPaneLayoutChange();
+    if (restored) this.emitPaneAction({ type: "maximize", paneId, maximized: false });
+    this.emitPaneAction({ type: "collapse", paneId, collapsed });
+  }
+  /**
+   * The user maximized a pane or restored the split (its hover button, or a double-click /
+   * double-tap in the data area — a collapsed strip included). Maximizing a collapsed pane
+   * expands it first, reported as its own `collapse` action; Restore leaves it expanded.
+   */
+  togglePaneMaximizedByUser(paneId) {
+    const pane = this.scene.panes.get(paneId);
+    if (!pane) return;
+    const maximized = this.maximizedPaneId !== paneId;
+    const expanded = maximized && pane.collapsed;
+    if (expanded) pane.collapsed = false;
+    this.maximizedPaneId = maximized ? paneId : null;
+    this.afterPaneLayoutChange();
+    if (expanded) this.emitPaneAction({ type: "collapse", paneId, collapsed: false });
+    this.emitPaneAction({ type: "maximize", paneId, maximized });
   }
   setPaneHeightWeight(paneId, weight) {
     const pane = this.scene.panes.get(paneId);
@@ -37561,8 +39493,8 @@ var NativeRenderer = class {
   mountIndicator(model) {
     this.scene.indicators.set(model.id, model);
     this.refreshAnchorOffset(model);
-    const ownedLayer = model.native ? this.extLayers.find((l) => l.def.id === model.native.type) : void 0;
-    if (ownedLayer && ownedLayer.def.placement !== "below-data") this.scene.assignIndicatorZTop(model.id);
+    const ownedLayerDef = model.native ? this.layerDefFor(model.native.type) : void 0;
+    if (ownedLayerDef && ownedLayerDef.placement !== "below-data") this.scene.assignIndicatorZTop(model.id);
     else this.scene.assignIndicatorZ(model.id);
     this.ensureInstanceLayer(model);
     if (model.legend !== false) {
@@ -37649,6 +39581,10 @@ var NativeRenderer = class {
   setIndicatorSettingsOpener(opener) {
     this.indicatorSettingsOpener = opener;
     this.inputsUI?.setSettingsOpener(opener);
+  }
+  setIndicatorPresets(presets) {
+    this.indicatorPresets = presets;
+    this.inputsUI?.setPresets(presets);
   }
   /**
    * Hide/show a mounted indicator. Hiding drops its model from the scene (so every paint path —
@@ -37752,6 +39688,9 @@ var NativeRenderer = class {
   onChartTypeSettingsChange(cb) {
     this.chartTypeSettingsCbs.add(cb);
     return () => this.chartTypeSettingsCbs.delete(cb);
+  }
+  emitConfigChanged() {
+    for (const cb of this.configChangedCbs) cb();
   }
   onConfigChanged(cb) {
     this.configChangedCbs.add(cb);
@@ -37898,6 +39837,7 @@ var NativeRenderer = class {
   }
   /** One animation frame: ease zoom + integrate inertia + glide autoscale, then paint. */
   animTick(dtMs) {
+    if (this.suspended) return false;
     const vp = this.coords.getViewport();
     let barSpacing = vp.barSpacing;
     let rightOffset = vp.rightOffset;
@@ -37951,42 +39891,42 @@ var NativeRenderer = class {
     let moving = false;
     const tau = this.animAutoscale.tau;
     for (const pane of this.scene.panes.values()) {
-      const t11 = pane.scaleTarget;
+      const t12 = pane.scaleTarget;
       const s = pane.scale;
-      if (t11.log && s.min > 0 && t11.min > 0) {
-        const lt0 = Math.log(t11.min);
-        const lt1 = Math.log(t11.max);
+      if (t12.log && s.min > 0 && t12.min > 0) {
+        const lt0 = Math.log(t12.min);
+        const lt1 = Math.log(t12.max);
         const lspan = Math.max(1e-9, Math.abs(lt1 - lt0));
         const n0 = easeToward(Math.log(s.min), lt0, dtMs, tau);
         const n1 = easeToward(Math.log(s.max), lt1, dtMs, tau);
         if (Math.abs(n0 - lt0) <= lspan * 1e-3 && Math.abs(n1 - lt1) <= lspan * 1e-3) {
-          pane.scale = { min: t11.min, max: t11.max, log: true };
+          pane.scale = { min: t12.min, max: t12.max, log: true };
         } else {
           moving = true;
           pane.scale = { min: Math.exp(n0), max: Math.exp(n1), log: true };
         }
         continue;
       }
-      const span = Math.max(1e-9, Math.abs(t11.max - t11.min));
-      let nmin = easeToward(s.min, t11.min, dtMs, tau);
-      let nmax = easeToward(s.max, t11.max, dtMs, tau);
-      if (Math.abs(nmin - t11.min) <= span * 1e-3 && Math.abs(nmax - t11.max) <= span * 1e-3) {
-        nmin = t11.min;
-        nmax = t11.max;
+      const span = Math.max(1e-9, Math.abs(t12.max - t12.min));
+      let nmin = easeToward(s.min, t12.min, dtMs, tau);
+      let nmax = easeToward(s.max, t12.max, dtMs, tau);
+      if (Math.abs(nmin - t12.min) <= span * 1e-3 && Math.abs(nmax - t12.max) <= span * 1e-3) {
+        nmin = t12.min;
+        nmax = t12.max;
       } else {
         moving = true;
       }
-      pane.scale = { min: nmin, max: nmax, log: t11.log };
+      pane.scale = { min: nmin, max: nmax, log: t12.log };
     }
     for (const sl of this.scene.indicatorScales.values()) {
-      const t11 = sl.scaleTarget;
+      const t12 = sl.scaleTarget;
       const s = sl.scale;
-      const span = Math.max(1e-9, Math.abs(t11.max - t11.min));
-      let nmin = easeToward(s.min, t11.min, dtMs, tau);
-      let nmax = easeToward(s.max, t11.max, dtMs, tau);
-      if (Math.abs(nmin - t11.min) <= span * 1e-3 && Math.abs(nmax - t11.max) <= span * 1e-3) {
-        nmin = t11.min;
-        nmax = t11.max;
+      const span = Math.max(1e-9, Math.abs(t12.max - t12.min));
+      let nmin = easeToward(s.min, t12.min, dtMs, tau);
+      let nmax = easeToward(s.max, t12.max, dtMs, tau);
+      if (Math.abs(nmin - t12.min) <= span * 1e-3 && Math.abs(nmax - t12.max) <= span * 1e-3) {
+        nmin = t12.min;
+        nmax = t12.max;
       } else {
         moving = true;
       }
@@ -38173,7 +40113,7 @@ var NativeRenderer = class {
     this.scaleDragHolder = res.holder;
     this.scaleDragHeight = res.height;
     this.scaleDragStart = { ...res.holder.scale };
-    res.holder.manualScale = { ...res.holder.scale };
+    this.setHolderAuto(res.holder, false);
     this.axisScaleButtons?.reposition();
     this.scheduler.invalidate(4 /* Full */);
   }
@@ -38203,7 +40143,7 @@ var NativeRenderer = class {
     if (!pane) return false;
     if (!pane.manualScale) {
       if (!unlock) return false;
-      pane.manualScale = { ...pane.scale };
+      this.setHolderAuto(pane, false);
       this.axisScaleButtons?.reposition();
       this.scheduler?.invalidate(4 /* Full */);
     }
@@ -38223,7 +40163,7 @@ var NativeRenderer = class {
   resetPriceScale(x, y) {
     const res = this.resolveScaleHolder(x, y);
     if (!res) return;
-    res.holder.manualScale = null;
+    this.setHolderAuto(res.holder, true);
     this.axisScaleButtons?.reposition();
     this.scheduler.invalidate(4 /* Full */);
   }
@@ -38235,13 +40175,11 @@ var NativeRenderer = class {
   dataDblClick(_x, y) {
     const pane = this.paneNodeAtY(y) ?? this.nearestPaneToY(y);
     if (!pane) return;
-    const maximized = this.maximizedPaneId !== pane.id;
-    this.maximizedPaneId = maximized ? pane.id : null;
-    this.afterPaneLayoutChange();
-    this.emitPaneAction({ type: "maximize", paneId: pane.id, maximized });
+    this.togglePaneMaximizedByUser(pane.id);
   }
   /** Re-fit the view and drop every manual scale (keyboard `0`). */
   resetView() {
+    this.setPriceAuto(true);
     this.fitContent();
     this.scheduler.invalidate(4 /* Full */);
     this.emitViewportChange();
@@ -38372,7 +40310,7 @@ var NativeRenderer = class {
     if (enabled) {
       this.dataCanvas.tabIndex = 0;
       this.dataCanvas.setAttribute("role", "application");
-      this.dataCanvas.setAttribute("aria-label", this.t(TEXT13.keyboardHelp));
+      this.dataCanvas.setAttribute("aria-label", this.t(TEXT14.keyboardHelp));
       if (!this.liveRegion && this.wrapper) {
         this.liveRegion = document.createElement("div");
         this.liveRegion.setAttribute("aria-live", "polite");
@@ -38443,9 +40381,9 @@ var NativeRenderer = class {
     const ohlc = this.dataWindowOHLC(bar, pricePane);
     const parts = [];
     if (bar) parts.push(formatStamp(bar.time, displayZone(this.scene.timezone, this.coords.barInterval)));
-    if (ohlc) parts.push(this.t(TEXT13.barSummary, { open: ohlc.o, high: ohlc.h, low: ohlc.l, close: ohlc.c }));
+    if (ohlc) parts.push(this.t(TEXT14.barSummary, { open: ohlc.o, high: ohlc.h, low: ohlc.l, close: ohlc.c }));
     for (const group of this.dataWindowGroups(idx, pricePane)) {
-      for (const row2 of group.rows) parts.push(this.t(TEXT13.valueSummary, { name: row2.label, value: row2.value }));
+      for (const row2 of group.rows) parts.push(this.t(TEXT14.valueSummary, { name: row2.label, value: row2.value }));
     }
     this.liveRegion.textContent = parts.join(". ");
   }
@@ -38558,6 +40496,7 @@ var NativeRenderer = class {
     this.inputsUI.setPlotValues(values);
   }
   renderFrame(level) {
+    if (this.suspended) return;
     if (this.animator.active) return;
     if (repaintsData(level)) {
       this.computeScales();
@@ -38565,6 +40504,7 @@ var NativeRenderer = class {
     } else if (repaintsChrome(level) && this.paintedData) {
       this.chrome.prepare(this.scene, this.coords, this.theme);
       this.chrome.render(this.scene, this.coords, this.theme, this.axisSurface());
+      if (this.userDrawings?.hasPriceTags) this.userDrawings.render();
       this.trackMarkPopover();
     }
     this.renderCrosshairLayer();
@@ -38601,14 +40541,18 @@ var NativeRenderer = class {
       if (!l.def.repaintOnCursor) continue;
       const lp = this.layerPane(l) ?? pane;
       if (lp.collapsed || this.layerHiddenWithCandles(l)) continue;
-      l.instance.render(this.extLayerArgs(l, lp.scale, lp.bounds, nowMs));
+      if (this.layerGateActive(l) === false) continue;
+      const args = this.extLayerArgs(l, lp.scale, lp.bounds, nowMs);
+      if (l.instance.hasContent && !l.instance.hasContent(args)) {
+        l.wasActive = false;
+        this.releaseCanvas(l.canvas);
+        continue;
+      }
+      this.ensureCanvasBacked(l.canvas);
+      l.wasActive = true;
+      l.instance.render(args);
       if (this.animZoom.on && l.instance.animating?.()) this.animator.start();
     }
-  }
-  /** Blank one SDK layer canvas (a collapsed host pane suppresses the layer's painting). */
-  clearLayerCanvas(canvas) {
-    if (canvas.width === 0 || canvas.height === 0) return;
-    canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
   }
   /** One frame's args for an SDK renderer layer (shared by the data + cursor paint paths).
    *  Data + pending come from the entry's channel (per instance for a dedicated entry);
@@ -38643,32 +40587,62 @@ var NativeRenderer = class {
     const pane = this.scene.panes.get(PRICE_PANE_ID);
     if (pane) {
       const volumePane = this.nativeLayerPane("volume") ?? pane;
-      this.volumeRenderer.render({
-        bars: this.scene.bars,
-        data: this.scene.volumeLayer,
-        visible: this.volumeActive && !this.volumeHidden && !volumePane.collapsed,
-        coords: this.coords,
-        bounds: volumePane.bounds,
-        fillPane: volumePane.kind !== "price"
-      });
-      this.vpvrRenderer.render({
-        bars: this.scene.bars,
-        data: this.scene.vpvrLayer,
-        visible: this.vpvrActive && !this.vpvrHidden,
-        coords: this.coords,
-        scale: pane.scale,
-        bounds: pane.bounds,
-        theme: this.theme
-      });
+      const volumeVisible = this.volumeActive && !this.volumeHidden && !volumePane.collapsed && this.scene.volumeLayer !== null && this.scene.bars.length > 0 && volumePane.bounds.height > 0;
+      if (volumeVisible) {
+        this.ensureCanvasBacked(this.volumeCanvas);
+        this.volumeRenderer.render({
+          bars: this.scene.bars,
+          data: this.scene.volumeLayer,
+          visible: true,
+          coords: this.coords,
+          bounds: volumePane.bounds,
+          fillPane: volumePane.kind !== "price"
+        });
+      } else {
+        this.volumeRenderer.reset();
+        this.releaseCanvas(this.volumeCanvas, 1);
+      }
+      const vpvrVisible = this.vpvrActive && !this.vpvrHidden && this.scene.vpvrLayer !== null && this.scene.bars.length > 0 && pane.bounds.height > 0;
+      if (vpvrVisible) {
+        this.ensureCanvasBacked(this.vpvrCanvas);
+        this.vpvrRenderer.render({
+          bars: this.scene.bars,
+          data: this.scene.vpvrLayer,
+          visible: true,
+          coords: this.coords,
+          scale: pane.scale,
+          bounds: pane.bounds,
+          theme: this.theme
+        });
+      } else {
+        this.vpvrRenderer.reset();
+        this.releaseCanvas(this.vpvrCanvas);
+      }
       const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
       let folded = null;
       for (const l of this.extLayers) {
         const lp = this.layerPane(l) ?? pane;
         if (lp.collapsed || this.layerHiddenWithCandles(l)) {
-          this.clearLayerCanvas(l.canvas);
+          this.releaseCanvas(l.canvas);
+          continue;
+        }
+        const gate = this.layerGateActive(l);
+        if (gate === false) {
+          if (l.wasActive) {
+            l.instance.render(this.extLayerArgs(l, lp.scale, lp.bounds, nowMs));
+            l.wasActive = false;
+          }
+          this.releaseCanvas(l.canvas);
           continue;
         }
         const args = this.extLayerArgs(l, lp.scale, lp.bounds, nowMs);
+        if (l.instance.hasContent && !l.instance.hasContent(args)) {
+          l.wasActive = false;
+          this.releaseCanvas(l.canvas);
+          continue;
+        }
+        this.ensureCanvasBacked(l.canvas);
+        l.wasActive = true;
         l.instance.render(args);
         if (lp === pane) folded = foldBaseModulation(folded, l.instance.modulateBase?.(args) ?? null);
         if (this.animZoom.on && l.instance.animating?.()) this.animator.start();
@@ -38896,6 +40870,7 @@ var NativeRenderer = class {
           pane.scaleTarget = expandScaleByPixels(folded, pane.bounds.height, th.abovePx, th.belowPx);
         }
       }
+      if (pane === pricePane && !this.priceAuto) pane.manualScale = { ...pane.scaleTarget };
       if (!animating || !pane.initialized) {
         pane.scale = { ...pane.scaleTarget };
         pane.initialized = true;
@@ -39002,7 +40977,7 @@ var NativeRenderer = class {
     this.scene.setIndicatorZ(id, z);
     this.syncLegendOrder();
     this.scheduler.invalidate(4 /* Full */);
-    for (const cb of this.configChangedCbs) cb();
+    this.emitConfigChanged();
   }
   /** The pane a bespoke-layer native indicator (volume/vpvr) currently lives in (null = not mounted). */
   nativeLayerPane(type) {
@@ -39015,12 +40990,63 @@ var NativeRenderer = class {
    * Every canvas of the plot's pile comes from here: absolutely placed over the whole plot,
    * pointer-transparent unless it is the data canvas (which takes the gestures), and pinned
    * left to right whatever the page's direction (see `pinPlotCanvas`).
+   * Passing `minSize` overrides the HTML 300×150 default for lazily backed layers so they
+   * start unallocated until first paint.
    */
   createPlotCanvas(opts = {}) {
     const canvas = document.createElement("canvas");
+    if (opts.minSize !== void 0) {
+      canvas.width = opts.minSize;
+      canvas.height = opts.minSize;
+    }
     Object.assign(canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%" });
-    if (!opts.pointerEvents) canvas.style.pointerEvents = "none";
+    if (!opts.pointerEvents) {
+      canvas.style.pointerEvents = "none";
+      this.watch2dContextRestore(canvas);
+    }
     return pinPlotCanvas(canvas);
+  }
+  /** Look up a registered layer definition by id, falling back to mounted entries for unmounted test harnesses. */
+  layerDefFor(type) {
+    return this.layerDefs.get(type) ?? this.extLayers.find((l) => l.def.id === type)?.def;
+  }
+  /** Ensure an optional canvas carries the current plot backing store before painting. */
+  ensureCanvasBacked(canvas) {
+    if (!canvas) return;
+    const bw = this.plotBackingWidth || this.dataCanvas?.width || 0;
+    const bh = this.plotBackingHeight || this.dataCanvas?.height || 0;
+    if (bw <= 0 || bh <= 0) return;
+    if (canvas.width !== bw || canvas.height !== bh) {
+      canvas.width = bw;
+      canvas.height = bh;
+    }
+    if (this.plotCssWidth > 0 && this.plotCssHeight > 0 && canvas.style) {
+      canvas.style.width = `${this.plotCssWidth}px`;
+      canvas.style.height = `${this.plotCssHeight}px`;
+    }
+  }
+  /** Release an inactive canvas's backing store while leaving its CSS box untouched. */
+  releaseCanvas(canvas, minSize = 0) {
+    if (!canvas) return;
+    if (canvas.width !== minSize || canvas.height !== minSize) {
+      canvas.width = minSize;
+      canvas.height = minSize;
+    }
+  }
+  /**
+   * Whether a gated SDK layer is currently active, or `null` for standalone layers that
+   * are not bound to a chart type or native indicator (never suppressed unless they opt in
+   * via `hasContent`).
+   */
+  layerGateActive(l) {
+    const hasChannelData = this.scene.nativeData.get(l.channel) != null || (this.scene.nativePending.get(l.channel)?.length ?? 0) > 0;
+    if (l.owner != null) {
+      return this.scene.indicators.has(l.owner) || hasChannelData;
+    }
+    const isChartType = chartType(l.def.id) !== void 0;
+    const isNative = nativeIndicatorEntry(l.def.id) !== void 0;
+    if (!isChartType && !isNative) return null;
+    return isChartType && this.scene.priceStyle === l.def.id || isNative && (this.layerOwner(l) !== null || hasChannelData);
   }
   /**
    * Mount the DEDICATED layer of a native indicator that names its own channel (an
@@ -39034,14 +41060,18 @@ var NativeRenderer = class {
     const channel = model.native?.channel;
     if (!channel || !this.plot) return;
     if (this.extLayers.some((l) => l.owner === model.id)) return;
-    const base = this.extLayers.find((l) => l.owner === null && l.def.id === model.native.type);
-    if (!base) return;
-    const canvas = this.createPlotCanvas();
-    canvas.width = this.dataCanvas.width;
-    canvas.height = this.dataCanvas.height;
+    const def = this.layerDefFor(model.native.type);
+    if (!def) return;
+    const instance = def.create();
+    const lazy = typeof instance.hasContent === "function";
+    const canvas = this.createPlotCanvas({ minSize: 0 });
+    if (!lazy && this.dataCanvas.width > 0 && this.dataCanvas.height > 0) {
+      canvas.width = this.dataCanvas.width;
+      canvas.height = this.dataCanvas.height;
+    }
     canvas.style.width = this.dataCanvas.style.width || "100%";
     canvas.style.height = this.dataCanvas.style.height || "100%";
-    const entry = { def: base.def, instance: base.def.create(), canvas, channel, owner: model.id };
+    const entry = { def, instance, canvas, channel, owner: model.id, wasActive: false };
     this.extLayers.push(entry);
     this.plot.insertBefore(canvas, this.chromeCanvas);
     entry.instance.mount(canvas);
@@ -39052,7 +41082,10 @@ var NativeRenderer = class {
     if (i < 0) return;
     const [l] = this.extLayers.splice(i, 1);
     l.instance.destroy?.();
+    this.unwatch2dContextRestore(l.canvas);
+    this.releaseCanvas(l.canvas);
     l.canvas.remove();
+    this.layerOrderSig = "";
   }
   /** The mounted native indicator that OWNS an SDK layer entry. A dedicated entry is
    *  owned by the instance it was mounted for; the base entry by the mounted indicator
@@ -39125,7 +41158,7 @@ var NativeRenderer = class {
   layerNativesOwnPane(pane, masterModels) {
     if (pane.kind === "price" || masterModels.length === 0) return false;
     return masterModels.every(
-      (m) => m.series.length === 0 && !!m.native && this.extLayers.some((l) => l.def.id === m.native.type)
+      (m) => m.series.length === 0 && !!m.native && this.layerDefFor(m.native.type) !== void 0
     );
   }
   /**
@@ -39145,7 +41178,7 @@ var NativeRenderer = class {
    * and vanish. The chart type's own layer does not count: it is blanked with the candles.
    */
   priceLayersAnchoredToBars(masterModels) {
-    return masterModels.some((m) => m.series.length === 0 && !!m.native && this.extLayers.some((l) => l.def.id === m.native.type));
+    return masterModels.some((m) => m.series.length === 0 && !!m.native && this.layerDefFor(m.native.type) !== void 0);
   }
   /** True when the pane's master content contributes SOMETHING to its autoscale besides
    *  the candles: a series painted on the pane (force_overlay ones scale elsewhere), a
@@ -39176,28 +41209,49 @@ var NativeRenderer = class {
       top: p.bounds.top,
       height: p.bounds.height,
       collapsed: p.collapsed,
-      auto: p.manualScale == null,
+      auto: p.kind === "price" ? this.priceAuto : p.manualScale == null,
       log: paneLogScale(this.scene, p),
       percent: paneScaleMode(this.scene, p) === "percent"
     }));
+  }
+  setPriceFlag(key, value) {
+    if (this.scene[key] === value) return;
+    this.scene[key] = value;
+    if (key === "showCountdown") this.syncCountdownTimer();
+    this.scheduler?.invalidate(4 /* Full */);
+    this.emitConfigChanged();
+  }
+  setPriceAuto(auto, notify = true) {
+    if (this.priceAuto === auto) return;
+    this.priceAuto = auto;
+    const pane = this.scene.panes.get(PRICE_PANE_ID);
+    if (pane) pane.manualScale = !auto && pane.initialized && this.bars.length > 0 ? { ...pane.scale, log: this.scene.logScale } : null;
+    if (notify) this.emitConfigChanged();
+  }
+  setHolderAuto(holder, auto) {
+    if (holder === this.scene.panes.get(PRICE_PANE_ID)) this.setPriceAuto(auto);
+    else holder.manualScale = auto ? null : { ...holder.scale };
   }
   /** Toggle one pane's autoscale (the A axis button): off freezes the current window into
    *  manual mode, on drops it — the per-pane twin of the chart-level `autoScale` feature. */
   togglePaneAuto(paneId) {
     const pane = this.scene.panes.get(paneId);
     if (!pane) return;
-    pane.manualScale = pane.manualScale == null ? { ...pane.scale } : null;
+    this.setHolderAuto(pane, pane.kind === "price" ? !this.priceAuto : pane.manualScale != null);
     this.scheduler?.invalidate(4 /* Full */);
   }
   /** Set one pane's axis mode. The price pane routes to the scene-level setting (persisted +
    *  keyboard shortcuts); a study pane keeps its own, so panes never affect each other. */
   setPaneScaleMode(paneId, mode) {
-    if (paneId === PRICE_PANE_ID) this.scene.scaleMode = mode;
-    else {
+    if (paneId === PRICE_PANE_ID) {
+      if (this.scene.scaleMode === mode) return;
+      this.scene.scaleMode = mode;
+    } else {
       const p = this.scene.panes.get(paneId);
       if (!p) return;
       p.scaleMode = mode;
     }
+    if (paneId === PRICE_PANE_ID) this.emitConfigChanged();
     this.scheduler?.invalidate(4 /* Full */);
   }
   /** Set one pane's logarithmic flag; the price pane routes to the scene-level flag.
@@ -39205,24 +41259,30 @@ var NativeRenderer = class {
    *  stay put and only its `log` tag flips, so the same range re-renders in the new
    *  space instead of snapping back to autoscale. */
   setPaneLog(paneId, log) {
-    const pane = paneId === PRICE_PANE_ID ? this.scene.orderedPanes().find((p) => p.kind === "price") : this.scene.panes.get(paneId);
-    if (paneId === PRICE_PANE_ID) this.scene.logScale = log;
-    else {
+    const pane = this.scene.panes.get(paneId);
+    if (paneId === PRICE_PANE_ID) {
+      if (this.scene.logScale === log) return;
+      this.scene.logScale = log;
+    } else {
       if (!pane) return;
       pane.logScale = log;
     }
     if (pane?.manualScale) pane.manualScale.log = log;
+    if (paneId === PRICE_PANE_ID) this.emitConfigChanged();
     this.scheduler?.invalidate(4 /* Full */);
   }
   /** Flip one pane's axis (high at the bottom). The price pane routes to the scene-level flag
    *  (persisted with the chart config); study panes keep their own so panes stay independent. */
   setPaneInvert(paneId, invert) {
-    if (paneId === PRICE_PANE_ID) this.scene.invertScale = invert;
-    else {
+    if (paneId === PRICE_PANE_ID) {
+      if (this.scene.invertScale === invert) return;
+      this.scene.invertScale = invert;
+    } else {
       const p = this.scene.panes.get(paneId);
       if (!p) return;
       p.invert = invert;
     }
+    if (paneId === PRICE_PANE_ID) this.emitConfigChanged();
     this.scheduler?.invalidate(4 /* Full */);
   }
   /** Stamp each pane's current inversion onto the live scale objects that {@link CoordinateSystem}
@@ -39415,10 +41475,11 @@ var NativeRenderer = class {
     else applyAttributionMarkTheme(this.attributionEl, this.theme.background);
   }
   syncSize() {
+    if (this.suspended) return;
     const w = this.wrapper.clientWidth;
     const h = this.wrapper.clientHeight;
     if (w <= 0 || h <= 0) return;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = this.effectiveDpr();
     this.plot.style.left = `${this.toolbarGutter}px`;
     const rect = this.plot.getBoundingClientRect();
     let bw = Math.max(1, Math.round(rect.width * dpr));
@@ -39430,19 +41491,42 @@ var NativeRenderer = class {
     }
     const pw = bw / dpr;
     const ph = bh / dpr;
+    this.plotBackingWidth = bw;
+    this.plotBackingHeight = bh;
+    this.plotCssWidth = pw;
+    this.plotCssHeight = ph;
     const size = (canvas) => {
-      canvas.width = bw;
-      canvas.height = bh;
+      if (canvas.width !== bw || canvas.height !== bh) {
+        canvas.width = bw;
+        canvas.height = bh;
+      }
+      canvas.style.width = `${pw}px`;
+      canvas.style.height = `${ph}px`;
+    };
+    const sizeCss = (canvas) => {
       canvas.style.width = `${pw}px`;
       canvas.style.height = `${ph}px`;
     };
     size(this.dataCanvas);
     size(this.backdropCanvas);
-    size(this.volumeCanvas);
-    for (const l of this.extLayers) size(l.canvas);
-    size(this.vpvrCanvas);
+    if (this.volumeActive && !this.volumeHidden) size(this.volumeCanvas);
+    else {
+      this.releaseCanvas(this.volumeCanvas, 1);
+      sizeCss(this.volumeCanvas);
+    }
+    for (const l of this.extLayers) {
+      const lazy = typeof l.instance.hasContent === "function" || this.layerGateActive(l) !== null;
+      if (!lazy || l.canvas.width > 0 && l.canvas.height > 0) size(l.canvas);
+      else sizeCss(l.canvas);
+    }
+    if (this.vpvrActive && !this.vpvrHidden) size(this.vpvrCanvas);
+    else {
+      this.releaseCanvas(this.vpvrCanvas);
+      sizeCss(this.vpvrCanvas);
+    }
     size(this.chromeCanvas);
-    size(this.drawingsCanvas);
+    if (this.drawingsCanvas.width > 0 && this.drawingsCanvas.height > 0) size(this.drawingsCanvas);
+    else sizeCss(this.drawingsCanvas);
     size(this.cursorCanvas);
     this.coords.setSize(Math.max(1, pw - this.rightAxisW), Math.max(1, ph - TIME_AXIS_H), dpr);
     this.scene.crosshair = null;
@@ -39478,9 +41562,9 @@ function slotsBefore(times, headTime) {
   let hi = times.length;
   while (lo < hi) {
     const mid = lo + hi >> 1;
-    const t11 = times[mid]?.time;
-    if (t11 === void 0) return slotsBeforeScan(times, headTime);
-    if (t11 < headTime) lo = mid + 1;
+    const t12 = times[mid]?.time;
+    if (t12 === void 0) return slotsBeforeScan(times, headTime);
+    if (t12 < headTime) lo = mid + 1;
     else hi = mid;
   }
   return lo;
@@ -39489,10 +41573,10 @@ function slotsBeforeScan(times, headTime) {
   let lastBefore = -1;
   let any = false;
   for (let i = 0; i < times.length; i += 1) {
-    const t11 = times[i]?.time;
-    if (t11 === void 0) continue;
+    const t12 = times[i]?.time;
+    if (t12 === void 0) continue;
     any = true;
-    if (t11 >= headTime) return t11 === headTime ? i : lastBefore + 1;
+    if (t12 >= headTime) return t12 === headTime ? i : lastBefore + 1;
     lastBefore = i;
   }
   return any ? times.length : null;
@@ -40739,8 +42823,8 @@ function alignBars(chartBars, extBars) {
   if (extBars.length === 0) return out;
   let j = -1;
   for (let i = 0; i < n; i++) {
-    const t11 = chartBars[i].time;
-    while (j + 1 < extBars.length && extBars[j + 1].time <= t11) j++;
+    const t12 = chartBars[i].time;
+    while (j + 1 < extBars.length && extBars[j + 1].time <= t12) j++;
     if (j >= 0) out[i] = extBars[j];
   }
   return out;
@@ -40923,8 +43007,8 @@ function gradient(value, low, high, from, to) {
   const b = channels(to);
   if (!a || !b || !Number.isFinite(value) || !Number.isFinite(low) || !Number.isFinite(high)) return from;
   const span = high - low;
-  const t11 = span === 0 ? 0 : Math.max(0, Math.min(1, (value - low) / span));
-  const mix2 = (i) => Math.round(a[i] + (b[i] - a[i]) * t11).toString(16).padStart(2, "0");
+  const t12 = span === 0 ? 0 : Math.max(0, Math.min(1, (value - low) / span));
+  const mix2 = (i) => Math.round(a[i] + (b[i] - a[i]) * t12).toString(16).padStart(2, "0");
   return `#${mix2(0)}${mix2(1)}${mix2(2)}`;
 }
 
@@ -42324,9 +44408,9 @@ var fisher = {
     const bear = str3(inputs, "bearColor", palette.BEARISH);
     const inkOf = (i) => {
       const f = out[i];
-      const t11 = trigger[i];
-      if (!Number.isFinite(t11)) return neutral;
-      return f > t11 ? bull : f < t11 ? bear : neutral;
+      const t12 = trigger[i];
+      if (!Number.isFinite(t12)) return neutral;
+      return f > t12 ? bull : f < t12 ? bear : neutral;
     };
     return {
       plots: [
@@ -43150,8 +45234,8 @@ var vortex = {
     const trSum = sum(trueRange(bars), len);
     return {
       plots: [
-        { key: "viPlus", title: msg("indicator.vortexIndicator.plot.viPlus", "VI+"), values: zip(sum(vmPlus, len), trSum, (v, t11) => t11 === 0 ? Number.NaN : v / t11), color: str3(inputs, "plusColor", palette.BULLISH) },
-        { key: "viMinus", title: "VI-", displayTitle: msg("indicator.vortexIndicator.plot.viMinus", "VI−"), values: zip(sum(vmMinus, len), trSum, (v, t11) => t11 === 0 ? Number.NaN : v / t11), color: str3(inputs, "minusColor", palette.BEARISH) }
+        { key: "viPlus", title: msg("indicator.vortexIndicator.plot.viPlus", "VI+"), values: zip(sum(vmPlus, len), trSum, (v, t12) => t12 === 0 ? Number.NaN : v / t12), color: str3(inputs, "plusColor", palette.BULLISH) },
+        { key: "viMinus", title: "VI-", displayTitle: msg("indicator.vortexIndicator.plot.viMinus", "VI−"), values: zip(sum(vmMinus, len), trSum, (v, t12) => t12 === 0 ? Number.NaN : v / t12), color: str3(inputs, "minusColor", palette.BEARISH) }
       ],
       levels: [{ key: "baseline", price: 1, color: str3(inputs, "baselineColor", palette.NEUTRAL), lineStyle: "dotted", title: msg("indicator.vortexIndicator.level.baseline", "Baseline") }]
     };
@@ -43547,7 +45631,7 @@ var choppiness = {
     const len = num3(inputs, "length", 14);
     const trSum = sum(trueRange(bars), len);
     const span = zip(highest(highs(bars), len), lowest(lows(bars), len), (h, l) => h - l);
-    const values = zip(trSum, span, (t11, s) => s > 0 && t11 > 0 ? 100 * Math.log10(t11 / s) / Math.log10(len) : Number.NaN);
+    const values = zip(trSum, span, (t12, s) => s > 0 && t12 > 0 ? 100 * Math.log10(t12 / s) / Math.log10(len) : Number.NaN);
     return boundedOscillator({
       key: "chop",
       title: msg("indicator.choppinessIndex.plot.chop", "CHOP"),
@@ -45152,6 +47236,7 @@ var Vela = class {
     registerClassicIndicators();
     registerCompare();
     const element = resolveElement(container);
+    if (options.height !== void 0) element.style.height = typeof options.height === "number" ? `${options.height}px` : options.height;
     const theme = resolveTheme(options.theme);
     const display = {
       currentPriceLine: options.currentPriceLine ?? true,
@@ -45163,7 +47248,9 @@ var Vela = class {
       downColor: options.downColor ?? theme.downColor,
       priceStyle: options.priceStyle ?? "candles",
       priceAxisTicks: options.priceAxis?.ticks ?? null,
-      freePan: options.freePan ?? false
+      freePan: options.freePan ?? false,
+      maxDevicePixelRatio: options.maxDevicePixelRatio ?? null,
+      webglAntialias: options.webglAntialias ?? false
     };
     const RendererClass = options.renderer ?? NativeRenderer;
     if (typeof RendererClass !== "function") {
@@ -45182,6 +47269,7 @@ var Vela = class {
         timeframe: options.timeframe,
         bars: options.bars,
         session: options.session,
+        history: options.history,
         visibleRange: options.visibleRange,
         data: options.data
       },
@@ -45201,6 +47289,12 @@ var Vela = class {
     this.panesControl = new PanesControl(this.orchestrator);
     this.drawingsControl = new DrawingsControl(this.orchestrator.drawings);
     this.marksControl = new MarksControl(this.orchestrator.marks);
+    this.presetsControl = new IndicatorPresetsControl(
+      this.orchestrator.presets,
+      (id) => this.orchestrator.presetKeyOf(id),
+      (id) => this.orchestrator.listIndicators().find((h) => h.id === id)
+    );
+    renderer.setIndicatorPresets?.(this.presetsControl);
     this.replayControl = new ReplayControl(this.orchestrator);
     this.orchestrator.setTranslator(this.localeState);
     this.pushLocalization();
@@ -45256,6 +47350,8 @@ var Vela = class {
    * remove, events). Layer-backed types (`'volume'`, `'vpvr'`) are single-instance — a second
    * call returns the existing handle; the classic studies allow several instances, so each call
    * adds one more. Returns a fail-soft handle for an unregistered type. Native renderer only.
+   * `presetDefault` starts a NEW copy from the user's saved default (`indicatorPresets`),
+   * under any explicit `inputs`.
    */
   addNativeIndicator(type, options) {
     return this.orchestrator.addNativeIndicator(type, options);
@@ -45492,6 +47588,15 @@ var Vela = class {
     return this.marksControl;
   }
   /**
+   * The chart's saved indicator settings: named templates per indicator and the settings a
+   * freshly added copy starts from — what the settings dialog's Templates menu reads and
+   * writes. `chart.indicatorPresets.get()` / `.set(saved)` persist them (a `VelaWorkspace`
+   * keeps them in its state document); `indicator:presets` reports every change.
+   */
+  get indicatorPresets() {
+    return this.presetsControl;
+  }
+  /**
    * The chart's bar-replay control surface: rewind to a past bar and reveal the
    * following ones by hand or on a timer, from the history already loaded —
    * `await chart.replay.start({ from })`, `chart.replay.play(2000)`, `chart.replay.step()`,
@@ -45546,6 +47651,27 @@ var Vela = class {
    */
   setTheme(theme) {
     this.orchestrator.setTheme(resolveTheme(theme));
+    return this;
+  }
+  /** Whether the chart is currently suspended via {@link suspend}. */
+  get suspended() {
+    return this.orchestrator.isSuspended();
+  }
+  /**
+   * Suspend live data sessions and shrink rendering canvases to minimal backing stores
+   * while pausing frame scheduling. Safe to call repeatedly; resume with {@link resume}.
+   */
+  suspend() {
+    this.orchestrator.suspend();
+    return this;
+  }
+  /**
+   * Resume a suspended chart: restore rendering canvases and repaint, restart live data
+   * sessions, and backfill any bars that closed while suspended without relying on page
+   * visibility events.
+   */
+  resume() {
+    this.orchestrator.resume();
     return this;
   }
   destroy() {
@@ -46121,7 +48247,7 @@ var HeatFramer = class {
     const i1 = Math.min(last, grid.indexAt(tRight));
     if (i1 < i0) return null;
     const maxSide = Math.max(256, input.maxSide);
-    const slotX = (t11) => coords.logicalToX(coords.timeToLogical(t11) - 0.5) * dpr;
+    const slotX = (t12) => coords.logicalToX(coords.timeToLogical(t12) - 0.5) * dpr;
     const breaks = this.breaks;
     breaks.length = 0;
     let emptyPx = 0;
@@ -46445,8 +48571,8 @@ var nextId = 1;
 function transformValue(v, transform, pow) {
   if (transform === 0) return v;
   const a = Math.abs(v);
-  const t11 = transform === 1 ? Math.sqrt(a) : transform === 2 ? Math.log(Math.fround(1 + a)) : Math.pow(a, pow);
-  return v < 0 ? -t11 : t11;
+  const t12 = transform === 1 ? Math.sqrt(a) : transform === 2 ? Math.log(Math.fround(1 + a)) : Math.pow(a, pow);
+  return v < 0 ? -t12 : t12;
 }
 function quantile(sorted, q) {
   const n = sorted.length;
@@ -46464,9 +48590,9 @@ function resolveScale(scale = {}, sample = []) {
   const f = Math.fround;
   const diverging = scale.mid !== void 0;
   const mid = f(scale.mid ?? 0);
-  const t11 = scale.transform ?? "linear";
-  const transform = t11 === "linear" ? 0 : t11 === "sqrt" ? 1 : t11 === "log" ? 2 : 3;
-  const pow = f(typeof t11 === "object" && t11.pow > 0 ? t11.pow : 1);
+  const t12 = scale.transform ?? "linear";
+  const transform = t12 === "linear" ? 0 : t12 === "sqrt" ? 1 : t12 === "log" ? 2 : 3;
+  const pow = f(typeof t12 === "object" && t12.pow > 0 ? t12.pow : 1);
   let min = scale.min;
   let max = scale.max;
   if (min === void 0 || max === void 0) {
@@ -46539,11 +48665,11 @@ function rampPosition(s, v) {
   return s.diverging ? 0.5 + (negative ? -0.5 : 0.5) * n : n;
 }
 function colorIndex(s, v) {
-  const t11 = rampPosition(s, v);
-  return t11 < 0 ? -1 : t11 * (LUT_SIZE - 1) + 0.5 | 0;
+  const t12 = rampPosition(s, v);
+  return t12 < 0 ? -1 : t12 * (LUT_SIZE - 1) + 0.5 | 0;
 }
-function rampStrength(s, t11) {
-  return s.diverging ? Math.abs(t11 - 0.5) * 2 : t11;
+function rampStrength(s, t12) {
+  return s.diverging ? Math.abs(t12 - 0.5) * 2 : t12;
 }
 var MAX_CONTOUR_LEVELS = 8;
 var MAX_CONTOUR_PX = 8;
@@ -46787,10 +48913,10 @@ var CanvasHeatPainter = class {
           cellBand[c] = NO_BAND;
           if (v < HEAT_EMPTY_BELOW) continue;
           if (contours) cellBand[c] = contourBand(contours, v);
-          const t11 = rampPosition(scale, v);
-          if (t11 < 0) continue;
-          cellIndex[c] = t11 * (LUT_SIZE - 1) + 0.5 | 0;
-          cellStrength[c] = rampStrength(scale, t11);
+          const t12 = rampPosition(scale, v);
+          if (t12 < 0) continue;
+          cellIndex[c] = t12 * (LUT_SIZE - 1) + 0.5 | 0;
+          cellStrength[c] = rampStrength(scale, t12);
         }
       }
       if (bands) bands.fill(NO_BAND, off, off + wPx);
@@ -47006,10 +49132,10 @@ var CanvasHeatPainter = class {
           cellBand[c] = NO_BAND;
           if (v < HEAT_EMPTY_BELOW) continue;
           if (contours) cellBand[c] = contourBand(contours, v);
-          const t11 = rampPosition(scale, v);
-          if (t11 < 0) continue;
-          cellIndex[c] = t11 * (LUT_SIZE - 1) + 0.5 | 0;
-          const strength = rampStrength(scale, t11);
+          const t12 = rampPosition(scale, v);
+          if (t12 < 0) continue;
+          cellIndex[c] = t12 * (LUT_SIZE - 1) + 0.5 | 0;
+          const strength = rampStrength(scale, t12);
           if (rowPx < 3) {
             cellReach[i] = Infinity;
             continue;
@@ -47153,8 +49279,8 @@ var CanvasHeatPainter = class {
           n = 1;
         }
         if (steps > 1) n = Math.min(Math.floor(fround(n * steps)), steps - 1) / (steps - 1);
-        const t11 = diverging ? 0.5 + (negative ? -0.5 : 0.5) * n : n;
-        buf[at] = lut[lutOff + (t11 * (LUT_SIZE - 1) + 0.5 | 0)];
+        const t12 = diverging ? 0.5 + (negative ? -0.5 : 0.5) * n : n;
+        buf[at] = lut[lutOff + (t12 * (LUT_SIZE - 1) + 0.5 | 0)];
       }
     }
     if (bands && contours) this.inkContours(bands, contours, width, height, Math.max(1, Math.round(contours.px / stride)));
@@ -47664,18 +49790,18 @@ var GlHeatPainter = class {
     if (!s) return;
     s.restored.delete(this.onRestored);
     if (this.generation === s.generation && !s.lost) {
-      for (const t11 of [this.texData, this.texX, this.texY, this.texLut]) if (t11) s.gl.deleteTexture(t11);
+      for (const t12 of [this.texData, this.texX, this.texY, this.texLut]) if (t12) s.gl.deleteTexture(t12);
     }
     this.texData = this.texX = this.texY = this.texLut = null;
   }
   texture(gl) {
-    const t11 = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, t11);
+    const t12 = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t12);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    return t11;
+    return t12;
   }
 };
 
@@ -47722,12 +49848,11 @@ var HeatmapLayer = class {
   }
   mount(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
+    this.ctx = null;
   }
   render(args) {
-    const ctx = this.ctx;
     const canvas = this.canvas;
-    if (!ctx || !canvas) return;
+    if (!canvas) return;
     if (!this.home) {
       this.home = args.coords;
       let set = layersByRenderer.get(args.coords);
@@ -47737,8 +49862,11 @@ var HeatmapLayer = class {
     const payload = isPayload(args.data) ? args.data : null;
     this.payload = payload;
     if (this.inked) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const clearCtx = this.ctx ?? (this.ctx = canvas.getContext("2d"));
+      if (clearCtx) {
+        clearCtx.setTransform(1, 0, 0, 1, 0, 0);
+        clearCtx.clearRect(0, 0, canvas.width, canvas.height);
+      }
       this.inked = false;
     }
     this.shown = null;
@@ -47772,6 +49900,8 @@ var HeatmapLayer = class {
       painter = "canvas2d";
     }
     if (!image) return;
+    const ctx = this.ctx ?? (this.ctx = canvas.getContext("2d"));
+    if (!ctx) return;
     this.inked = true;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = Math.min(1, Math.max(0, view.opacity ?? 1));
@@ -47898,16 +50028,16 @@ var HeatmapLayer = class {
         any = true;
       }
       if (!any) continue;
-      const t11 = rampPosition(scale, v);
-      if (t11 < 0) continue;
+      const t12 = rampPosition(scale, v);
+      if (t12 < 0) continue;
       const low = grid.rowLow(row2);
       const high = grid.rowLow(row2 + group);
       const y0 = args.coords.priceToY(high, args.scale, args.bounds);
       const y1 = args.coords.priceToY(low, args.scale, args.bounds);
       const top = Math.min(y0, y1);
       const h = Math.max(1 / frame.dpr, Math.abs(y1 - y0) - (Math.abs(y1 - y0) > 3 ? 1 : 0));
-      const w = Math.max(1, maxW * rampStrength(scale, t11));
-      ctx.fillStyle = lutCss(scale, t11 * 255 + 0.5 | 0, splitPrice !== null && (low + high) / 2 < splitPrice ? 1 : 0);
+      const w = Math.max(1, maxW * rampStrength(scale, t12));
+      ctx.fillStyle = lutCss(scale, t12 * 255 + 0.5 | 0, splitPrice !== null && (low + high) / 2 < splitPrice ? 1 : 0);
       ctx.fillRect(right - w, top, w, h);
     }
     ctx.globalAlpha = 1;
@@ -47953,7 +50083,7 @@ var HeatmapOverlay = class {
   }
   mount(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
+    this.ctx = null;
   }
   render(args) {
     const first = this.pending === null;
@@ -47974,34 +50104,42 @@ var HeatmapOverlay = class {
     this.pending = null;
     this.canvas = null;
     this.ctx = null;
+    this.inked = false;
   }
   paint() {
     const args = this.pending;
     this.pending = null;
-    const ctx = this.ctx;
     const canvas = this.canvas;
-    if (!args || !ctx || !canvas) return;
+    if (!args || !canvas) return;
     if (this.inked) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const clearCtx = this.ctx ?? (this.ctx = canvas.getContext("2d"));
+      if (clearCtx) {
+        clearCtx.setTransform(1, 0, 0, 1, 0, 0);
+        clearCtx.clearRect(0, 0, canvas.width, canvas.height);
+      }
       this.inked = false;
     }
     const layers = heatmapLayersOn(args.coords);
     if (!layers || layers.size === 0) return;
-    beginPlotFrame(ctx, args.coords.dpr);
+    const colorbars = [];
     let hover = null;
     for (const layer of layers) {
       const shown = layer.shown;
       if (!shown || shown.stamp !== this.dataStamp) continue;
-      if (shown.view.colorbar) {
-        this.paintColorbar(ctx, args, shown);
-        this.inked = true;
-      }
+      if (shown.view.colorbar) colorbars.push(shown);
       const cursor = args.cursor;
       if (cursor && (shown.view.hover ?? "readout") !== "none") {
         const cell = frameCellAt(shown.frame, cursor.x, cursor.y);
         if (cell) hover = { shown, cell };
       }
+    }
+    if (colorbars.length === 0 && !hover) return;
+    const ctx = this.ctx ?? (this.ctx = canvas.getContext("2d"));
+    if (!ctx) return;
+    beginPlotFrame(ctx, args.coords.dpr);
+    for (const shown of colorbars) {
+      this.paintColorbar(ctx, args, shown);
+      this.inked = true;
     }
     if (hover && args.cursor) {
       this.inked = true;
@@ -48149,9 +50287,9 @@ var HeatmapOverlay = class {
   paintRamp(ctx, scale, row2, x, y, h) {
     const bands = Math.max(1, Math.floor(h / 2));
     for (let i = 0; i < bands; i += 1) {
-      let t11 = 1 - i / Math.max(1, bands - 1);
-      if (scale.steps > 1) t11 = Math.min(Math.floor(t11 * scale.steps), scale.steps - 1) / (scale.steps - 1);
-      ctx.fillStyle = lutCss(scale, Math.round(t11 * (LUT_SIZE - 1)), row2);
+      let t12 = 1 - i / Math.max(1, bands - 1);
+      if (scale.steps > 1) t12 = Math.min(Math.floor(t12 * scale.steps), scale.steps - 1) / (scale.steps - 1);
+      ctx.fillStyle = lutCss(scale, Math.round(t12 * (LUT_SIZE - 1)), row2);
       ctx.fillRect(x, y + i * h / bands, BAR_W, h / bands + 0.5);
     }
   }
@@ -48790,6 +50928,7 @@ exports.GlyphStamp = GlyphStamp;
 exports.HEATMAP_PALETTES = HEATMAP_PALETTES;
 exports.HarmonicPattern = HarmonicPattern;
 exports.HeatmapGrid = HeatmapGrid;
+exports.IndicatorPresetsControl = IndicatorPresetsControl;
 exports.LIGHT_THEME = LIGHT_THEME;
 exports.LINE_FIELDS = LINE_FIELDS;
 exports.MarksControl = MarksControl;
@@ -48851,6 +50990,7 @@ exports.lowerTimeframeTicks = lowerTimeframeTicks;
 exports.msg = msg;
 exports.nativeIndicatorDescriptors = nativeIndicatorDescriptors;
 exports.nativeIndicatorTypes = nativeIndicatorTypes;
+exports.nativePresetKey = nativePresetKey;
 exports.normalizeSettingsRow = normalizeSettingsRow;
 exports.onDrawingTypesChange = onDrawingTypesChange;
 exports.parseTickTimeframe = parseTickTimeframe;
@@ -48885,6 +51025,8 @@ exports.rendererLayers = rendererLayers;
 exports.resolveEngines = resolveEngines;
 exports.resolveTheme = resolveTheme;
 exports.reviveDrawing = reviveDrawing;
+exports.sanitizeIndicatorPresets = sanitizeIndicatorPresets;
+exports.scriptPresetKey = scriptPresetKey;
 exports.seriesAdapters = seriesAdapters;
 exports.seriesInScale = seriesInScale;
 exports.seriesShownOn = seriesShownOn;

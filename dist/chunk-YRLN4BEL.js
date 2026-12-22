@@ -1,5 +1,5 @@
-import { LEGEND_AT_TOP_ATTR, priceStyleMessage, parseSymbol, priceStyleIds, PRICE_STYLE_UNAVAILABLE, BUILTIN_PRICE_STYLES, isGroupRow, defaultMemberOf, groupKeyOf, groupMembers, normalizeSession, Vela, declaresAllSession, effectiveSession, compareDescriptor, TypedEventBus, MultiProviderFeed, registerBuiltinChartTypes, resolveTheme, createCustomMark, createAttributionMark, DrawingToolbar, relabelAttributionMark, applyAttributionMarkTheme, sharedBarStore, CANDLE_OVERRIDE_KEYS, withAlpha } from './chunk-FEYYXEEZ.js';
-import { resolveTopbarComposition, injectChromeStyles, topbarActionOverride, TOPBAR_BUILTIN_IDS, widgetActions, tzButtonLabel, SecondClock, resolveTimezone, timezoneMenuRows, clockCorrection, SidePanel, sidePanels, DEFAULT_PANEL_ORDER, symbolRanking, iconAt, SESSION_OFF, SESSION_OVERNIGHT, SESSION_POST, SESSION_PRE, paneScaleAt, drawingMenuItems, drawingActions, composeMenu, priceAxisItems, scaleChoiceOf, priceOnlyState, timeAxisItems, bodyItems, DRAWING_ACTION_PREFIX, drawingMenuActions, scaleWrites, invertWrite, settingsSectionOf, resolveEngines, legendActionsProviderFor, legendCalloutsProviderFor, drawingActionsProviderFor, indicatorSettingsOpenerFor, normalizeTimezone, isTickTimeframe, matchSeriesAdapter, isExchangeTimezone, priceStyleApplies, CATEGORICAL, inputDeltas, statePersistenceHandlers, timeframeToMs, topbarHas, buildToolbar, shellDefaults, rendererDefaults, toolbarWithActions, getDrawingType, mobilePlacement, widgetAttachments, chartType, isVariableDurationTimeframe, icon, nativeIndicatorEntry, svg16 as svg16$1, composeSidebar, categoricalColor } from './chunk-SIE6TXF2.js';
+import { LEGEND_AT_TOP_ATTR, priceStyleMessage, parseSymbol, priceStyleIds, PRICE_STYLE_UNAVAILABLE, BUILTIN_PRICE_STYLES, isGroupRow, defaultMemberOf, groupKeyOf, groupMembers, sanitizeIndicatorPresets, normalizeSession, Vela, declaresAllSession, effectiveSession, compareDescriptor, TypedEventBus, MultiProviderFeed, registerBuiltinChartTypes, resolveTheme, createCustomMark, createAttributionMark, DrawingToolbar, normalizeMaxDevicePixelRatio, relabelAttributionMark, applyAttributionMarkTheme, sharedBarStore, createControlCluster, CANDLE_OVERRIDE_KEYS, withAlpha } from './chunk-IMNOK4Z3.js';
+import { resolveTopbarComposition, injectChromeStyles, topbarActionOverride, TOPBAR_BUILTIN_IDS, widgetActions, tzButtonLabel, SecondClock, resolveTimezone, timezoneMenuRows, clockCorrection, SidePanel, sidePanels, DEFAULT_PANEL_ORDER, symbolRanking, iconAt, SESSION_OFF, SESSION_OVERNIGHT, SESSION_POST, SESSION_PRE, paneScaleAt, drawingMenuItems, drawingActions, composeMenu, priceAxisItems, scaleChoiceOf, priceOnlyState, timeAxisItems, bodyItems, DRAWING_ACTION_PREFIX, drawingMenuActions, scaleWrites, invertWrite, settingsSectionOf, resolveEngines, legendActionsProviderFor, legendCalloutsProviderFor, drawingActionsProviderFor, indicatorSettingsOpenerFor, normalizeTimezone, isTickTimeframe, matchSeriesAdapter, isExchangeTimezone, priceStyleApplies, CATEGORICAL, inputDeltas, statePersistenceHandlers, timeframeToMs, topbarHas, buildToolbar, shellDefaults, rendererDefaults, toolbarWithActions, getDrawingType, mobilePlacement, widgetAttachments, chartType, isVariableDurationTimeframe, icon, nativeIndicatorEntry, svg16 as svg16$1, composeSidebar, categoricalColor } from './chunk-WJWBTZX2.js';
 import { registerIcon, svg16, applyPlotOverlayTokens, ensureUIHost, KeymapManager, isEditableTarget } from './chunk-LSLQHLRG.js';
 import { msg, sourceText, textOf, localizeNumberText, englishTranslator, sliceGraphemes, tickDecimals, LocaleState, pickLocalization, eventTimeText, withValues } from './chunk-QFAGOXE7.js';
 import { baseOf } from './chunk-W4EJWLEO.js';
@@ -294,8 +294,8 @@ var LayoutPicker = class {
     /** Hover preview (1-based rows/cols), null = show current shape. */
     this.hover = null;
     this.onDocPointerDown = (e) => {
-      const t24 = e.target;
-      if (t24 && (this.layer.contains(t24) || this.opts.trigger.contains(t24))) return;
+      const t23 = e.target;
+      if (t23 && (this.layer.contains(t23) || this.opts.trigger.contains(t23))) return;
       this.close();
     };
     this.onDocKeydown = (e) => {
@@ -710,6 +710,9 @@ var Topbar = class {
     this.hairlineRaf = 0;
     /** Re-apply each fixed label in the current language (see {@link relocalize}). */
     this.relabels = [];
+    /** The side-panel toggles' relabels, replaced with the toggles on every `setPanelButtons`
+     *  (kept apart from `relabels` so a rebuilt toggle group doesn't keep the old buttons alive). */
+    this.panelRelabels = [];
     this.opts = opts;
     this.host = host;
     this.timeframe = opts.timeframe;
@@ -914,13 +917,16 @@ var Topbar = class {
     this.symbolEl.textContent = parseSymbol(symbol).ticker;
   }
   setTimeframe(tf) {
+    if (tf === this.timeframe) return;
     this.timeframe = tf;
     this.tfMenu.setItems(this.tfItems());
     this.renderTfChips();
   }
   /** Grey out unavailable choices in the menu and omit them from the favorite chips. */
   setUnavailableTimeframes(unavailable = []) {
-    this.unavailableTimeframes = new Set(unavailable);
+    const next = new Set(unavailable);
+    if (next.size === this.unavailableTimeframes.size && unavailable.every((tf) => this.unavailableTimeframes.has(tf))) return;
+    this.unavailableTimeframes = next;
     this.tfMenu.setItems(this.tfItems());
     this.renderTfChips();
   }
@@ -1008,7 +1014,7 @@ var Topbar = class {
     this.actionsHost.replaceChildren();
     this.leftActionsHost.replaceChildren();
     for (const pin of this.pinned.values()) pin.host.replaceChildren();
-    for (const t24 of this.actionTooltips) t24.destroy();
+    for (const t23 of this.actionTooltips) t23.destroy();
     this.actionTooltips = [];
     const doc = this.actionsHost.ownerDocument;
     const flowLeft = this.comp.left.includes("actions");
@@ -1069,12 +1075,13 @@ var Topbar = class {
    * contributed panels on every `refreshActions()`), then pushes each pressed state.
    */
   setPanelButtons(buttons, onClick) {
-    for (const t24 of this.panelTooltips) t24.destroy();
+    for (const t23 of this.panelTooltips) t23.destroy();
     this.panelTooltips = [];
+    this.panelRelabels = [];
     this.panelBtns.clear();
     this.panelsHost.replaceChildren();
     for (const b of buttons) {
-      const el = this.toolButton(`vela-widget-panel-${b.id}`, b.icon, b.title, () => onClick(b.id), this.panelTooltips);
+      const el = this.toolButton(`vela-widget-panel-${b.id}`, b.icon, b.title, () => onClick(b.id), this.panelTooltips, this.panelRelabels);
       this.panelBtns.set(b.id, el);
       this.panelsHost.appendChild(el);
     }
@@ -1093,11 +1100,11 @@ var Topbar = class {
     this.tfMenu.destroy();
     this.styleMenu.destroy();
     this.layoutPicker?.destroy();
-    for (const t24 of [...this.tooltips, ...this.panelTooltips, ...this.actionTooltips]) t24.destroy();
+    for (const t23 of [...this.tooltips, ...this.panelTooltips, ...this.actionTooltips]) t23.destroy();
     this.el.remove();
   }
   /** One icon-only tool button with its kit tooltip, parked in `sink` for disposal. */
-  toolButton(cls, icon2, tip, onClick, sink) {
+  toolButton(cls, icon2, tip, onClick, sink, relabels = this.relabels) {
     const doc = this.el.ownerDocument;
     const b = doc.createElement("button");
     b.className = `vela-widget-tool ${cls}`;
@@ -1105,7 +1112,7 @@ var Topbar = class {
     b.setAttribute("aria-label", this.t(tip));
     const tooltip = new Tooltip(b, { content: this.t(tip), triggerId: `vela-tool-${cls}`, host: this.host });
     sink.push(tooltip);
-    this.relabels.push(() => {
+    relabels.push(() => {
       b.setAttribute("aria-label", this.t(tip));
       tooltip.setContent(this.t(tip));
     });
@@ -1120,7 +1127,7 @@ var Topbar = class {
   }
   /** Re-read every label, tooltip and menu in the current language. */
   relocalize() {
-    for (const relabel of this.relabels) relabel();
+    for (const relabel of [...this.relabels, ...this.panelRelabels]) relabel();
     this.renderTfChips();
     this.renderStyleButton(this.styleButton.ownerDocument);
     if (this.layoutButton) this.renderLayoutButton(this.layoutButton.ownerDocument);
@@ -1572,28 +1579,28 @@ function groupTokenIndex(pane, groupId, memberSlot) {
   return at;
 }
 function placeTokens(tokens, dragged, at) {
-  const isDragged = (t24) => dragged.some((d) => sameToken(d, t24));
+  const isDragged = (t23) => dragged.some((d) => sameToken(d, t23));
   let adjusted = at;
-  tokens.forEach((t24, i) => {
-    if (i < at && isDragged(t24)) adjusted -= 1;
+  tokens.forEach((t23, i) => {
+    if (i < at && isDragged(t23)) adjusted -= 1;
   });
-  const rest = tokens.filter((t24) => !isDragged(t24));
+  const rest = tokens.filter((t23) => !isDragged(t23));
   rest.splice(Math.max(0, Math.min(adjusted, rest.length)), 0, ...dragged);
   return rest;
 }
 function tokensEqual(a, b) {
-  return a.length === b.length && a.every((t24, i) => sameToken(t24, b[i]));
+  return a.length === b.length && a.every((t23, i) => sameToken(t23, b[i]));
 }
 function stackWrites(tokens) {
   const n = tokens.length;
   let candleZ = null;
   const series = [];
   const drawings = [];
-  tokens.forEach((t24, i) => {
+  tokens.forEach((t23, i) => {
     const z = n - i;
-    if (t24.kind === "price") candleZ = z;
-    else if (t24.kind === "indicator") series.push({ id: t24.id, z });
-    else drawings.push({ id: t24.id, z });
+    if (t23.kind === "price") candleZ = z;
+    else if (t23.kind === "indicator") series.push({ id: t23.id, z });
+    else drawings.push({ id: t23.id, z });
   });
   return { candleZ, series, drawings };
 }
@@ -2484,11 +2491,11 @@ var ObjectTree = class extends SidePanel {
     name.title = label;
     el.append(icon2, name);
     if (tag) {
-      const t24 = doc.createElement("span");
-      t24.className = "vela-ot-tag";
-      t24.textContent = tag;
-      t24.title = this.t(TEXT5.ownScaleHint);
-      el.appendChild(t24);
+      const t23 = doc.createElement("span");
+      t23.className = "vela-ot-tag";
+      t23.textContent = tag;
+      t23.title = this.t(TEXT5.ownScaleHint);
+      el.appendChild(t23);
     }
     const acts = doc.createElement("span");
     acts.className = "vela-ot-acts";
@@ -2766,7 +2773,7 @@ var ObjectTree = class extends SidePanel {
       this.groups = drop.kind === "intoGroup" ? assignToGroup(this.groups, drop.groupId, [drag.id]) : removeFromGroups(this.groups, [drag.id]);
     }
     const live = new Map(chart.drawings.all().map((d) => [d.id, d]));
-    const draggedIds = new Set(dragged.flatMap((t24) => t24.kind === "drawing" ? [t24.id] : []));
+    const draggedIds = new Set(dragged.flatMap((t23) => t23.kind === "drawing" ? [t23.id] : []));
     const repaned = [...draggedIds].some((id) => live.get(id)?.paneId !== drop.paneId);
     if (tokensEqual(tokens, placed) && !repaned) return;
     this.writeStack(pass, drop.paneId, placed, draggedIds);
@@ -3090,14 +3097,14 @@ var CSS5 = css`@layer vela.chrome {
 var REFRESH_EVENTS2 = ["bar", "context:changed", "indicator:added", "indicator:removed", "indicator:visibility", "indicator:moved", "pane:changed", "market:changed", "history:complete"];
 var EM_DASH = "—";
 function dataWindowSections(readout, i18n) {
-  const t24 = (m) => textOf(i18n, m);
+  const t23 = (m) => textOf(i18n, m);
   const sections = [];
   if (readout.date || readout.time) {
     sections.push({
-      title: t24(TEXT6.timeSection),
+      title: t23(TEXT6.timeSection),
       lines: [
-        { label: t24(TEXT6.date), value: readout.date || EM_DASH, color: "" },
-        { label: t24(TEXT6.time), value: readout.time || EM_DASH, color: "" }
+        { label: t23(TEXT6.date), value: readout.date || EM_DASH, color: "" },
+        { label: t23(TEXT6.time), value: readout.time || EM_DASH, color: "" }
       ]
     });
   }
@@ -3105,13 +3112,13 @@ function dataWindowSections(readout, i18n) {
   if (ohlc) {
     const color = ohlc.up ? "var(--vela-up)" : "var(--vela-down)";
     const lines = [
-      { label: t24(TEXT6.open), value: ohlc.o, color },
-      { label: t24(TEXT6.high), value: ohlc.h, color },
-      { label: t24(TEXT6.low), value: ohlc.l, color },
-      { label: t24(TEXT6.close), value: ohlc.c, color }
+      { label: t23(TEXT6.open), value: ohlc.o, color },
+      { label: t23(TEXT6.high), value: ohlc.h, color },
+      { label: t23(TEXT6.low), value: ohlc.l, color },
+      { label: t23(TEXT6.close), value: ohlc.c, color }
     ];
-    if (ohlc.vol !== void 0) lines.push({ label: t24(TEXT6.volume), value: ohlc.vol, color });
-    sections.push({ title: t24(TEXT6.priceSection), lines });
+    if (ohlc.vol !== void 0) lines.push({ label: t23(TEXT6.volume), value: ohlc.vol, color });
+    sections.push({ title: t23(TEXT6.priceSection), lines });
   }
   for (const group of readout.groups) {
     sections.push({ title: group.name, lines: group.rows.map((r) => ({ label: r.label, value: r.value, color: r.color })) });
@@ -3240,7 +3247,7 @@ var PanelDock = class {
       try {
         const header = {
           slot: panel.headerSlot,
-          setTitle: (t24) => panel.setTitle(t24),
+          setTitle: (t23) => panel.setTitle(t23),
           get maximized() {
             return panel.maximized;
           },
@@ -3415,8 +3422,8 @@ var TOP_TICKERS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEU
 function parseQuery(raw, venues) {
   const m = raw.match(/^\s*([^\s:]+)\s*[:\s]\s*(.*)$/);
   if (m) {
-    const t24 = m[1].toLowerCase();
-    const scope = venues.includes(t24) ? t24 : onlyOne(venues.filter((v) => v.startsWith(t24)));
+    const t23 = m[1].toLowerCase();
+    const scope = venues.includes(t23) ? t23 : onlyOne(venues.filter((v) => v.startsWith(t23)));
     if (scope) return { scope, term: m[2].trim() };
   }
   return { scope: null, term: raw.trim() };
@@ -3434,7 +3441,7 @@ function filterSymbols(list, query, limit = 100, top = TOP_TICKERS) {
     if (scope) return [...pool].sort((a, b) => a.ticker.localeCompare(b.ticker)).slice(0, limit);
     if (top === false) return pool.slice(0, limit);
     const byTicker = new Map(pool.map((s) => [s.ticker.toUpperCase(), s]));
-    const pinned = top.map((t24) => byTicker.get(t24)).filter((s) => s !== void 0);
+    const pinned = top.map((t23) => byTicker.get(t23)).filter((s) => s !== void 0);
     const rest = pool.filter((s) => !top.includes(s.ticker.toUpperCase()));
     return [...pinned, ...rest].slice(0, limit);
   }
@@ -3444,9 +3451,9 @@ function filterSymbols(list, query, limit = 100, top = TOP_TICKERS) {
   const desc = [];
   const venue = [];
   for (const s of pool) {
-    const t24 = s.ticker.toUpperCase();
-    if (t24.startsWith(q)) prefix.push(s);
-    else if (t24.includes(q)) substr.push(s);
+    const t23 = s.ticker.toUpperCase();
+    if (t23.startsWith(q)) prefix.push(s);
+    else if (t23.includes(q)) substr.push(s);
     else if ((s.description ?? "").toUpperCase().includes(q)) desc.push(s);
     else if (!scope && (venueOf(s)?.toLowerCase().includes(qLower) || s.provider?.toLowerCase().includes(qLower))) venue.push(s);
     if (prefix.length >= limit) break;
@@ -3914,13 +3921,13 @@ var SymbolPicker = class {
     const av = tickerIconEl(doc, baseOf(s), s.ticker, "vela-sp-avatar", this.opts.iconFor?.(s));
     const main = doc.createElement("span");
     main.className = "vela-sp-main";
-    const t24 = doc.createElement("span");
-    t24.className = "vela-sp-ticker";
-    t24.textContent = s.ticker;
+    const t23 = doc.createElement("span");
+    t23.className = "vela-sp-ticker";
+    t23.textContent = s.ticker;
     const d = doc.createElement("span");
     d.className = "vela-sp-desc";
     d.textContent = s.description ?? (s.type ?? "");
-    main.append(t24, d);
+    main.append(t23, d);
     row.append(av, main);
     if (isGroupRow(s)) {
       row.dataset.group = "1";
@@ -4377,8 +4384,8 @@ var ShortcutsHelp = class {
   refresh() {
     const doc = this.list.ownerDocument;
     const i18n = this.i18n();
-    const t24 = (m) => i18n.t(m);
-    this.dialog.titleEl.textContent = t24(TEXT10.title);
+    const t23 = (m) => i18n.t(m);
+    this.dialog.titleEl.textContent = t23(TEXT10.title);
     this.dialog.setI18n(i18n);
     this.list.replaceChildren();
     const addCategory = (text) => {
@@ -4414,13 +4421,13 @@ var ShortcutsHelp = class {
       addCategory(category);
       for (const b of bindings) addRow(b.label, b.display);
     }
-    addCategory(t24(TEXT10.mouse));
-    addRow(t24(TEXT10.scroll), [t24(TEXT10.scrollKeys)]);
-    addRow(t24(TEXT10.measure), [t24(TEXT10.measureKeys)]);
-    addRow(t24(TEXT10.erase), [t24(TEXT10.eraseKeys)]);
+    addCategory(t23(TEXT10.mouse));
+    addRow(t23(TEXT10.scroll), [t23(TEXT10.scrollKeys)]);
+    addRow(t23(TEXT10.measure), [t23(TEXT10.measureKeys)]);
+    addRow(t23(TEXT10.erase), [t23(TEXT10.eraseKeys)]);
     const s = doc.createElement("div");
     s.className = "vela-sh-static";
-    s.textContent = t24(this.symbolMenuFromKey ? TEXT10.typing : TEXT10.typingTimeframe);
+    s.textContent = t23(this.symbolMenuFromKey ? TEXT10.typing : TEXT10.typingTimeframe);
     this.list.appendChild(s);
   }
 };
@@ -4522,6 +4529,9 @@ function sanitizeState(doc) {
   }
   const tools = sanitizeDrawingTools(d.drawingTools);
   if (tools) out.drawingTools = tools;
+  if (d.indicatorPresets != null && typeof d.indicatorPresets === "object" && !Array.isArray(d.indicatorPresets)) {
+    out.indicatorPresets = sanitizeIndicatorPresets(d.indicatorPresets);
+  }
   const sync = sanitizeSync(d.sync);
   if (sync) out.sync = sync;
   const tracks = sanitizeTrackSizes(d.trackSizes);
@@ -4671,10 +4681,10 @@ function sanitizeTrackSizes(raw) {
   const out = {};
   for (const [layoutId, ts] of Object.entries(raw)) {
     if (ts == null || typeof ts !== "object") continue;
-    const t24 = ts;
+    const t23 = ts;
     const entry = {};
     for (const axis of ["cols", "rows"]) {
-      const arr = t24[axis];
+      const arr = t23[axis];
       if (Array.isArray(arr) && arr.length > 0 && arr.every((w) => typeof w === "number" && Number.isFinite(w) && w > 0)) {
         entry[axis] = arr;
       }
@@ -4758,7 +4768,12 @@ function styleConfigPatch(origin, follower) {
   const patch = {};
   for (const key of STYLE_SYNC_CONFIG_KEYS) {
     const block = asRecord(from[key]);
-    if (block && JSON.stringify(block) !== JSON.stringify(to[key])) patch[key] = block;
+    if (!block) continue;
+    if (key === "priceScale") {
+      const { auto: _from, ...style } = block;
+      const { auto: _to, ...other } = asRecord(to[key]) ?? {};
+      if (JSON.stringify(style) !== JSON.stringify(other)) patch[key] = style;
+    } else if (JSON.stringify(block) !== JSON.stringify(to[key])) patch[key] = block;
   }
   const spacing = asRecord(from.series)?.spacing;
   if (typeof spacing === "number" && spacing !== asRecord(to.series)?.spacing) patch.series = { spacing };
@@ -4886,14 +4901,14 @@ function readoutCells(level, readout, i18n) {
   return [{ key: "close", label: level === "compact" ? label("close") : "" }];
 }
 function statuslineMenuItems(parts, chartVisible, i18n) {
-  const t24 = (m) => textOf(i18n, m);
+  const t23 = (m) => textOf(i18n, m);
   return [
-    { id: "part:logo", label: t24(STATUSLINE_PART_LABELS.logo), checked: parts.logo },
-    { id: "part:name", label: t24(STATUSLINE_PART_LABELS.name), checked: parts.name },
-    { id: "part:market", label: t24(STATUSLINE_PART_LABELS.market), checked: parts.market },
-    { id: "part:ohlc", label: t24(STATUSLINE_PART_LABELS.ohlc), checked: parts.ohlc },
-    { id: "part:change", label: t24(STATUSLINE_PART_LABELS.change), checked: parts.change },
-    { id: "chart", label: t24(chartVisible ? TEXT11.hideChart : TEXT11.showChart), separatorBefore: true }
+    { id: "part:logo", label: t23(STATUSLINE_PART_LABELS.logo), checked: parts.logo },
+    { id: "part:name", label: t23(STATUSLINE_PART_LABELS.name), checked: parts.name },
+    { id: "part:market", label: t23(STATUSLINE_PART_LABELS.market), checked: parts.market },
+    { id: "part:ohlc", label: t23(STATUSLINE_PART_LABELS.ohlc), checked: parts.ohlc },
+    { id: "part:change", label: t23(STATUSLINE_PART_LABELS.change), checked: parts.change },
+    { id: "chart", label: t23(chartVisible ? TEXT11.hideChart : TEXT11.showChart), separatorBefore: true }
   ];
 }
 var SHOW_CHART_LABEL = TEXT11.showChart;
@@ -5742,6 +5757,8 @@ var ChartContextMenu = class {
         countdown: this.flag("countdown"),
         indicatorValueLabels: this.flag("indicatorValueLabels"),
         indicatorNameLabels: this.flag("indicatorNameLabels"),
+        bidAskLabels: this.flag("bidAskLabels"),
+        bidAskLines: this.flag("bidAskLines"),
         priceLine: this.flag("currentPriceLine")
       }, this.chart?.i18n);
     }
@@ -5854,7 +5871,7 @@ function civilFormatter(tz) {
 }
 function civilParts(dtf, ms) {
   const parts = dtf.formatToParts(ms);
-  const get = (t24) => parts.find((p) => p.type === t24)?.value ?? "";
+  const get = (t23) => parts.find((p) => p.type === t23)?.value ?? "";
   return {
     weekday: get("weekday"),
     year: Number(get("year")),
@@ -6021,8 +6038,8 @@ function nextStatusBoundary(now, w) {
   let next = null;
   for (const ws of [w.regular, w.extended, w.all ?? []]) {
     for (const [s, e] of ws) {
-      for (const t24 of [s, e]) {
-        if (t24 > now && (next == null || t24 < next)) next = t24;
+      for (const t23 of [s, e]) {
+        if (t23 > now && (next == null || t23 < next)) next = t23;
       }
     }
   }
@@ -6169,11 +6186,12 @@ var Glider = class {
     });
   }
 };
+
+// src/widget/cell-controls.ts
 var CELL_CONTROLS_PROXIMITY_PX = 120;
 var TIME_AXIS_H2 = 22;
 var CONTROLS_BOTTOM_PX = TIME_AXIS_H2 + 12;
 var CLUSTER_H = 24;
-var CLUSTER_PILL = "rgba(0,0,0,0.65)";
 var CLUSTER_LEFT_CSS = "calc((100% + var(--vela-toolbar-gutter, 0px) - var(--vela-scale-gutter, 0px)) / 2)";
 var TEXT13 = {
   zoomOut: msg("widget.cellControls.zoomOut", "Zoom out"),
@@ -6183,17 +6201,6 @@ var TEXT13 = {
   resetChart: msg("widget.cellControls.resetChart", "Reset chart"),
   dragToMove: msg("widget.cellControls.dragToMove", "Drag to move chart")
 };
-var STYLE_ID12 = "vela-cell-controls";
-var CSS12 = css`@layer vela.chrome {
-
-.vela-cc-btn{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:none;border-radius:${t.radius.sm};background:transparent;line-height:0;font-size:12px;color:${t.fg.muted};cursor:pointer;}
-.vela-cc-btn svg{display:block;}
-.vela-cc-btn:hover{background:${t.active};color:${t.fg.bright};}
-.vela-cc-on,.vela-cc-on:hover{background:${t.selected.bg};color:${t.selected.fg};}
-.vela-cc-grip{cursor:grab;touch-action:none;}
-.vela-cc-grip:active{cursor:grabbing;}
-
-}`;
 function plotCenterX(width, toolbarGutter = 0, scaleGutter = 0) {
   return (width + toolbarGutter - scaleGutter) / 2;
 }
@@ -6223,22 +6230,15 @@ var CellControls = class {
       if (this.dragging) return;
       this.setNear(false);
     };
-    injectChromeStyles(STYLE_ID12, CSS12, host.ownerDocument);
     this.glider = new Glider(deps.chart);
-    this.root = host.ownerDocument.createElement("div");
+    this.root = createControlCluster(host.ownerDocument);
     Object.assign(this.root.style, {
-      position: "absolute",
       left: CLUSTER_LEFT_CSS,
       bottom: `${CONTROLS_BOTTOM_PX}px`,
       transform: "translateX(-50%)",
       zIndex: "6",
-      display: "none",
+      display: "none"
       // revealed by cursor proximity (onHostMove)
-      gap: "2px",
-      padding: "2px",
-      borderRadius: "var(--vela-radius-md)",
-      background: CLUSTER_PILL,
-      pointerEvents: "auto"
     });
     this.host.addEventListener("pointermove", this.onHostMove);
     this.host.addEventListener("pointerleave", this.onHostLeave);
@@ -6488,13 +6488,14 @@ function seedDefaults(opts) {
     bars: opts.bars,
     priceStyle: opts.priceStyle,
     session: opts.session,
+    history: opts.history,
     data: opts.data,
     visibleRange: opts.visibleRange
   };
 }
 function cellChartDefaults(opts) {
-  const { renderer, defaultLanguage, currentPriceLine, logScale, animations, glow, upColor, downColor, drawings, settings, priceAxis, freePan } = opts;
-  return { renderer, defaultLanguage, currentPriceLine, logScale, animations, glow, upColor, downColor, drawings, settings, priceAxis, freePan };
+  const { renderer, defaultLanguage, currentPriceLine, logScale, animations, glow, upColor, downColor, drawings, settings, priceAxis, freePan, maxDevicePixelRatio, webglAntialias } = opts;
+  return { renderer, defaultLanguage, currentPriceLine, logScale, animations, glow, upColor, downColor, drawings, settings, priceAxis, freePan, maxDevicePixelRatio, webglAntialias };
 }
 function cellDrawings(opt) {
   if (opt === false) return false;
@@ -6625,6 +6626,7 @@ var ChartCell = class {
         bars: seed.bars,
         priceStyle: seed.priceStyle,
         session: normalizeSession(seed.session),
+        history: seed.history,
         data: seed.data,
         visibleRange: seed.visibleRange,
         theme: deps.theme,
@@ -6667,8 +6669,8 @@ var ChartCell = class {
       this.syncStatuslineColors();
       this.syncPlotOverlayTokens();
     });
-    this.inner.on("theme:changed", (t24) => {
-      this.appTheme = t24;
+    this.inner.on("theme:changed", (t23) => {
+      this.appTheme = t23;
       this.syncPlotOverlayTokens();
     });
     this.syncPlotOverlayTokens();
@@ -6949,8 +6951,8 @@ var ChartCell = class {
     const resolved = chart.data.resolve(symbol);
     const provider = resolved ? chart.data.providerInstance(resolved.provider) : void 0;
     const providerInfo = provider?.info?.();
-    const providerHasTicks = providerInfo?.supportedTimeframes?.some((t24) => isTickTimeframe(t24)) === true;
-    const siList = si?.timeframes?.list?.map((t24) => chartTimeframeOf(t24)).filter((t24) => t24 !== null);
+    const providerHasTicks = providerInfo?.supportedTimeframes?.some((t23) => isTickTimeframe(t23)) === true;
+    const siList = si?.timeframes?.list?.map((t23) => chartTimeframeOf(t23)).filter((t23) => t23 !== null);
     const siFinestMs = si?.timeframes?.finest !== void 0 ? timeframeMs(si.timeframes.finest) : NaN;
     const siHasTicks = si?.timeframes?.ticks === true || si?.["has_ticks"] === true;
     return async (tf) => {
@@ -7595,9 +7597,9 @@ var ChartCell = class {
    *  settings dialog), so the caller can close the library picker cleanly. */
   addFromLibrary(index) {
     const natives = this.supportedNatives();
-    if (index < natives.length) return this.addNative(natives[index].type, { confirmInputs: true });
+    if (index < natives.length) return this.addNative(natives[index].type, { confirmInputs: true, presetDefault: true });
     const entry = this.manifest[index - natives.length];
-    if (entry) this.addManifestInstance(entry);
+    if (entry) this.addManifestInstance(entry, { presetDefault: true });
     return false;
   }
   /** Remove by picker ON-CHART index (native instances precede script instances — mirrors onChartRows). */
@@ -7614,17 +7616,24 @@ var ChartCell = class {
    * a persistence handler's `restore` runs silently, a user-driven call records.
    */
   addExternalIndicator(entry) {
-    const { id, inputs, props, hidden, ...script } = entry;
+    const { id, inputs, props, hidden, presetDefault, ...script } = entry;
     this.addManifestInstance(
       { ...script, enabled: true },
-      { external: true, ...id !== void 0 ? { id } : {}, ...inputs ? { inputs } : {}, ...props ? { props } : {}, ...hidden ? { hidden: true } : {} }
+      {
+        external: true,
+        ...id !== void 0 ? { id } : {},
+        ...inputs ? { inputs } : {},
+        ...props ? { props } : {},
+        ...hidden ? { hidden: true } : {},
+        ...presetDefault ? { presetDefault: true } : {}
+      }
     );
   }
   /** Add ONE instance of a manifest entry (repeatable — duplicates are legitimate). */
   addManifestInstance(entry, opts = {}) {
     if (this.destroyed) return;
     const values = opts.inputs || opts.props ? { inputs: opts.inputs, props: opts.props } : void 0;
-    const handle = this.addToChart(entry, values, opts.id);
+    const handle = this.addToChart(entry, values, opts.id, opts.presetDefault);
     if (!handle) return;
     const it = { entry, handle, id: handle.id, ...opts.external ? { external: true } : {}, ...values ? { values } : {} };
     if (opts.hidden) it.handle?.setVisible(false);
@@ -7699,8 +7708,9 @@ var ChartCell = class {
     if (!chart) return false;
     const before = new Set(chart.indicators().map((h) => h.id));
     const inputs = opts?.inputs;
+    const addOpts = inputs || opts?.presetDefault ? { ...inputs ? { inputs } : {}, ...opts?.presetDefault ? { presetDefault: true } : {} } : void 0;
     if (type === "compare" && (inputs?.scale ?? "same") === "same") this.ensurePercentForCompare();
-    let added = chart.addNativeIndicator(type, inputs ? { inputs } : void 0);
+    let added = chart.addNativeIndicator(type, addOpts);
     this.syncPresentNatives();
     this.refreshNativeCatalog();
     if (before.has(added.id)) return false;
@@ -7711,7 +7721,7 @@ var ChartCell = class {
         this.refreshNativeCatalog();
       },
       redo: () => {
-        added = this.inner?.addNativeIndicator(type, inputs ? { inputs } : void 0) ?? null;
+        added = this.inner?.addNativeIndicator(type, addOpts) ?? null;
         if (type === "compare" && (inputs?.scale ?? "same") === "same") this.ensurePercentForCompare();
         this.syncPresentNatives();
         this.refreshNativeCatalog();
@@ -7825,10 +7835,11 @@ var ChartCell = class {
       this.deps.onIndicatorsChanged(this.id);
     });
   }
-  addToChart(entry, values, id) {
+  addToChart(entry, values, id, presetDefault) {
     try {
       return this.inner?.addIndicator(entry.script, {
         ...id !== void 0 ? { id } : {},
+        ...presetDefault ? { presetDefault: true } : {},
         ...entry.language !== void 0 ? { language: entry.language } : {},
         ...values?.inputs ? { inputs: values.inputs } : {},
         ...values?.props ? { props: values.props } : {}
@@ -8025,8 +8036,11 @@ var WorkspaceReplay = class {
   /**
    * Enter replay on every cell (or seek, when already replaying) — paused. Resolves once
    * every chart shows its rewound history (a chart whose history does not reach that far
-   * loads older bars first). A chart with nothing left after the shared time shows
-   * its complete history, even if it had hidden bars before the seek.
+   * loads older bars first). `from` out of the reference chart's reach starts it a screen
+   * of bars into its history, as `chart.replay.start` does (`replay:start` reports
+   * `clamped`); any other chart that cannot reach the shared time shows no bars and waits
+   * for the clock to reach its first close. A chart with nothing left after the shared
+   * time shows its complete history, even if it had hidden bars before the seek.
    */
   async start(opts) {
     const cells = this.host.cells();
@@ -8034,7 +8048,13 @@ var WorkspaceReplay = class {
     if (!ref) return;
     if (this.playing) this.pause();
     this.rejoining.clear();
-    await ref.chart.replay.start({ from: opts.from });
+    const seen = {};
+    const off = ref.chart.on("replay:start", (e) => seen.start = e);
+    try {
+      await ref.chart.replay.start({ from: opts.from });
+    } finally {
+      off();
+    }
     const { cursorTime: cursor, cursorCloseTime } = ref.chart.replay.state;
     if (cursor == null) return;
     const session = { clock: cursorCloseTime ?? barClose(cursor, ref.chart.market.timeframe) };
@@ -8043,7 +8063,8 @@ var WorkspaceReplay = class {
     if (this.session !== session) return;
     this.syncPlayback();
     const s = this.activeChart()?.replay.state;
-    this.bus.emit("replay:start", { cursorTime: s?.cursorTime ?? cursor, remaining: s?.remaining ?? 0 });
+    const out = seen.start?.clamped ? { clamped: true, requestedFrom: seen.start.requestedFrom, oldest: seen.start.oldest } : {};
+    this.bus.emit("replay:start", { cursorTime: s?.cursorTime ?? cursor, remaining: s?.remaining ?? 0, ...out });
   }
   /** Reveal the next bar(s): the clock moves to the next bar close on any chart. Returns false when nothing is left. */
   step() {
@@ -8123,7 +8144,9 @@ var WorkspaceReplay = class {
     const cells = this.host.cells();
     return (cells.find((c) => c.id === this.host.activeId()) ?? cells[0])?.chart ?? null;
   }
-  /** Rewind one chart to the shared time: every bar that closed by `clock`, none after. */
+  /** Rewind one chart to the shared time: every bar that closed by `clock`, none after. A
+   *  chart whose history starts after the shared time shows none of it and waits: its
+   *  first bar appears once the clock reaches that bar's close. */
   async startCell(cell, clock) {
     const replay = cell.chart.replay;
     const from = lastOpenClosedBy(clock, cell.chart.market.timeframe);
@@ -8138,7 +8161,7 @@ var WorkspaceReplay = class {
       }
       return;
     }
-    await replay.start({ from, closedBy: clock });
+    await replay.start({ from, closedBy: clock, beforeHistory: "wait" });
   }
   /** Move the clock to the next bar close on any chart; each chart reveals what closed by then. */
   stepGroup() {
@@ -8227,8 +8250,28 @@ var WorkspaceReplay = class {
   watch(cell) {
     const { id, chart } = cell;
     const isActive = () => (this.host.activeId() ?? this.host.cells()[0]?.id) === id;
+    let carrying = false;
     const offs = [
+      // The clock can advance while a chart waits, or a switch to shorter history
+      // can clamp the reference chart ahead of it. Rejoin only for a missed cut.
+      chart.on("load:start", () => {
+        carrying = this.session != null && !this.solo() && chart.replay.state.active;
+      }),
+      chart.on("replay:start", () => {
+        if (!carrying) return;
+        carrying = false;
+        queueMicrotask(() => {
+          if (!this.session) return;
+          const { clock } = this.session;
+          const { cursorTime, cursorCloseTime, nextTime, nextCloseTime } = chart.replay.state;
+          const from = lastOpenClosedBy(clock, chart.market.timeframe);
+          const cursorAhead = cursorTime != null && (cursorCloseTime === void 0 ? cursorTime > from : cursorCloseTime > clock);
+          const nextReady = nextTime != null && (nextCloseTime === void 0 ? nextTime <= from : nextCloseTime <= clock);
+          if (cursorAhead || nextReady) void this.startCell(cell, clock);
+        });
+      }),
       chart.on("replay:end", ({ reason }) => {
+        carrying = false;
         if (!this.session || this.stopping) return;
         if (reason === "market") this.rejoining.add(id);
         else if (this.stepping) this.finishedDuringStep || (this.finishedDuringStep = reason === "finished");
@@ -8562,10 +8605,10 @@ var SplitterLayer = class {
     this.container.appendChild(el);
     return el;
   }
-  place(el, axis, index, css24) {
+  place(el, axis, index, css23) {
     el.dataset.axis = axis;
     el.dataset.index = String(index);
-    el.style.cssText = `position:absolute;z-index:30;${css24}`;
+    el.style.cssText = `position:absolute;z-index:30;${css23}`;
   }
   onDown(el, e) {
     const axis = el.dataset.axis;
@@ -8646,8 +8689,8 @@ function dedupeSymbols2(list) {
   }
   return out;
 }
-var STYLE_ID13 = "vela-widget-comparepicker";
-var CSS13 = css`@layer vela.chrome {
+var STYLE_ID12 = "vela-widget-comparepicker";
+var CSS12 = css`@layer vela.chrome {
 
 .vela-cp-head { flex: none; padding: ${t.space[4]} ${t.space[4]} 0; }
 .vela-cp-searchrow {
@@ -8823,7 +8866,7 @@ var ComparePicker = class {
     this.shown = false;
     this.focusTimer = null;
     const doc = (opts.host ?? document.body).ownerDocument;
-    injectChromeStyles(STYLE_ID13, CSS13, doc);
+    injectChromeStyles(STYLE_ID12, CSS12, doc);
     this.input = doc.createElement("input");
     this.input.className = "vela-cp-input";
     this.input.placeholder = textOf(opts.i18n, TEXT15.search);
@@ -9115,8 +9158,8 @@ var ComparePicker = class {
     return row;
   }
 };
-var STYLE_ID14 = "vela-widget-toast";
-var CSS14 = css`@layer vela.chrome {
+var STYLE_ID13 = "vela-widget-toast";
+var CSS13 = css`@layer vela.chrome {
 
 .vela-toast {
     position: absolute;
@@ -9148,7 +9191,7 @@ var CSS14 = css`@layer vela.chrome {
 var Toast = class {
   constructor(host) {
     this.timer = null;
-    injectChromeStyles(STYLE_ID14, CSS14, host.ownerDocument);
+    injectChromeStyles(STYLE_ID13, CSS13, host.ownerDocument);
     this.el = host.ownerDocument.createElement("div");
     this.el.className = "vela-toast";
     host.appendChild(this.el);
@@ -9249,8 +9292,8 @@ var TEXT16 = {
   sidebar: msg("vela.sidebar.label", "Sidebar")
 };
 var SIDEBAR_WIDTH_PX = 44;
-var STYLE_ID15 = "vela-sidebar";
-var CSS15 = css`@layer vela.chrome {
+var STYLE_ID14 = "vela-sidebar";
+var CSS14 = css`@layer vela.chrome {
 
 .vela-sidebar {
     order: 1;
@@ -9326,7 +9369,7 @@ var Sidebar = class {
     /** The shell finished building: the actions (which read the context) may show. */
     this.live = false;
     const doc = opts.host.ownerDocument;
-    injectChromeStyles(STYLE_ID15, CSS15, doc);
+    injectChromeStyles(STYLE_ID14, CSS14, doc);
     this.el = doc.createElement("nav");
     this.el.className = "vela-sidebar";
     this.topEl = doc.createElement("div");
@@ -9372,7 +9415,7 @@ var Sidebar = class {
   }
   /** Redraw from the dock's panels and the registered sidebar actions. */
   render() {
-    for (const t24 of this.tooltips) t24.destroy();
+    for (const t23 of this.tooltips) t23.destroy();
     this.tooltips = [];
     this.buttons.clear();
     const entries = [
@@ -9391,7 +9434,7 @@ var Sidebar = class {
     this.render();
   }
   destroy() {
-    for (const t24 of this.tooltips) t24.destroy();
+    for (const t23 of this.tooltips) t23.destroy();
     this.tooltips = [];
     this.el.remove();
   }
@@ -9483,8 +9526,8 @@ function safe(fn) {
     return false;
   }
 }
-var STYLE_ID16 = "vela-widget-mobilebar";
-var CSS16 = css`@layer vela.chrome {
+var STYLE_ID15 = "vela-widget-mobilebar";
+var CSS15 = css`@layer vela.chrome {
 
 .vela-mobilebar {
     display: none;
@@ -9555,7 +9598,7 @@ var MobileBar = class {
     this.maximizeActive = false;
     this.opts = opts;
     const doc = host.ownerDocument;
-    injectChromeStyles(STYLE_ID16, CSS16, doc);
+    injectChromeStyles(STYLE_ID15, CSS15, doc);
     this.el = doc.createElement("div");
     this.el.className = "vela-mobilebar";
     this.timeframe = opts.timeframe;
@@ -9651,8 +9694,8 @@ var MobileBar = class {
     this.el.remove();
   }
 };
-var STYLE_ID17 = "vela-widget-tf-drawer";
-var CSS17 = css`@layer vela.chrome {
+var STYLE_ID16 = "vela-widget-tf-drawer";
+var CSS16 = css`@layer vela.chrome {
 
 .vela-tfd-heading {
     padding: 4px 2px 8px;
@@ -9720,7 +9763,7 @@ var TimeframeDrawer = class {
     this.tfChips = /* @__PURE__ */ new Map();
     this.headings = [];
     const doc = opts.host.ownerDocument;
-    injectChromeStyles(STYLE_ID17, CSS17, doc);
+    injectChromeStyles(STYLE_ID16, CSS16, doc);
     this.drawer = new Drawer({ host: opts.host, onOpenChange: opts.onOpenChange });
     const rangeHeading = doc.createElement("div");
     rangeHeading.className = "vela-tfd-heading";
@@ -9797,8 +9840,8 @@ var TEXT19 = {
   favorite: msg("widget.drawingsDrawer.favorite", "Favorite {tool}"),
   noMatch: msg("widget.drawingsDrawer.noMatch", "No tools match.")
 };
-var STYLE_ID18 = "vela-widget-drawings-drawer";
-var CSS18 = css`@layer vela.chrome {
+var STYLE_ID17 = "vela-widget-drawings-drawer";
+var CSS17 = css`@layer vela.chrome {
 
 /* Search + tabs stay pinned while the tool list scrolls underneath. */
 .vela-dd-sticky {
@@ -9890,7 +9933,7 @@ var DrawingsDrawer = class {
     this.definition = { groups: [] };
     this.activeGroup = "";
     const doc = opts.host.ownerDocument;
-    injectChromeStyles(STYLE_ID18, CSS18, doc);
+    injectChromeStyles(STYLE_ID17, CSS17, doc);
     this.drawer = new Drawer({
       host: opts.host,
       title: this.t(TEXT19.title),
@@ -10033,7 +10076,7 @@ var DrawingsDrawer = class {
     if (query) {
       let any = false;
       for (const group2 of this.definition.groups) {
-        const hits = group2.tools.filter((t24) => lower(this.t(t24.label)).includes(query) || sourceText(t24.label).toLowerCase().includes(query));
+        const hits = group2.tools.filter((t23) => lower(this.t(t23.label)).includes(query) || sourceText(t23.label).toLowerCase().includes(query));
         if (hits.length === 0) continue;
         any = true;
         section(this.t(group2.label));
@@ -10072,8 +10115,8 @@ var TEXT20 = {
   noAlerts: msg("widget.moreDrawer.noAlerts", "No alerts yet."),
   alert: msg("widget.moreDrawer.alert", "{title}: {message}")
 };
-var STYLE_ID19 = "vela-widget-more-drawer";
-var CSS19 = css`@layer vela.chrome {
+var STYLE_ID18 = "vela-widget-more-drawer";
+var CSS18 = css`@layer vela.chrome {
 
 .vela-md-actions {
     display: flex;
@@ -10153,7 +10196,7 @@ var MoreDrawer = class {
   constructor(opts) {
     this.opts = opts;
     this.view = "main";
-    injectChromeStyles(STYLE_ID19, CSS19, opts.host.ownerDocument);
+    injectChromeStyles(STYLE_ID18, CSS18, opts.host.ownerDocument);
     this.drawer = new Drawer({ host: opts.host, onOpenChange: opts.onOpenChange });
   }
   open() {
@@ -10375,8 +10418,8 @@ var MoreDrawer = class {
 var TEXT21 = {
   title: msg("widget.timezoneDrawer.title", "Time zone")
 };
-var STYLE_ID20 = "vela-widget-timezone-drawer";
-var CSS20 = css`@layer vela.chrome {
+var STYLE_ID19 = "vela-widget-timezone-drawer";
+var CSS19 = css`@layer vela.chrome {
 
 .vela-tzd-list { padding: 2px 0 4px; }
 .vela-tzd-row {
@@ -10397,7 +10440,7 @@ var CSS20 = css`@layer vela.chrome {
 var TimezoneDrawer = class {
   constructor(opts) {
     this.opts = opts;
-    injectChromeStyles(STYLE_ID20, CSS20, opts.host.ownerDocument);
+    injectChromeStyles(STYLE_ID19, CSS19, opts.host.ownerDocument);
     this.drawer = new Drawer({ host: opts.host, title: textOf(opts.i18n, TEXT21.title), onOpenChange: opts.onOpenChange });
   }
   open() {
@@ -10433,8 +10476,8 @@ var TimezoneDrawer = class {
     this.drawer.body.appendChild(list);
   }
 };
-var STYLE_ID21 = "vela-widget-price-scale-drawer";
-var CSS21 = css`@layer vela.chrome {
+var STYLE_ID20 = "vela-widget-price-scale-drawer";
+var CSS20 = css`@layer vela.chrome {
 
 .vela-psd-list { padding: 2px 0 4px; }
 .vela-psd-row {
@@ -10468,7 +10511,7 @@ var PriceScaleDrawer = class {
   constructor(opts) {
     this.opts = opts;
     this.pane = null;
-    injectChromeStyles(STYLE_ID21, CSS21, opts.host.ownerDocument);
+    injectChromeStyles(STYLE_ID20, CSS20, opts.host.ownerDocument);
     this.drawer = new Drawer({ host: opts.host, title: textOf(opts.chart()?.i18n, TEXT22.title), onOpenChange: opts.onOpenChange });
   }
   open() {
@@ -10504,6 +10547,8 @@ var PriceScaleDrawer = class {
       countdown: this.flag("countdown"),
       indicatorValueLabels: this.flag("indicatorValueLabels"),
       indicatorNameLabels: this.flag("indicatorNameLabels"),
+      bidAskLabels: this.flag("bidAskLabels"),
+      bidAskLines: this.flag("bidAskLines"),
       priceLine: this.flag("currentPriceLine")
     }, chart.i18n);
     const list = doc.createElement("div");
@@ -10622,8 +10667,8 @@ var TEXT23 = {
   eraser: msg("widget.drawingPill.eraser", "Eraser"),
   exit: msg("widget.drawingPill.exit", "Exit drawing mode")
 };
-var STYLE_ID22 = "vela-widget-drawing-pill";
-var CSS22 = css`@layer vela.chrome {
+var STYLE_ID21 = "vela-widget-drawing-pill";
+var CSS21 = css`@layer vela.chrome {
 
 .vela-drawpill { display: none; }
 [data-layout='mobile'] .vela-drawpill {
@@ -10693,7 +10738,7 @@ var DrawingPill = class {
     /** Each button's accessible name, re-read in the chart's language on every sync. */
     this.labels = [];
     const doc = host.ownerDocument;
-    injectChromeStyles(STYLE_ID22, CSS22, doc);
+    injectChromeStyles(STYLE_ID21, CSS21, doc);
     this.el = doc.createElement("div");
     this.el.className = "vela-drawpill";
     this.el.hidden = true;
@@ -10876,8 +10921,8 @@ var GAP_PX = 2;
 var POOL_CAP = 16;
 var TIME_AXIS_H3 = 22;
 var ALERT_CAP = 50;
-var STYLE_ID23 = "vela-workspace";
-var CSS23 = css`@layer vela.chrome {
+var STYLE_ID22 = "vela-workspace";
+var CSS22 = css`@layer vela.chrome {
 
 .vela-workspace { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; background: ${t.bg}; }
 .vela-ws-main { position: relative; display: flex; flex-direction: row; flex: 1 1 auto; min-height: 0; }
@@ -11073,6 +11118,11 @@ var VelaWorkspace = class {
     this.toolTemplates = {};
     /** Re-entrancy guard while one cell's remembered settings fan out to the others. */
     this.toolDefsBusy = false;
+    /** Saved indicator settings (templates, defaults), shared by every cell — the cells keep
+     *  copies; editing them in any cell updates this mirror and the other cells. */
+    this.indicatorPresets = {};
+    /** Set while the mirror is pushed into the cells: their `indicator:presets` echoes are ignored. */
+    this.presetsBusy = false;
     /** Favorite timeframes — the shared topbar's quick-switch chips, one set for the grid. */
     this.tfFavs = [];
     this.timeframeSelectionRevision = 0;
@@ -11170,6 +11220,8 @@ var VelaWorkspace = class {
     this.extState = {};
     /** The single grid-wide attribution mark — re-inked on a live theme swap. */
     this.attributionMark = null;
+    /** Explicit workspace-level suspend state (`ws.suspend()` / `ws.resume()`). */
+    this.suspendedFlag = false;
     this.onRootKeydown = (ev) => this.routeTyping(ev);
     /** Follows the shell's surfaces as they open and close. Side panels are left out: Esc
      *  does not close them. */
@@ -11247,6 +11299,7 @@ var VelaWorkspace = class {
     if (boot?.favorites) this.favs = [...boot.favorites];
     if (boot?.timeframeFavorites) this.tfFavs = [...boot.timeframeFavorites];
     if (boot?.drawingTools) this.adoptDrawingTools(boot.drawingTools);
+    if (boot?.indicatorPresets) this.indicatorPresets = boot.indicatorPresets;
     const sync = boot?.sync ?? opts.sync;
     for (const kind of SYNC_KINDS) this.applySyncSetting(kind, sync?.[kind]);
     this.monoLayout = opts.layout === false;
@@ -11263,7 +11316,7 @@ var VelaWorkspace = class {
     this.order = boot?.charts ? boot.charts.map((c) => c.id) : declaredOrder(opts.cells);
     const bootActive = boot?.activeCellId ?? null;
     const doc = hostEl.ownerDocument;
-    injectChromeStyles(STYLE_ID23, CSS23, doc);
+    injectChromeStyles(STYLE_ID22, CSS22, doc);
     this.root = doc.createElement("div");
     this.root.className = "vela-workspace";
     ensureUIHost(this.root, resolveTheme(opts.theme));
@@ -11617,7 +11670,9 @@ var VelaWorkspace = class {
     const gridEl = this.gridEl;
     const grid = gridEl.getBoundingClientRect();
     const win = gridEl.ownerDocument.defaultView;
-    const dpr = win?.devicePixelRatio ?? 1;
+    const rawDpr = win?.devicePixelRatio ?? 1;
+    const cap = normalizeMaxDevicePixelRatio(this.opts.maxDevicePixelRatio);
+    const dpr = cap !== null ? Math.min(rawDpr, cap) : rawDpr;
     const gapColor = win ? win.getComputedStyle(gridEl).backgroundColor : "";
     const tiles = [];
     for (const cell of cells) {
@@ -11859,6 +11914,7 @@ var VelaWorkspace = class {
     if (this.tfFavs.length > 0) state.timeframeFavorites = [...this.tfFavs];
     const tools = this.drawingToolsState();
     if (tools) state.drawingTools = tools;
+    if (Object.keys(this.indicatorPresets).length > 0) state.indicatorPresets = structuredClone(this.indicatorPresets);
     if (this.trackSizes.size > 0) state.trackSizes = Object.fromEntries([...this.trackSizes].map(([k, v]) => [k, { ...v }]));
     const panels = this.dock.getState();
     if (panels) state.panels = panels;
@@ -11893,6 +11949,7 @@ var VelaWorkspace = class {
     if (!st) return;
     if (st.favorites) this.favs = [...st.favorites];
     if (st.drawingTools) this.adoptDrawingTools(st.drawingTools);
+    if (st.indicatorPresets) this.indicatorPresets = st.indicatorPresets;
     if (st.timeframeFavorites) {
       this.tfFavs = [...st.timeframeFavorites];
       this.topbar.setTimeframeFavorites(this.tfFavs);
@@ -11909,6 +11966,7 @@ var VelaWorkspace = class {
         for (const cell of this.cellsById.values()) cell.chart.drawings.setFavorites(this.favs);
       }
       if (st.drawingTools) this.pushToolDefaults(null);
+      if (st.indicatorPresets) this.pushIndicatorPresets(null);
       this.drawingLinks.clear();
       this.drawingRemovalsOwed.clear();
       this.styleSyncBusy = true;
@@ -12012,12 +12070,12 @@ var VelaWorkspace = class {
    */
   setTheme(theme) {
     if (this.destroyed) return;
-    const t24 = resolveTheme(theme);
+    const t23 = resolveTheme(theme);
     this.opts.theme = theme;
-    ensureUIHost(this.root, t24);
-    this.drawToolbar?.setTheme(t24);
-    if (this.attributionMark) applyAttributionMarkTheme(this.attributionMark, t24.background);
-    for (const cell of this.cellsById.values()) cell.chart.setTheme(t24);
+    ensureUIHost(this.root, t23);
+    this.drawToolbar?.setTheme(t23);
+    if (this.attributionMark) applyAttributionMarkTheme(this.attributionMark, t23.background);
+    for (const cell of this.cellsById.values()) cell.chart.setTheme(t23);
   }
   // ── layout ──────────────────────────────────────────────────
   get layout() {
@@ -12190,6 +12248,33 @@ var VelaWorkspace = class {
   resize() {
     this.splitters.layout();
   }
+  /** Whether the workspace is currently suspended via {@link suspend}. */
+  get suspended() {
+    return this.suspendedFlag;
+  }
+  /**
+   * Suspend every live cell's chart (stops live sessions and shrinks canvas backing stores)
+   * until {@link resume}. Safe to call repeatedly.
+   */
+  suspend() {
+    if (this.suspendedFlag || this.destroyed) return this;
+    this.suspendedFlag = true;
+    for (const cell of this.cellsById.values()) cell.chart.suspend();
+    return this;
+  }
+  /**
+   * Resume the workspace: restarts live sessions, heals missed bars, and restores canvases
+   * on visible cells while keeping cells hidden behind a maximized cell renderer-suspended.
+   */
+  resume() {
+    if (!this.suspendedFlag || this.destroyed) return this;
+    this.suspendedFlag = false;
+    for (const [id, cell] of this.cellsById) {
+      cell.chart.resume();
+      if (this.hiddenByMaximize(id)) cell.chart.renderer.setSuspended(true);
+    }
+    return this;
+  }
   /** Show a toast over the grid — the same surface the shell's own notices use
    *  (alerts, script errors) and the one contributions reach via `ctx.toast`. */
   toast(message, kind = "info", durationMs = 3e3) {
@@ -12324,6 +12409,16 @@ var VelaWorkspace = class {
       this.toolDefsBusy = false;
     }
   }
+  /** Mirror the shared indicator settings onto every cell but `from` (the cell they came from).
+   *  Receiving them is not an edit: the cells' `indicator:presets` echoes are ignored. */
+  pushIndicatorPresets(from, cells = this.cellsById.values()) {
+    this.presetsBusy = true;
+    try {
+      for (const other of cells) if (other !== from) other.chart.indicatorPresets.set(this.indicatorPresets);
+    } finally {
+      this.presetsBusy = false;
+    }
+  }
   /** The drawing-tool prefs worth saving; null when every one is at its default. */
   drawingToolsState() {
     const out = {};
@@ -12384,7 +12479,7 @@ var VelaWorkspace = class {
   }
   /** Write the current state through the storage adapter now (fire-and-forget). */
   persistNow() {
-    if (this.persistKey === null || this.destroyed) return;
+    if (this.persistKey === null || this.destroyed || !this.booted) return;
     try {
       void this.storage.set(this.persistKey, encodeState(this.getState()));
     } catch {
@@ -12435,13 +12530,12 @@ var VelaWorkspace = class {
     this.splitters.layout();
   }
   /** Overlay the maximize presentation on the freshly applied grid: the maximized cell
-   *  spans the full track grid and its siblings leave the layout (`display: none`).
-   *  Their charts stay alive and keep the canvases they had (the renderer skips a
-   *  0×0 resize), so restoring is instant. They must not span the grid beneath the
-   *  maximized cell: every one of them would resize its canvases to the full grid,
-   *  multiplying the canvas memory by the cell count (a 2×2 phone layout goes past
-   *  iOS Safari's limit and the tab is killed). Out of the layout, they also leave no
-   *  implicit rows behind to steal height from the maximized cell.
+   *  spans the full track grid and its siblings leave the layout (`display: none`) with
+   *  their renderers suspended (canvases shrunk and scheduler paused to reclaim memory).
+   *  Restoring un-suspends them and repaints synchronously. They must not span the grid
+   *  beneath the maximized cell: every one of them would resize its canvases to the full
+   *  grid, multiplying the canvas memory by the cell count. Out of the layout, they also
+   *  leave no implicit rows behind to steal height from the maximized cell.
    *  The splitter strips and the active ring hide via the `data-maximized` rules. */
   applyMaximizePresentation() {
     const maxId = this.maximizedId;
@@ -12449,9 +12543,11 @@ var VelaWorkspace = class {
     else delete this.gridEl.dataset.maximized;
     for (const [id, cell] of this.cellsById) {
       const style = cell.host.style;
+      const hidden = this.hiddenByMaximize(id);
       if (maxId === id) style.gridArea = "1 / 1 / -1 / -1";
       style.zIndex = maxId === id ? "5" : "";
-      style.display = this.hiddenByMaximize(id) ? "none" : "";
+      style.display = hidden ? "none" : "";
+      if (!this.suspendedFlag) cell.chart.renderer.setSuspended(hidden);
     }
   }
   /** Whether a maximize has taken this cell out of the layout. */
@@ -12568,8 +12664,10 @@ var VelaWorkspace = class {
       cell.setControlsSuspended(this.layoutCtl.current === "mobile");
       if (this.favs.length > 0) cell.chart.drawings.setFavorites(this.favs);
       if (Object.keys(this.toolDefs).length > 0 || Object.keys(this.toolTemplates).length > 0) this.pushToolDefaults(null, [cell]);
+      if (Object.keys(this.indicatorPresets).length > 0) this.pushIndicatorPresets(null, [cell]);
       cell.setManifest(this.manifest, pooled?.indicators == null);
       cell.restorePersistedExt();
+      if (this.suspendedFlag) cell.chart.suspend();
       this.events.emit("cell:created", { id });
     }
     for (const [i] of this.def.cells.entries()) {
@@ -12614,6 +12712,12 @@ var VelaWorkspace = class {
       this.pushToolDefaults(cell);
       this.markStateDirty();
     });
+    chart.on("indicator:presets", () => {
+      if (this.presetsBusy) return;
+      this.indicatorPresets = chart.indicatorPresets.get();
+      this.pushIndicatorPresets(cell);
+      this.markStateDirty();
+    });
     chart.renderer.onCrosshairMove((e) => this.propagateCrosshair(cell.id, e.time, e.paneKind === "price" ? e.price : null));
     chart.on("drawing:created", ({ id }) => {
       const market = this.drawingMarketOf(cell);
@@ -12622,6 +12726,7 @@ var VelaWorkspace = class {
       this.markStateDirty();
     });
     chart.on("drawing:draft", ({ doc }) => this.propagateDraft(cell.id, doc));
+    chart.on("drawing:dragging", ({ docs }) => this.propagateDrag(cell.id, docs));
     chart.on("drawing:edited", ({ id }) => {
       this.propagateDrawingEdit(cell.id, id);
       this.markStateDirty();
@@ -12670,8 +12775,11 @@ var VelaWorkspace = class {
     });
     chart.on("drawing:selected", ({ ids }) => this.drawingSelections.set(cell, ids.length));
     chart.on("viewport:changed", (range) => this.propagateViewport(cell.id, range));
-    chart.renderer.onConfigChanged(() => this.propagateStylePrefs(cell.id));
-    chart.on("theme:changed", (t24) => this.setTheme(t24));
+    chart.renderer.onConfigChanged(() => {
+      this.propagateStylePrefs(cell.id);
+      this.markStateDirty();
+    });
+    chart.on("theme:changed", (t23) => this.setTheme(t23));
     chart.on("pane:changed", () => {
       if (cell.id === this.activeId) this.syncMobileMaximize();
     });
@@ -12686,7 +12794,7 @@ var VelaWorkspace = class {
     if (setting == null || setting === false) delete this.syncOpts[kind];
     else this.syncOpts[kind] = setting;
     if (kind === "drawings") {
-      for (const cell of this.cellsById.values()) cell.chart.drawings.setExternalGhost(null);
+      for (const cell of this.cellsById.values()) cell.chart.drawings.setExternalGhost(null).setExternalDrag(null);
       if (!this.syncOpts.drawings) this.drawingRemovalsOwed.clear();
       this.relinkIdenticalDrawings();
       this.drawToolbar?.setDrawingsSyncMode(!!setting);
@@ -13146,6 +13254,42 @@ var VelaWorkspace = class {
     if (!setting) return;
     for (const id of this.drawingSyncTargets(originId, setting)) {
       this.cellsById.get(id)?.chart.drawings.setExternalGhost(doc);
+    }
+  }
+  /** Mirror a drag of linked drawings in progress (their current shapes, `null` = the drag
+   *  ended) onto their copies on the origin's same-group followers on the same market —
+   *  shown, not edited: the release's `drawing:edited` carries the result to the copies
+   *  ({@link propagateDrawingEdit}), and a cancelled drag's `null` puts them back. Each copy
+   *  keeps its own record but for what an edit would carry (anchors, style, text, props).
+   *  One-way like the ghosts (a mirrored drag never re-emits), so no busy guard. */
+  propagateDrag(originId, docs) {
+    if (this.destroyed) return;
+    const setting = this.syncOpts.drawings;
+    if (!setting) return;
+    const origin = this.cellsById.get(originId);
+    if (!origin) return;
+    const market = this.drawingMarketOf(origin);
+    for (const id of this.drawingSyncTargets(originId, setting)) {
+      const peer = this.cellsById.get(id)?.chart.drawings;
+      if (!peer) continue;
+      if (!docs) {
+        peer.setExternalDrag(null);
+        continue;
+      }
+      const copyIds = /* @__PURE__ */ new Map();
+      for (const doc of docs) {
+        const copyId = this.drawingLinks.get(this.drawingLinkKey(market, originId, doc.id))?.get(id);
+        if (copyId != null) copyIds.set(copyId, doc);
+      }
+      if (copyIds.size === 0) {
+        peer.setExternalDrag(null);
+        continue;
+      }
+      const shapes = peer.all().filter((d) => copyIds.has(d.id)).map((d) => {
+        const doc = copyIds.get(d.id);
+        return { ...d, anchors: doc.anchors, style: doc.style, text: doc.text, props: doc.props };
+      });
+      peer.setExternalDrag(shapes);
     }
   }
   /** Push a linked drawing's edited CONTENT (anchors, style, text, per-type props)

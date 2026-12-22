@@ -1,5 +1,5 @@
-import { K as Millis, aW as InputSchema, aR as IndicatorMeta, S as SymbolInfo, i as PriceStyle, O as OHLCV, B as BarRange, I as InputValue, s as IndicatorModel, r as MoveTarget, d as MarketDataFeed, D as DataProvider, P as ProviderInfo, a as SymbolDescriptor, Z as ProviderCapabilities, bh as PaneAxis, bG as SeriesSpec, aL as Fill, a4 as Background, bs as PriceLine, ar as DrawingLine, ak as DrawingBox, aq as DrawingLabel, av as DrawingPolyline, as as DrawingLinefill, aD as DrawingTable, b as VisibleRange, U as Unsubscribe, m as IndicatorStatus, h as SerializedDrawing, n as SymbolFacts, e as VelaTheme, X as DrawingTypeKey, Q as SnapMode, at as DrawingMode, F as MarkClickEvent, j as IChartRenderer, R as RendererCapabilities, u as LegendActionView, v as DrawingActionView, w as LegendCalloutView, C as CrosshairEvent, y as ClickEvent, A as AxisLongPressEvent, H as DataWindowReadout, f as SymbolPickerFn, W as WallClock, cm as PaneInfo, aG as DrawingsOption, ay as DrawingSeriesGateway, cn as DrawingToolDefaults, co as DrawingToolTemplate, g as Drawing, aw as DrawingReadoutRow, aB as DrawingSnapSource, z as TimelineMark, E as MarkGroup, c as VelaOptions, a0 as AddIndicatorOptions, bg as MarketSwitch, $ as MarketSnapshot, V as VisibleRangePreset } from './DataProvider-3jXkEp8_.js';
-import { M as MessageLike, T as Translator, c as LocaleChangedEvent, b as LocalizationOptions } from './types-BHpzcb34.js';
+import { X as Millis, a$ as InputSchema, aT as IndicatorMeta, S as SymbolInfo, j as PriceStyle, O as OHLCV, B as BarRange, d as InputValue, t as IndicatorModel, s as MoveTarget, e as MarketDataFeed, D as DataProvider, P as ProviderInfo, a as SymbolDescriptor, $ as ProviderCapabilities, a0 as MarketConfig, bn as PaneAxis, bM as SeriesSpec, aN as Fill, a6 as Background, by as PriceLine, at as DrawingLine, am as DrawingBox, as as DrawingLabel, ax as DrawingPolyline, au as DrawingLinefill, aF as DrawingTable, c as VisibleRange, U as Unsubscribe, n as IndicatorStatus, i as SerializedDrawing, o as SymbolFacts, f as VelaTheme, Z as DrawingTypeKey, Y as SnapMode, av as DrawingMode, H as MarkClickEvent, k as IChartRenderer, R as RendererCapabilities, v as LegendActionView, w as DrawingActionView, x as LegendCalloutView, C as CrosshairEvent, A as ClickEvent, E as AxisLongPressEvent, K as DataWindowReadout, g as SymbolPickerFn, W as WallClock, cw as PaneInfo, aI as DrawingsOption, aA as DrawingSeriesGateway, cx as DrawingToolDefaults, cy as DrawingToolTemplate, h as Drawing, ay as DrawingReadoutRow, aD as DrawingSnapSource, F as TimelineMark, G as MarkGroup, cz as IndicatorPresetStore, I as IndicatorPresetsState, aU as IndicatorPreset, aW as IndicatorPresetValues, b as VelaOptions, a2 as AddIndicatorOptions, bm as MarketSwitch, a1 as MarketSnapshot, V as VisibleRangePreset } from './DataProvider-CMvi4KEd.js';
+import { M as MessageLike, T as Translator, c as LocaleChangedEvent, b as LocalizationOptions } from './types-BSe6-I5w.js';
 
 /**
  * A strategy's broker state at ONE bar — the flat summary a host reads while a script
@@ -447,6 +447,7 @@ interface ParsedSymbol {
  * unsupported feature).
  */
 declare class DataControl {
+    private readonly feed;
     private readonly registry;
     constructor(feed: MarketDataFeed);
     /**
@@ -495,6 +496,12 @@ declare class DataControl {
     capabilities(symbol: string): ProviderCapabilities | null;
     /** Resolves when every registered provider's eager index has settled. */
     ready(): Promise<void>;
+    /**
+     * Warm the feed's bar cache (and symbol metadata) with the head chunk of `market`
+     * without switching the active chart or evicting the active symbol's history.
+     * Safe no-op on feeds that do not support prefetching.
+     */
+    prefetch(market: MarketConfig): Promise<void>;
 }
 
 /**
@@ -854,13 +861,27 @@ interface ReplayState {
 interface ReplayStartOptions {
     /**
      * Epoch ms. The chart keeps every bar that opened at or before it and hides the rest.
-     * Older than the loaded history ⇒ the history is deepened first (clamped to the
-     * oldest bar the source serves).
+     * Older than the loaded history ⇒ the history is deepened first, about a screen of
+     * bars past `from`, so the replay opens with candles to read on its left. Still older
+     * than the oldest bar the source serves (its history starts later, or it serves no
+     * further back) ⇒ see {@link beforeHistory}.
      */
     from: number;
     /** When set, bars with explicit close times are kept if they closed by this epoch ms.
      *  For bars without a close time, `from` still sets the inclusive open-time cutoff. */
     closedBy?: number;
+    /**
+     * What a `from` older than every bar the source serves does, unless `closedBy`
+     * precedes the first explicit close, in which case the chart always waits:
+     * - `'clamp'` (default): the replay starts about a screen of bars into the history the
+     *   source does serve (half of it when there is less than two screens), and
+     *   `replay:start` reports `clamped: true` with the requested and the oldest time — so
+     *   the host can tell the user the date is out of reach.
+     * - `'wait'`: the chart shows no bars and keeps them all hidden; the first step reveals
+     *   the oldest one (`replay:start` reports `waiting: true`). For a chart replaying in
+     *   step with others whose history reaches further back (`VelaWorkspace.replay`).
+     */
+    beforeHistory?: 'clamp' | 'wait';
 }
 /** Why a replay ended (`replay:end`). */
 type ReplayEndReason = 'stopped' | 'finished' | 'market';
@@ -1054,6 +1075,12 @@ interface VelaEventMap extends Record<string, unknown> {
     "indicator:inputs": {
         id: string;
     };
+    /** An indicator's saved settings changed: a template saved or deleted, its default set or
+     *  cleared, or a bulk restore. `key` is the indicator's key (`indicatorPresets.keyOf`); read
+     *  everything back with `indicatorPresets.get()`. */
+    "indicator:presets": {
+        key: string;
+    };
     "indicator:error": {
         id: string;
         error: Error;
@@ -1146,6 +1173,15 @@ interface VelaEventMap extends Record<string, unknown> {
      *  it on linked charts via `drawings.setExternalGhost`. */
     "drawing:draft": {
         doc: SerializedDrawing | null;
+    };
+    /** The user is dragging drawings already on the chart (moving them, or reshaping one by a
+     *  handle): `docs` holds their current shapes, at most once per frame and only when one
+     *  changed. `null` ends the drag: after `drawing:edited` when it is released, alone when
+     *  it is cancelled (Escape). A plain click and a drag that copies (Ctrl/Cmd) emit nothing.
+     *  Transient: the drawings change only on release. Multi-chart hosts mirror it on linked
+     *  charts via `drawings.setExternalDrag`. */
+    "drawing:dragging": {
+        docs: SerializedDrawing[] | null;
     };
     /** A user drawing's anchors/style/text changed. */
     "drawing:edited": {
@@ -1276,10 +1312,16 @@ interface VelaEventMap extends Record<string, unknown> {
         loaded: number;
         target: number;
     };
+    /** Paged history (`history: { mode: 'paged' }`) started loading an older page. */
+    "history:page": {
+        loaded: number;
+        cap: number;
+    };
     /**
      * The history load finished: `'depth'` = the requested bar count is loaded, `'genesis'` =
-     * the source has nothing older (full available history), `'aborted'` = a fetch failed or
-     * the data was non-monotonic — the chart keeps what loaded. Fires exactly once, including
+     * the source serves nothing older (the start of its history, or as far back as it serves
+     * this chart), `'aborted'` = a fetch failed or the data was non-monotonic — the chart
+     * keeps what loaded. Fires exactly once, including
      * for small/offline charts (immediately after their single load).
      */
     "history:complete": {
@@ -1287,10 +1329,22 @@ interface VelaEventMap extends Record<string, unknown> {
         oldestTime: number;
         barsLoaded: number;
     };
-    /** Replay mode began or seeked. `cursorTime` is the newest visible bar's open or the requested replay clock when no bars are visible. */
+    /**
+     * Replay mode began (or seeked): the chart shows history up to `cursorTime`, `remaining`
+     * bars are hidden. When the requested time is older than every bar the source serves,
+     * `requestedFrom` is that time and `oldest` the open time of the oldest bar served, and
+     * either `clamped` is true (the replay starts a screen of bars into the history instead —
+     * `cursorTime` is later than asked) or `waiting` is true (`beforeHistory: 'wait'`: no bar
+     * on screen yet, `cursorTime` is the requested time). When the first explicit close is
+     * still ahead of `closedBy`, no bar is visible and `cursorTime` is the replay clock.
+     */
     "replay:start": {
         cursorTime: number;
         remaining: number;
+        clamped?: boolean;
+        waiting?: boolean;
+        requestedFrom?: number;
+        oldest?: number;
     };
     /** One hidden bar was revealed (it also fires `bar`, like a live bar). A bar played tick
      *  by tick steps once, when its last tick settles it. */
@@ -1472,8 +1526,8 @@ declare class RendererControl {
      */
     applyConfig(config: unknown): this;
     /**
-     * Subscribe to cosmetic-config changes (`applyConfig` — the in-chart settings dialog
-     * commits through it). Host chrome that mirrors a config value (a bottom-bar timezone)
+     * Subscribe to cosmetic-config changes, including settings dialog and price-axis
+     * edits. Host chrome that mirrors a config value (a bottom-bar timezone)
      * re-pulls {@link get}/{@link getConfig} here. Silent no-op unsubscribe on a renderer
      * without a rich config.
      */
@@ -1562,6 +1616,15 @@ declare class RendererControl {
      * to the renderer. Silent no-op on a renderer without time-of-day chrome.
      */
     setWallClock(clock: WallClock | null): this;
+    /** Whether the renderer's canvases and frame scheduler are currently suspended. */
+    get suspended(): boolean;
+    /**
+     * Suspend (`true`) or resume (`false`) the renderer's canvases and frame scheduler.
+     * Suspending shrinks backing stores to minimal size to reclaim GPU/bitmap memory and
+     * pauses scheduled paints; resuming restores backing stores and repaints. Silent no-op
+     * on a renderer without suspend support.
+     */
+    setSuspended(on: boolean): this;
 }
 
 /** Callback surface `PanesControl` uses to drive the orchestrator. */
@@ -1592,9 +1655,12 @@ declare class PanesControl {
     move(paneId: string, dir: 'up' | 'down'): this;
     /** Remove a pane and every indicator in it (the price pane can't be removed). */
     remove(paneId: string): this;
-    /** Collapse a pane to a thin strip, or restore it. */
+    /** Collapse a pane to a thin strip, or restore it. Collapsing the maximized pane restores the split first. */
     collapse(paneId: string, collapsed?: boolean): this;
-    /** Maximize one pane to fill the plot, or restore the split (`null`). */
+    /**
+     * Maximize one pane to fill the plot, or restore the split (`null`). Maximizing a collapsed
+     * pane expands it; it stays expanded after the split is restored.
+     */
     maximize(paneId: string | null): this;
     /**
      * Set a pane's height weight: the panes share the plot height in proportion to their
@@ -1720,7 +1786,8 @@ declare class DrawingController {
      *  dropped; an unchanged set is a no-op and emits nothing. The looks of a type that is
      *  not registered are kept as they are, for the day the type is. */
     setToolTemplates(map: Readonly<Record<string, unknown>> | null | undefined): void;
-    /** Save the given settings as a named look for a tool (a same-named one is replaced). */
+    /** Save the given settings as a named look for a tool. A same-named one is replaced where
+     *  it stands in the list; a new name goes last. */
     saveToolTemplate(type: DrawingTypeKey, name: string, settings: DrawingToolDefaults): void;
     /** Delete a tool's saved look by name. */
     removeToolTemplate(type: DrawingTypeKey, name: string): void;
@@ -1731,6 +1798,9 @@ declare class DrawingController {
     /** Display (or clear) another chart's in-progress placement as a ghost — silently
      *  inert on a renderer without the optional `setExternalGhost` seam. */
     setExternalGhost(doc: SerializedDrawing | null): void;
+    /** Display (or clear) another chart's drag of drawings this chart also holds — silently
+     *  inert on a renderer without the optional `setExternalDrag` seam. */
+    setExternalDrag(docs: readonly SerializedDrawing[] | null): void;
     /** Push per-tool shortcut hints (pre-formatted display strings) to the toolbar flyouts. */
     setToolShortcuts(map: Readonly<Partial<Record<DrawingTypeKey, string>>>): void;
     add(type: DrawingTypeKey, init?: AddInit): Drawing | null;
@@ -1884,6 +1954,12 @@ declare class DrawingsControl {
      *  charts. Never a real drawing: no store entry, no selection, no persistence.
      *  Silently inert on a renderer without the optional seam. */
     setExternalGhost(doc: SerializedDrawing | null): this;
+    /** Show drawings of this chart in another chart's drag shapes — how a multi-chart host
+     *  mirrors `drawing:dragging` live. Each doc stands in, on screen only, for the drawing
+     *  with its `id` (unknown ids are ignored); `null` or `[]` puts them all back, and the
+     *  next change to this chart's drawings replaces them anyway. Never an edit: no store
+     *  change, no undo step, no event. Silently inert on a renderer without the optional seam. */
+    setExternalDrag(docs: readonly SerializedDrawing[] | null): this;
     /** Create a drawing programmatically (no clicking). Returns it, or null if unsupported. */
     add(type: DrawingTypeKey, init?: AddInit): Drawing | null;
     remove(id: string): this;
@@ -2077,6 +2153,43 @@ declare class MarksControl {
     isGroupVisible(id: string): boolean;
 }
 
+/**
+ * The chart's saved indicator settings (`chart.indicatorPresets`): named templates per
+ * indicator, and the settings a freshly added copy starts from — what the settings dialog's
+ * Templates menu reads and writes. Indicators are identified by {@link keyOf}.
+ *
+ * The chart keeps these in memory only: persist {@link get} on `indicator:presets` and hand
+ * it back with {@link set} (a `VelaWorkspace` does both, in its state document). A default
+ * applies when a host adds an indicator with `presetDefault: true`.
+ */
+declare class IndicatorPresetsControl {
+    private readonly store;
+    private readonly keyFor;
+    private readonly handleOf;
+    constructor(store: IndicatorPresetStore, keyFor: (id: string) => string | null, handleOf: (id: string) => IndicatorHandle | undefined);
+    /** Everything saved, by indicator key (plain JSON — persist it as is). */
+    get(): IndicatorPresetsState;
+    /** Replace everything saved (restoring persisted settings). Malformed entries are dropped;
+     *  an unchanged set emits nothing. */
+    set(state: unknown): this;
+    /** The key an indicator's settings are filed under: `native:<type>`, or
+     *  `script:<language>:<declared title>`. Null for an unknown id, or a script still loading. */
+    keyOf(indicator: string | IndicatorHandle): string | null;
+    /** An indicator's templates, in the order they were first saved. */
+    templates(key: string): IndicatorPreset[];
+    /** The settings a freshly added copy starts from; null when the indicator has none. */
+    defaultOf(key: string): IndicatorPresetValues | null;
+    /** Save settings as a named template (a same-named one, in any case, is replaced). */
+    saveTemplate(key: string, name: string, values: IndicatorPresetValues): this;
+    /** Delete a template by name. */
+    removeTemplate(key: string, name: string): this;
+    /** Set the settings a freshly added copy starts from; null goes back to the indicator's own. */
+    setDefault(key: string, values: IndicatorPresetValues | null): this;
+    /** An indicator's current settings, ready to save: every input and prop it declares.
+     *  Null for an unknown id. */
+    capture(id: string): IndicatorPresetValues | null;
+}
+
 /** Outcome of {@link Vela.runIndicator}: success carries the live handle, failure the error. */
 interface RunIndicatorResult {
     ok: boolean;
@@ -2111,6 +2224,7 @@ declare class Vela {
     private readonly dataControl;
     private readonly drawingsControl;
     private readonly marksControl;
+    private readonly presetsControl;
     private readonly replayControl;
     private readonly localeState;
     private readonly rendererPort;
@@ -2150,9 +2264,12 @@ declare class Vela {
      * remove, events). Layer-backed types (`'volume'`, `'vpvr'`) are single-instance — a second
      * call returns the existing handle; the classic studies allow several instances, so each call
      * adds one more. Returns a fail-soft handle for an unregistered type. Native renderer only.
+     * `presetDefault` starts a NEW copy from the user's saved default (`indicatorPresets`),
+     * under any explicit `inputs`.
      */
     addNativeIndicator(type: string, options?: {
         inputs?: Record<string, InputValue>;
+        presetDefault?: boolean;
     }): IndicatorHandle;
     /**
      * The catalog of built-in native indicators with their live state on this chart — each entry's
@@ -2283,6 +2400,13 @@ declare class Vela {
      */
     get marks(): MarksControl;
     /**
+     * The chart's saved indicator settings: named templates per indicator and the settings a
+     * freshly added copy starts from — what the settings dialog's Templates menu reads and
+     * writes. `chart.indicatorPresets.get()` / `.set(saved)` persist them (a `VelaWorkspace`
+     * keeps them in its state document); `indicator:presets` reports every change.
+     */
+    get indicatorPresets(): IndicatorPresetsControl;
+    /**
      * The chart's bar-replay control surface: rewind to a past bar and reveal the
      * following ones by hand or on a timer, from the history already loaded —
      * `await chart.replay.start({ from })`, `chart.replay.play(2000)`, `chart.replay.step()`,
@@ -2319,6 +2443,19 @@ declare class Vela {
      * were inherited from the previous theme.
      */
     setTheme(theme: NonNullable<VelaOptions['theme']>): this;
+    /** Whether the chart is currently suspended via {@link suspend}. */
+    get suspended(): boolean;
+    /**
+     * Suspend live data sessions and shrink rendering canvases to minimal backing stores
+     * while pausing frame scheduling. Safe to call repeatedly; resume with {@link resume}.
+     */
+    suspend(): this;
+    /**
+     * Resume a suspended chart: restore rendering canvases and repaint, restart live data
+     * sessions, and backfill any bars that closed while suspended without relying on page
+     * visibility events.
+     */
+    resume(): this;
     destroy(): void;
 }
 
@@ -2435,6 +2572,7 @@ interface WidgetContext {
      *  recorded in the undo/redo timeline, unlike the raw `chart.addNativeIndicator`. */
     addNativeIndicator(type: string, options?: {
         inputs?: Record<string, InputValue>;
+        presetDefault?: boolean;
     }): void;
     /** Tell the shell some PERSISTABLE third-party state changed (a debounced
      *  `state:changed` + storage write follows). Only needed for state with no shell
@@ -2586,6 +2724,10 @@ interface ExternalIndicatorEntry {
      *  stays, marked hidden) — a persistence handler carrying a hidden flag applies
      *  it here so the engine never spends anything on a tucked-away indicator. */
     hidden?: boolean;
+    /** The user is adding a NEW copy: start from their saved default for this script
+     *  (`chart.indicatorPresets`), under any explicit `inputs`/`props`. Leave it out when
+     *  restoring one a document describes. */
+    presetDefault?: boolean;
 }
 /** Where an action is projected. `'drawings'` is the menu of a drawing toolbar group (see
  *  {@link WidgetActionDescriptor.group}). */
@@ -2945,6 +3087,7 @@ interface CellStateContext {
     /** Add a native indicator to THIS cell through the shell. */
     addNativeIndicator(type: string, options?: {
         inputs?: Record<string, InputValue>;
+        presetDefault?: boolean;
     }): void;
 }
 /**
@@ -3023,4 +3166,4 @@ declare function unregisterDefaultEngine(language: string): void;
  *  language. The shell layers (widget, workspace cell) register exactly this result. */
 declare function resolveEngines(overrides?: Record<string, EngineFactory>): Record<string, EngineFactory>;
 
-export { type NativeIndicatorContext as $, type ExecutionHandlers as A, type BarsChangeReason as B, type CellStateContext as C, type DrawingGroup as D, type ExternalIndicatorEntry as E, type ExecutionMarket as F, type ExecutionRequest as G, type ExecutionSession as H, type IndicatorHandle as I, type FetchSeries as J, type FullscreenControl as K, type IndicatorEventMap as L, type IndicatorSettingsDescriptor as M, type IndicatorSummary as N, type LegendActionDescriptor as O, type LegendCalloutContent as P, type LegendCalloutDescriptor as Q, type ReplayState as R, type ScriptingEngine as S, type TopbarComposition as T, type LegendCalloutItem as U, Vela as V, type WidgetContext as W, type LegendCalloutSpec as X, type LegendIndicatorInfo as Y, MarksControl as Z, type NativeIndicator as _, type SidebarComposition as a, unregisterLegendAction as a$, type NativeIndicatorDescriptor as a0, type NativeIndicatorInfo as a1, type NativeIndicatorOutput as a2, OVERRIDABLE_TOPBAR_IDS as a3, type PanelDockView as a4, type ParsedSymbol as a5, type PreparedScript as a6, RendererControl as a7, ReplayControl as a8, type ReplayEndReason as a9, drawingActions as aA, getNativeIndicator as aB, indicatorSettings as aC, isDataUnavailableError as aD, legendActions as aE, legendCallouts as aF, nativeIndicatorDescriptors as aG, nativeIndicatorTypes as aH, registerDefaultEngine as aI, registerDrawingAction as aJ, registerIndicatorSettings as aK, registerLegendAction as aL, registerLegendCallout as aM, registerNativeIndicator as aN, registerSidePanel as aO, registerStatePersistence as aP, registerSymbolRanking as aQ, registerWidgetAction as aR, registerWidgetAttachment as aS, resolveEngines as aT, sidePanels as aU, statePersistenceHandlers as aV, symbolRanking as aW, topbarActionOverride as aX, unregisterDefaultEngine as aY, unregisterDrawingAction as aZ, unregisterIndicatorSettings as a_, type ReplayStartOptions as aa, type RunIndicatorResult as ab, SIDEBAR_DEFAULT_BOTTOM as ac, SIDEBAR_DEFAULT_TOP as ad, type SceneInspection as ae, type ScriptRunCause as af, type ScriptRunResult as ag, type SidePanelButton as ah, type SidePanelDescriptor as ai, type SidePanelHandle as aj, type SidePanelHeader as ak, type SidebarControl as al, type StatePersistenceHandler as am, type StrategyFill as an, type StrategyState as ao, type StrategyTrade as ap, type SymbolRankingHook as aq, type TopbarItemId as ar, type TopbarItems as as, TypedEventBus as at, type VelaDeps as au, type VisibleBarRange as av, type WidgetActionDescriptor as aw, type WidgetActionTarget as ax, type WidgetAttachment as ay, composeSidebar as az, type ReplayBounds as b, unregisterLegendCallout as b0, unregisterNativeIndicator as b1, unregisterSidePanel as b2, unregisterStatePersistence as b3, unregisterWidgetAction as b4, unregisterWidgetAttachment as b5, widgetActions as b6, widgetAttachments as b7, DEFAULT_PANEL_ORDER as b8, type ResolvedTopbarComposition as b9, SIDEBAR_ACTIONS_SLOT as ba, SIDEBAR_PANELS_SLOT as bb, SIDEBAR_SEPARATOR as bc, type SidebarLayout as bd, type SidebarSource as be, TOPBAR_BUILTIN_IDS as bf, TOPBAR_DEFAULT_LEFT as bg, TOPBAR_DEFAULT_RIGHT as bh, pinnedTopbarActionIds as bi, resolveTopbarComposition as bj, topbarHas as bk, type VelaEventMap as c, type ScriptRun as d, type DrawingsDocument as e, type Resolved as f, type ReplayTick as g, DataControl as h, type ReplayTickSource as i, type CodeUpdateResult as j, type ContextMenuPointer as k, type ContextSelect as l, type DataUnavailableDetails as m, DataUnavailableError as n, type DataUnavailableReason as o, type DockStripOptions as p, type DockedPanelInfo as q, type DockedStrip as r, type DrawingActionDescriptor as s, type DrawingActionSurface as t, DrawingsControl as u, type EngineAlert as v, type EngineCapabilities as w, type EngineContextSnapshot as x, type EngineFactory as y, type EngineWarning as z };
+export { type NativeIndicator as $, type ExecutionHandlers as A, type BarsChangeReason as B, type CellStateContext as C, type DrawingGroup as D, type ExternalIndicatorEntry as E, type ExecutionMarket as F, type ExecutionRequest as G, type ExecutionSession as H, type IndicatorHandle as I, type FetchSeries as J, type FullscreenControl as K, type IndicatorEventMap as L, IndicatorPresetsControl as M, type IndicatorSettingsDescriptor as N, type IndicatorSummary as O, type LegendActionDescriptor as P, type LegendCalloutContent as Q, type ReplayState as R, type ScriptingEngine as S, type TopbarComposition as T, type LegendCalloutDescriptor as U, Vela as V, type WidgetContext as W, type LegendCalloutItem as X, type LegendCalloutSpec as Y, type LegendIndicatorInfo as Z, MarksControl as _, type SidebarComposition as a, unregisterIndicatorSettings as a$, type NativeIndicatorContext as a0, type NativeIndicatorDescriptor as a1, type NativeIndicatorInfo as a2, type NativeIndicatorOutput as a3, OVERRIDABLE_TOPBAR_IDS as a4, type PanelDockView as a5, type ParsedSymbol as a6, type PreparedScript as a7, RendererControl as a8, ReplayControl as a9, composeSidebar as aA, drawingActions as aB, getNativeIndicator as aC, indicatorSettings as aD, isDataUnavailableError as aE, legendActions as aF, legendCallouts as aG, nativeIndicatorDescriptors as aH, nativeIndicatorTypes as aI, registerDefaultEngine as aJ, registerDrawingAction as aK, registerIndicatorSettings as aL, registerLegendAction as aM, registerLegendCallout as aN, registerNativeIndicator as aO, registerSidePanel as aP, registerStatePersistence as aQ, registerSymbolRanking as aR, registerWidgetAction as aS, registerWidgetAttachment as aT, resolveEngines as aU, sidePanels as aV, statePersistenceHandlers as aW, symbolRanking as aX, topbarActionOverride as aY, unregisterDefaultEngine as aZ, unregisterDrawingAction as a_, type ReplayEndReason as aa, type ReplayStartOptions as ab, type RunIndicatorResult as ac, SIDEBAR_DEFAULT_BOTTOM as ad, SIDEBAR_DEFAULT_TOP as ae, type SceneInspection as af, type ScriptRunCause as ag, type ScriptRunResult as ah, type SidePanelButton as ai, type SidePanelDescriptor as aj, type SidePanelHandle as ak, type SidePanelHeader as al, type SidebarControl as am, type StatePersistenceHandler as an, type StrategyFill as ao, type StrategyState as ap, type StrategyTrade as aq, type SymbolRankingHook as ar, type TopbarItemId as as, type TopbarItems as at, TypedEventBus as au, type VelaDeps as av, type VisibleBarRange as aw, type WidgetActionDescriptor as ax, type WidgetActionTarget as ay, type WidgetAttachment as az, type ReplayBounds as b, unregisterLegendAction as b0, unregisterLegendCallout as b1, unregisterNativeIndicator as b2, unregisterSidePanel as b3, unregisterStatePersistence as b4, unregisterWidgetAction as b5, unregisterWidgetAttachment as b6, widgetActions as b7, widgetAttachments as b8, DEFAULT_PANEL_ORDER as b9, type ResolvedTopbarComposition as ba, SIDEBAR_ACTIONS_SLOT as bb, SIDEBAR_PANELS_SLOT as bc, SIDEBAR_SEPARATOR as bd, type SidebarLayout as be, type SidebarSource as bf, TOPBAR_BUILTIN_IDS as bg, TOPBAR_DEFAULT_LEFT as bh, TOPBAR_DEFAULT_RIGHT as bi, pinnedTopbarActionIds as bj, resolveTopbarComposition as bk, topbarHas as bl, type VelaEventMap as c, type ScriptRun as d, type DrawingsDocument as e, type Resolved as f, type ReplayTick as g, DataControl as h, type ReplayTickSource as i, type CodeUpdateResult as j, type ContextMenuPointer as k, type ContextSelect as l, type DataUnavailableDetails as m, DataUnavailableError as n, type DataUnavailableReason as o, type DockStripOptions as p, type DockedPanelInfo as q, type DockedStrip as r, type DrawingActionDescriptor as s, type DrawingActionSurface as t, DrawingsControl as u, type EngineAlert as v, type EngineCapabilities as w, type EngineContextSnapshot as x, type EngineFactory as y, type EngineWarning as z };

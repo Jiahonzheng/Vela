@@ -1,4 +1,4 @@
-import { M as MessageLike, T as Translator } from './types-BHpzcb34.js';
+import { M as MessageLike, T as Translator } from './types-BSe6-I5w.cjs';
 
 interface KeyBindingDescriptor {
     /** Stable id, e.g. `'chart.toggle-log-scale'`. Re-registering an id replaces it. */

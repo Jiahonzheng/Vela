@@ -1,16 +1,16 @@
-import { D as DrawingGroup, e as DrawingsDocument, f as Resolved, g as ReplayTick, h as DataControl, i as ReplayTickSource } from './contributions-9IW5mNUs.cjs';
-export { B as BarsChangeReason, C as CellStateContext, j as CodeUpdateResult, k as ContextMenuPointer, l as ContextSelect, m as DataUnavailableDetails, n as DataUnavailableError, o as DataUnavailableReason, p as DockStripOptions, q as DockedPanelInfo, r as DockedStrip, s as DrawingActionDescriptor, t as DrawingActionSurface, u as DrawingsControl, v as EngineAlert, w as EngineCapabilities, x as EngineContextSnapshot, y as EngineFactory, z as EngineWarning, A as ExecutionHandlers, F as ExecutionMarket, G as ExecutionRequest, H as ExecutionSession, E as ExternalIndicatorEntry, J as FetchSeries, K as FullscreenControl, L as IndicatorEventMap, I as IndicatorHandle, M as IndicatorSettingsDescriptor, N as IndicatorSummary, O as LegendActionDescriptor, P as LegendCalloutContent, Q as LegendCalloutDescriptor, U as LegendCalloutItem, X as LegendCalloutSpec, Y as LegendIndicatorInfo, Z as MarksControl, _ as NativeIndicator, $ as NativeIndicatorContext, a0 as NativeIndicatorDescriptor, a1 as NativeIndicatorInfo, a2 as NativeIndicatorOutput, a3 as OVERRIDABLE_TOPBAR_IDS, a4 as PanelDockView, a5 as ParsedSymbol, a6 as PreparedScript, a7 as RendererControl, b as ReplayBounds, a8 as ReplayControl, a9 as ReplayEndReason, aa as ReplayStartOptions, R as ReplayState, ab as RunIndicatorResult, ac as SIDEBAR_DEFAULT_BOTTOM, ad as SIDEBAR_DEFAULT_TOP, ae as SceneInspection, d as ScriptRun, af as ScriptRunCause, ag as ScriptRunResult, S as ScriptingEngine, ah as SidePanelButton, ai as SidePanelDescriptor, aj as SidePanelHandle, ak as SidePanelHeader, a as SidebarComposition, al as SidebarControl, am as StatePersistenceHandler, an as StrategyFill, ao as StrategyState, ap as StrategyTrade, aq as SymbolRankingHook, ar as TopbarItemId, as as TopbarItems, at as TypedEventBus, V as Vela, au as VelaDeps, c as VelaEventMap, av as VisibleBarRange, aw as WidgetActionDescriptor, ax as WidgetActionTarget, ay as WidgetAttachment, W as WidgetContext, az as composeSidebar, aA as drawingActions, aB as getNativeIndicator, aC as indicatorSettings, aD as isDataUnavailableError, aE as legendActions, aF as legendCallouts, aG as nativeIndicatorDescriptors, aH as nativeIndicatorTypes, aI as registerDefaultEngine, aJ as registerDrawingAction, aK as registerIndicatorSettings, aL as registerLegendAction, aM as registerLegendCallout, aN as registerNativeIndicator, aO as registerSidePanel, aP as registerStatePersistence, aQ as registerSymbolRanking, aR as registerWidgetAction, aS as registerWidgetAttachment, aT as resolveEngines, aU as sidePanels, aV as statePersistenceHandlers, aW as symbolRanking, aX as topbarActionOverride, aY as unregisterDefaultEngine, aZ as unregisterDrawingAction, a_ as unregisterIndicatorSettings, a$ as unregisterLegendAction, b0 as unregisterLegendCallout, b1 as unregisterNativeIndicator, b2 as unregisterSidePanel, b3 as unregisterStatePersistence, b4 as unregisterWidgetAction, b5 as unregisterWidgetAttachment, b6 as widgetActions, b7 as widgetAttachments } from './contributions-9IW5mNUs.cjs';
-import { g as Drawing, h as SerializedDrawing, U as Unsubscribe, L as LineStyle, i as PriceStyle, j as IChartRenderer, R as RendererCapabilities, k as RendererDisplayOptions, l as IndicatorRenderHandle, m as IndicatorStatus, n as SymbolFacts, e as VelaTheme, o as RendererRootAttributes, W as WallClock, O as OHLCV, p as Pane, q as PaneAction, r as MoveTarget, s as IndicatorModel, t as ScenePatch, I as InputValue, f as SymbolPickerFn, u as LegendActionView, v as DrawingActionView, w as LegendCalloutView, x as InputChangeEvent, T as ThemeId, C as CrosshairEvent, y as ClickEvent, A as AxisLongPressEvent, z as TimelineMark, E as MarkGroup, F as MarkClickEvent, b as VisibleRange, G as VisibleRangeOptions, H as DataWindowReadout, J as IDrawingsRendererPort, K as Millis, Q as SnapMode, X as DrawingTypeKey, Y as ToolbarDefinition, d as MarketDataFeed, D as DataProvider, P as ProviderInfo, a as SymbolDescriptor, S as SymbolInfo, Z as ProviderCapabilities, _ as MarketConfig, B as BarRange, $ as MarketSnapshot } from './DataProvider-C9Vjlx80.cjs';
-export { a0 as AddIndicatorOptions, a1 as AnchorSlot, a2 as AnimationConfig, a3 as BORDER_FIELDS, a4 as Background, a5 as BandShape, a6 as BoxFontFamily, a7 as BoxHAlign, a8 as BoxTextSize, a9 as BoxVAlign, aa as BuiltinDrawingType, ab as CandleBarColor, ac as CandleSeries, ad as CandleStyle, ae as ClockCorrection, af as CurveShape, ag as DataWindowGroup, ah as DataWindowOHLC, ai as DataWindowRow, aj as DirtyRange, ak as DrawingBox, al as DrawingData, am as DrawingExtend, an as DrawingHit, ao as DrawingHost, ap as DrawingIntent, aq as DrawingLabel, ar as DrawingLine, as as DrawingLinefill, at as DrawingMode, au as DrawingPoint, av as DrawingPolyline, aw as DrawingReadoutRow, ax as DrawingSeriesBar, ay as DrawingSeriesGateway, az as DrawingSeriesState, aA as DrawingShape, aB as DrawingSnapSource, aC as DrawingStyle, aD as DrawingTable, aE as DrawingText, aF as DrawingXLoc, aG as DrawingsOption, aH as EllipseShape, aI as EmbeddedShape, aJ as FILL_FIELDS, aK as FieldKind, aL as Fill, aM as FillGradientStop, aN as FreeAxis, aO as FreePanEvent, aP as FreePanTrigger, aQ as ImageShape, aR as IndicatorMeta, aS as InputCondition, aT as InputDisplay, aU as InputGroupHelp, aV as InputMultiple, aW as InputSchema, aX as InputType, aY as InputWhen, aZ as IntroAnimation, a_ as IntroConfig, a$ as IntroStyle, b0 as LINE_FIELDS, b1 as LabelStyle, b2 as LabelYLoc, b3 as LineLikeKind, b4 as LineLikeSeries, b5 as LineLikeStyle, b6 as LineShape, b7 as MarkContent, b8 as MarkContentSource, b9 as MarkGlyph, ba as MarkPanelItem, bb as MarkShape, bc as MarkerGlyph, bd as MarkerPoint, be as MarkerSeries, bf as MarkerShape, bg as MarketSwitch, bh as PaneAxis, bi as PaneAxisBand, bj as PaneHint, bk as PaneKind, bl as PathCommand, bm as PathShape, bn as PolylinePoint, bo as PriceAxisOptions, bp as PriceAxisTick, bq as PriceAxisTickContext, br as PriceAxisTicksFn, bs as PriceLine, bt as PriceSteps, bu as Projector, bv as ProviderName, bw as RectShape, bx as RendererConstructor, by as RowsShape, bz as Scene, bA as SchemaPatch, bB as SecondClock, bC as SegmentGeometry, bD as SeriesDisplay, bE as SeriesKind, bF as SeriesPoint, bG as SeriesSpec, bH as SeriesSurface, bI as SeriesValueDelta, bJ as ServerTimeSource, bK as SettingsField, bL as SettingsSchema, bM as SettingsVisibilityPolicy, bN as ShapeBar, bO as ShapeColor, bP as ShapeCommon, bQ as ShapeContext, bR as ShapeDash, bS as ShapeFill, bT as ShapeGradient, bU as ShapeHatch, bV as ShapePoint, bW as ShapeStroke, bX as ShapeTheme, bY as ShapeView, bZ as SnapTarget, b_ as TEXT_FIELDS, b$ as TableCell, c0 as TableMerge, c1 as TablePosition, c2 as TagShape, c3 as TextShape, c4 as ThemeName, c5 as ToolbarGroupConfig, c6 as TradeExecution, c7 as ValuePatch, c as VelaOptions, V as VisibleRangePreset, c8 as buildToolbar, c9 as clockCorrection, ca as defaultToolbar, cb as hitShapes, cc as inputDeltas, cd as inputVisible, ce as isNewerBar, cf as isSameBar, cg as lineValueAt, ch as seriesInScale, ci as seriesShownOn, cj as shapeContext, ck as shapesBounds, cl as usableShapes } from './DataProvider-C9Vjlx80.cjs';
-import { M as MessageLike, T as Translator } from './types-BHpzcb34.cjs';
-export { C as ClockFormatContext, d as ClockFormatOptions, e as CompactFormatContext, f as CompactFormatOptions, D as DurationFormatContext, g as DurationFormatOptions, F as FormatContext, h as FormatSurface, c as LocaleChangedEvent, L as LocalePack, b as LocalizationOptions, a as MessageArgs, i as MessageDescriptor, P as PercentFormatContext, j as PercentFormatOptions, k as PriceFormatContext, l as PriceFormatOptions, R as ResolvedFormatters, m as TextDirection, n as TimeStampFormatContext, o as TimeStampFormatOptions, p as TimeTickFormatContext, q as TimeTickFormatOptions, r as TimeTickUnit, V as VelaFormatters, s as VelaMessageCatalog, t as VelaMessageId } from './types-BHpzcb34.cjs';
-import { S as SettingsSelectOption } from './plugin-Do8A495X.cjs';
-export { A as AnchorSpec, B as BarTransform, a as BarsChange, b as BasePaintingModulation, C as CalloutBase, c as ChartTypeDefinition, d as ChartTypeSettingsInstance, e as ChartTypeSettingsSection, f as ChartTypeSettingsSubsection, g as ComputeContext, D as DrawingDefinition, h as DrawingGroupMeta, i as DrawingTypeMeta, F as FibEntryLine, j as FibLevel, k as FibLevels, l as FibRatios, G as GlyphStamp, H as HEATMAP_PALETTES, m as HarmonicPattern, n as HarmonicRanges, o as HeatmapAggregate, p as HeatmapBucket, q as HeatmapCell, r as HeatmapChange, s as HeatmapColorStop, t as HeatmapColumn, u as HeatmapColumnData, v as HeatmapContours, w as HeatmapCorner, x as HeatmapDefinition, y as HeatmapGrid, z as HeatmapGridOptions, E as HeatmapHistogram, I as HeatmapMark, J as HeatmapPalette, K as HeatmapPaletteName, L as HeatmapRows, M as HeatmapScale, N as HeatmapSource, O as HeatmapSourceContext, P as HeatmapTransform, Q as HeatmapView, R as IdentifiableKind, T as MessageValues, U as NormalizedSettingsRow, V as PatternDrawing, W as PinnedLabel, X as PlacementStep, Y as RadialFib, Z as RatioBand, _ as RendererLayerArgs, $ as RendererLayerDefinition, a0 as RendererLayerInstance, a1 as SegmentDrawing, a2 as SeriesAdapter, a3 as SeriesAdapterContext, a4 as SeriesDataEngine, a5 as SeriesDataEngineHost, a6 as SettingsInlineControl, a7 as SettingsRowCondition, a8 as SettingsRowDescriptor, a9 as SettingsRowInlineNumber, aa as SettingsRowSwatch, ab as SettingsRowValueKey, ac as SettingsRowWhen, ad as SettingsRowWidth, ae as SettingsValueRow, af as ShapeDrawing, ag as ShapeHandle, ah as ShellDefaults, ai as TwoPointLine, aj as UnknownDrawing, ak as chartType, al as chartTypes, am as createDrawing, an as createTranslator, ao as defineDrawing, ap as defineHeatmap, aq as deserializeDrawing, ar as distToPolyline, as as distToSegment, at as drawingTypes, au as extendRay, av as getDrawingType, aw as handleAt, ax as heatmapLut, ay as heatmapPaletteStops, az as isBuiltinDrawingType, aA as isTickTimeframe, aB as isVariableDurationTimeframe, aC as msg, aD as normalizeSettingsRow, aE as onDrawingTypesChange, aF as parseTickTimeframe, aG as pointInBox, aH as pointInCircle, aI as pointInPolygon, aJ as priceStyleApplies, aK as registerChartType, aL as registerDrawingGroup, aM as registerDrawingType, aN as registerLocale, aO as registerRendererDefaults, aP as registerRendererLayer, aQ as registerSeriesAdapter, aR as registerShellDefaults, aS as registeredLocales, aT as rendererDefaults, aU as rendererLayers, aV as reviveDrawing, aW as seriesAdapters, aX as settingsRowValueKeys, aY as shellDefaults, aZ as shownPriceStyle, a_ as stableSeriesId, a$ as tickerModifierIds, b0 as timeframeToMs, b1 as unregisterChartType, b2 as unregisterDrawingGroup, b3 as unregisterDrawingType, b4 as unregisterRendererDefaults, b5 as unregisterRendererLayer, b6 as unregisterSeriesAdapter, b7 as unregisterShellDefaults, b8 as withValues } from './plugin-Do8A495X.cjs';
+import { D as DrawingGroup, e as DrawingsDocument, f as Resolved, g as ReplayTick, h as DataControl, i as ReplayTickSource } from './contributions-DzXzbL41.cjs';
+export { B as BarsChangeReason, C as CellStateContext, j as CodeUpdateResult, k as ContextMenuPointer, l as ContextSelect, m as DataUnavailableDetails, n as DataUnavailableError, o as DataUnavailableReason, p as DockStripOptions, q as DockedPanelInfo, r as DockedStrip, s as DrawingActionDescriptor, t as DrawingActionSurface, u as DrawingsControl, v as EngineAlert, w as EngineCapabilities, x as EngineContextSnapshot, y as EngineFactory, z as EngineWarning, A as ExecutionHandlers, F as ExecutionMarket, G as ExecutionRequest, H as ExecutionSession, E as ExternalIndicatorEntry, J as FetchSeries, K as FullscreenControl, L as IndicatorEventMap, I as IndicatorHandle, M as IndicatorPresetsControl, N as IndicatorSettingsDescriptor, O as IndicatorSummary, P as LegendActionDescriptor, Q as LegendCalloutContent, U as LegendCalloutDescriptor, X as LegendCalloutItem, Y as LegendCalloutSpec, Z as LegendIndicatorInfo, _ as MarksControl, $ as NativeIndicator, a0 as NativeIndicatorContext, a1 as NativeIndicatorDescriptor, a2 as NativeIndicatorInfo, a3 as NativeIndicatorOutput, a4 as OVERRIDABLE_TOPBAR_IDS, a5 as PanelDockView, a6 as ParsedSymbol, a7 as PreparedScript, a8 as RendererControl, b as ReplayBounds, a9 as ReplayControl, aa as ReplayEndReason, ab as ReplayStartOptions, R as ReplayState, ac as RunIndicatorResult, ad as SIDEBAR_DEFAULT_BOTTOM, ae as SIDEBAR_DEFAULT_TOP, af as SceneInspection, d as ScriptRun, ag as ScriptRunCause, ah as ScriptRunResult, S as ScriptingEngine, ai as SidePanelButton, aj as SidePanelDescriptor, ak as SidePanelHandle, al as SidePanelHeader, a as SidebarComposition, am as SidebarControl, an as StatePersistenceHandler, ao as StrategyFill, ap as StrategyState, aq as StrategyTrade, ar as SymbolRankingHook, as as TopbarItemId, at as TopbarItems, au as TypedEventBus, V as Vela, av as VelaDeps, c as VelaEventMap, aw as VisibleBarRange, ax as WidgetActionDescriptor, ay as WidgetActionTarget, az as WidgetAttachment, W as WidgetContext, aA as composeSidebar, aB as drawingActions, aC as getNativeIndicator, aD as indicatorSettings, aE as isDataUnavailableError, aF as legendActions, aG as legendCallouts, aH as nativeIndicatorDescriptors, aI as nativeIndicatorTypes, aJ as registerDefaultEngine, aK as registerDrawingAction, aL as registerIndicatorSettings, aM as registerLegendAction, aN as registerLegendCallout, aO as registerNativeIndicator, aP as registerSidePanel, aQ as registerStatePersistence, aR as registerSymbolRanking, aS as registerWidgetAction, aT as registerWidgetAttachment, aU as resolveEngines, aV as sidePanels, aW as statePersistenceHandlers, aX as symbolRanking, aY as topbarActionOverride, aZ as unregisterDefaultEngine, a_ as unregisterDrawingAction, a$ as unregisterIndicatorSettings, b0 as unregisterLegendAction, b1 as unregisterLegendCallout, b2 as unregisterNativeIndicator, b3 as unregisterSidePanel, b4 as unregisterStatePersistence, b5 as unregisterWidgetAction, b6 as unregisterWidgetAttachment, b7 as widgetActions, b8 as widgetAttachments } from './contributions-DzXzbL41.cjs';
+import { h as Drawing, i as SerializedDrawing, U as Unsubscribe, L as LineStyle, j as PriceStyle, k as IChartRenderer, R as RendererCapabilities, l as RendererDisplayOptions, m as IndicatorRenderHandle, n as IndicatorStatus, o as SymbolFacts, f as VelaTheme, p as RendererRootAttributes, W as WallClock, O as OHLCV, q as Pane, r as PaneAction, s as MoveTarget, t as IndicatorModel, u as ScenePatch, d as InputValue, g as SymbolPickerFn, v as LegendActionView, w as DrawingActionView, x as LegendCalloutView, y as IndicatorPresetsUi, z as InputChangeEvent, T as ThemeId, C as CrosshairEvent, A as ClickEvent, E as AxisLongPressEvent, F as TimelineMark, G as MarkGroup, H as MarkClickEvent, c as VisibleRange, J as VisibleRangeOptions, K as DataWindowReadout, Q as IDrawingsRendererPort, X as Millis, Y as SnapMode, Z as DrawingTypeKey, _ as ToolbarDefinition, e as MarketDataFeed, D as DataProvider, P as ProviderInfo, a as SymbolDescriptor, S as SymbolInfo, $ as ProviderCapabilities, a0 as MarketConfig, B as BarRange, a1 as MarketSnapshot } from './DataProvider-Bj1OmhqY.cjs';
+export { a2 as AddIndicatorOptions, a3 as AnchorSlot, a4 as AnimationConfig, a5 as BORDER_FIELDS, a6 as Background, a7 as BandShape, a8 as BoxFontFamily, a9 as BoxHAlign, aa as BoxTextSize, ab as BoxVAlign, ac as BuiltinDrawingType, ad as CandleBarColor, ae as CandleSeries, af as CandleStyle, ag as ClockCorrection, ah as CurveShape, ai as DataWindowGroup, aj as DataWindowOHLC, ak as DataWindowRow, al as DirtyRange, am as DrawingBox, an as DrawingData, ao as DrawingExtend, ap as DrawingHit, aq as DrawingHost, ar as DrawingIntent, as as DrawingLabel, at as DrawingLine, au as DrawingLinefill, av as DrawingMode, aw as DrawingPoint, ax as DrawingPolyline, ay as DrawingReadoutRow, az as DrawingSeriesBar, aA as DrawingSeriesGateway, aB as DrawingSeriesState, aC as DrawingShape, aD as DrawingSnapSource, aE as DrawingStyle, aF as DrawingTable, aG as DrawingText, aH as DrawingXLoc, aI as DrawingsOption, aJ as EllipseShape, aK as EmbeddedShape, aL as FILL_FIELDS, aM as FieldKind, aN as Fill, aO as FillGradientStop, aP as FreeAxis, aQ as FreePanEvent, aR as FreePanTrigger, aS as ImageShape, aT as IndicatorMeta, aU as IndicatorPreset, aV as IndicatorPresetEntry, aW as IndicatorPresetValues, I as IndicatorPresetsState, aX as InputCondition, aY as InputDisplay, aZ as InputGroupHelp, a_ as InputMultiple, a$ as InputSchema, b0 as InputType, b1 as InputWhen, b2 as IntroAnimation, b3 as IntroConfig, b4 as IntroStyle, b5 as LINE_FIELDS, b6 as LabelStyle, b7 as LabelYLoc, b8 as LineLikeKind, b9 as LineLikeSeries, ba as LineLikeStyle, bb as LineShape, bc as MarkContent, bd as MarkContentSource, be as MarkGlyph, bf as MarkPanelItem, bg as MarkShape, bh as MarkerGlyph, bi as MarkerPoint, bj as MarkerSeries, bk as MarkerShape, bl as MarketHistoryConfig, bm as MarketSwitch, bn as PaneAxis, bo as PaneAxisBand, bp as PaneHint, bq as PaneKind, br as PathCommand, bs as PathShape, bt as PolylinePoint, bu as PriceAxisOptions, bv as PriceAxisTick, bw as PriceAxisTickContext, bx as PriceAxisTicksFn, by as PriceLine, bz as PriceSteps, bA as Projector, bB as ProviderName, bC as RectShape, bD as RendererConstructor, bE as RowsShape, bF as Scene, bG as SchemaPatch, bH as SecondClock, bI as SegmentGeometry, bJ as SeriesDisplay, bK as SeriesKind, bL as SeriesPoint, bM as SeriesSpec, bN as SeriesSurface, bO as SeriesValueDelta, bP as ServerTimeSource, bQ as SettingsField, bR as SettingsSchema, bS as SettingsVisibilityPolicy, bT as ShapeBar, bU as ShapeColor, bV as ShapeCommon, bW as ShapeContext, bX as ShapeDash, bY as ShapeFill, bZ as ShapeGradient, b_ as ShapeHatch, b$ as ShapePoint, c0 as ShapeStroke, c1 as ShapeTheme, c2 as ShapeView, c3 as SnapTarget, c4 as TEXT_FIELDS, c5 as TableCell, c6 as TableMerge, c7 as TablePosition, c8 as TagShape, c9 as TextShape, ca as ThemeName, cb as ToolbarGroupConfig, cc as TradeExecution, cd as ValuePatch, b as VelaOptions, V as VisibleRangePreset, ce as WebGLAntialias, cf as buildToolbar, cg as clockCorrection, ch as defaultToolbar, ci as hitShapes, cj as inputDeltas, ck as inputVisible, cl as isNewerBar, cm as isSameBar, cn as lineValueAt, co as nativePresetKey, cp as sanitizeIndicatorPresets, cq as scriptPresetKey, cr as seriesInScale, cs as seriesShownOn, ct as shapeContext, cu as shapesBounds, cv as usableShapes } from './DataProvider-Bj1OmhqY.cjs';
+import { M as MessageLike, T as Translator } from './types-BSe6-I5w.cjs';
+export { C as ClockFormatContext, d as ClockFormatOptions, e as CompactFormatContext, f as CompactFormatOptions, D as DurationFormatContext, g as DurationFormatOptions, F as FormatContext, h as FormatSurface, c as LocaleChangedEvent, L as LocalePack, b as LocalizationOptions, a as MessageArgs, i as MessageDescriptor, P as PercentFormatContext, j as PercentFormatOptions, k as PriceFormatContext, l as PriceFormatOptions, R as ResolvedFormatters, m as TextDirection, n as TimeStampFormatContext, o as TimeStampFormatOptions, p as TimeTickFormatContext, q as TimeTickFormatOptions, r as TimeTickUnit, V as VelaFormatters, s as VelaMessageCatalog, t as VelaMessageId } from './types-BSe6-I5w.cjs';
+import { S as SettingsSelectOption } from './plugin-DeGfGROg.cjs';
+export { A as AnchorSpec, B as BarTransform, a as BarsChange, b as BasePaintingModulation, C as CalloutBase, c as ChartTypeDefinition, d as ChartTypeSettingsInstance, e as ChartTypeSettingsSection, f as ChartTypeSettingsSubsection, g as ComputeContext, D as DrawingDefinition, h as DrawingGroupMeta, i as DrawingTypeMeta, F as FibEntryLine, j as FibLevel, k as FibLevels, l as FibRatios, G as GlyphStamp, H as HEATMAP_PALETTES, m as HarmonicPattern, n as HarmonicRanges, o as HeatmapAggregate, p as HeatmapBucket, q as HeatmapCell, r as HeatmapChange, s as HeatmapColorStop, t as HeatmapColumn, u as HeatmapColumnData, v as HeatmapContours, w as HeatmapCorner, x as HeatmapDefinition, y as HeatmapGrid, z as HeatmapGridOptions, E as HeatmapHistogram, I as HeatmapMark, J as HeatmapPalette, K as HeatmapPaletteName, L as HeatmapRows, M as HeatmapScale, N as HeatmapSource, O as HeatmapSourceContext, P as HeatmapTransform, Q as HeatmapView, R as IdentifiableKind, T as MessageValues, U as NormalizedSettingsRow, V as PatternDrawing, W as PinnedLabel, X as PlacementStep, Y as Quote, Z as RadialFib, _ as RatioBand, $ as RendererLayerArgs, a0 as RendererLayerDefinition, a1 as RendererLayerInstance, a2 as SegmentDrawing, a3 as SeriesAdapter, a4 as SeriesAdapterContext, a5 as SeriesDataEngine, a6 as SeriesDataEngineHost, a7 as SettingsInlineControl, a8 as SettingsRowCondition, a9 as SettingsRowDescriptor, aa as SettingsRowInlineNumber, ab as SettingsRowSwatch, ac as SettingsRowValueKey, ad as SettingsRowWhen, ae as SettingsRowWidth, af as SettingsValueRow, ag as ShapeDrawing, ah as ShapeHandle, ai as ShellDefaults, aj as TwoPointLine, ak as UnknownDrawing, al as chartType, am as chartTypes, an as createDrawing, ao as createTranslator, ap as defineDrawing, aq as defineHeatmap, ar as deserializeDrawing, as as distToPolyline, at as distToSegment, au as drawingTypes, av as extendRay, aw as getDrawingType, ax as handleAt, ay as heatmapLut, az as heatmapPaletteStops, aA as isBuiltinDrawingType, aB as isTickTimeframe, aC as isVariableDurationTimeframe, aD as msg, aE as normalizeSettingsRow, aF as onDrawingTypesChange, aG as parseTickTimeframe, aH as pointInBox, aI as pointInCircle, aJ as pointInPolygon, aK as priceStyleApplies, aL as registerChartType, aM as registerDrawingGroup, aN as registerDrawingType, aO as registerLocale, aP as registerRendererDefaults, aQ as registerRendererLayer, aR as registerSeriesAdapter, aS as registerShellDefaults, aT as registeredLocales, aU as rendererDefaults, aV as rendererLayers, aW as reviveDrawing, aX as seriesAdapters, aY as settingsRowValueKeys, aZ as shellDefaults, a_ as shownPriceStyle, a$ as stableSeriesId, b0 as tickerModifierIds, b1 as timeframeToMs, b2 as unregisterChartType, b3 as unregisterDrawingGroup, b4 as unregisterDrawingType, b5 as unregisterRendererDefaults, b6 as unregisterRendererLayer, b7 as unregisterSeriesAdapter, b8 as unregisterShellDefaults, b9 as withValues } from './plugin-DeGfGROg.cjs';
 import { UiTheme } from '@luxalgo/vela-ui/theme';
 export { ComponentSettings, CreateThemeOptions, ThemeInput, ThemeSettings, TokenName, UiTheme, checkTheme, createTheme } from '@luxalgo/vela-ui/theme';
-export { C as CONTEXT_MENU_BUILTIN_ORDER, D as DEFAULT_PANEL_MAX_WIDTH, a as DEFAULT_PANEL_MIN_WIDTH, b as DEFAULT_PANEL_WIDTH, S as SidePanelOptions, c as clampPanelWidth } from './side-panel-CvI6t6lS.cjs';
+export { C as CONTEXT_MENU_BUILTIN_ORDER, D as DEFAULT_PANEL_MAX_WIDTH, a as DEFAULT_PANEL_MIN_WIDTH, b as DEFAULT_PANEL_WIDTH, S as SidePanelOptions, c as clampPanelWidth } from './side-panel-DcEd3cTu.cjs';
 export { iconMarkup, registerIcon } from '@luxalgo/vela-ui/icons';
-export { K as KeyBindingDescriptor, R as ResolvedBinding } from './keymap-DjYKFzmV.cjs';
+export { K as KeyBindingDescriptor, R as ResolvedBinding } from './keymap-NI4lH4FR.cjs';
 export { ACCENT, ACCENT_BRIGHT, BEARISH, BULLISH, CATEGORICAL, CHIP_PLATE, CROSSHAIR, HIGHLIGHT, INFO, INVALID, MARKER, NEUTRAL, SERIES_LINE, SESSION_OFF, SESSION_OVERNIGHT, SESSION_POST, SESSION_PRE, SLATE, SLATE_DEEP, TRADE_EXIT, TRADE_LONG, TRADE_SHORT, VALID, WARNING, categoricalColor } from '@luxalgo/vela-ui/palette';
 
 /**
@@ -232,6 +232,8 @@ interface ChartConfig {
         labelBackground: string;
     };
     priceScale: {
+        /** Fit continuously, or freeze after fitting the first frame of each series. */
+        auto?: boolean;
         mode: ScaleMode;
         log: boolean;
         /** Inverted price axis (high at the bottom). */
@@ -249,6 +251,10 @@ interface ChartConfig {
         indicatorValueLabels: boolean;
         /** Indicator plot names beside their value chips. */
         indicatorNameLabels: boolean;
+        /** The market's best bid and ask as chips on the price scale (needs the host's `quote`). */
+        bidAskLabels?: boolean;
+        /** The market's best bid and ask as lines across the price pane (needs the host's `quote`). */
+        bidAskLines?: boolean;
         /** Glide the forming bar (and the last-price line/label) toward each live tick
          *  instead of snapping. The duration comes from `animations.liveBar` / the
          *  `animLiveBar` feature; this is only the on/off switch the settings dialog shows. */
@@ -422,6 +428,14 @@ declare class NativeRenderer implements IChartRenderer {
     /** The app theme as given, before the config's candle colors: what the settings
      *  dialog's theme choice identifies. */
     private appTheme;
+    /** The plot background someone chose (settings dialog, `applyConfig`, a restored config);
+     *  `null` follows the app theme. Kept through theme switches (see {@link plotTheme}). */
+    private chosenBackground;
+    /** The text color someone chose, with the background it was chosen on; `null` follows
+     *  the theme. Shown while it reads on the background (see {@link plotTheme}). */
+    private chosenText;
+    /** The font someone chose; `null` follows the app theme. */
+    private chosenFontFamily;
     private surfaceBackground;
     private surfaceTextColor;
     private wrapper;
@@ -453,13 +467,16 @@ declare class NativeRenderer implements IChartRenderer {
     private readonly volumeRenderer;
     /** SDK renderer layers instantiated at mount ({@link registerRendererLayer}). */
     /**
-     * The mounted SDK layers. One BASE entry per registered definition (channel = the layer
-     * id, no owner of its own), plus one DEDICATED entry per mounted native indicator whose
-     * model names its own channel (`native.channel` — an instance of a multi-instance type):
-     * same definition, its own canvas, reading that instance's channel and following that
-     * instance's pane and z key. `channel` is unique across the array.
+     * The mounted SDK layers. One BASE entry per registered definition that can receive base
+     * traffic (pure `multiInstance` native indicators skip the idle base entry and mount a
+     * dedicated entry per indicator instance), plus one DEDICATED entry per mounted native
+     * indicator whose model names its own channel (`native.channel`): same definition, its
+     * own canvas, reading that instance's channel and following that instance's pane and z
+     * key. `channel` is unique across the array.
      */
     private extLayers;
+    /** Registered layer definitions captured at mount (used to look up defs for `multiInstance` types without keeping an idle base entry). */
+    private layerDefs;
     /** Last applied layer-canvas order (ids below + above the data canvas) — re-slotted only on change. */
     private layerOrderSig;
     private attributionEl;
@@ -474,6 +491,20 @@ declare class NativeRenderer implements IChartRenderer {
      *  it paints the plot into. `null` until the first report or where the box type is
      *  unsupported (WebKit); syncSize then falls back to rounding the client rect. */
     private plotDeviceSize;
+    /** Current plot backing-store and CSS dimensions from `syncSize()`, reused when lazily backing an inactive canvas. */
+    private plotBackingWidth;
+    private plotBackingHeight;
+    private plotCssWidth;
+    private plotCssHeight;
+    /** Effective device pixel ratio cap (`null` = uncapped). */
+    private maxDpr;
+    /** WebGL2 hardware MSAA policy (`false` default, `'auto'` disables MSAA at DPR ≥ 2, `true` enables). */
+    private webglAntialiasMode;
+    /** True while canvases are shrunk and frame scheduling is paused via {@link setSuspended}. */
+    private suspended;
+    /** 2D canvases listening for `contextrestored` so Chrome 2D context recovery repaints automatically. */
+    private readonly restored2dCanvases;
+    private readonly on2dContextRestored;
     private readonly coords;
     private readonly scene;
     private backend;
@@ -516,6 +547,8 @@ declare class NativeRenderer implements IChartRenderer {
     private legendOverviewAction;
     /** Host opener of indicator settings — held here so a rebuild of the legend re-wires it. */
     private indicatorSettingsOpener;
+    /** The chart's saved indicator settings (the settings dialog's Templates menu). */
+    private indicatorPresets;
     private keyboard;
     private keyboardEnabled;
     /** Drawings layer self-serves Ctrl+Z/Y (see the `historyChords` feature). */
@@ -560,6 +593,7 @@ declare class NativeRenderer implements IChartRenderer {
     private liveEaseLow;
     private liveEaseClose;
     private axisDragEnabled;
+    private priceAuto;
     private freePanOn;
     private freePanTrigger;
     private scaleDragHolder;
@@ -640,6 +674,8 @@ declare class NativeRenderer implements IChartRenderer {
      * hidden) on clear so a re-show picks up the current theme.
      */
     setLoading(loading: boolean): void;
+    /** Take the loading dots down, their animations (and any a host drew into them) first. */
+    private removeLoading;
     /**
      * Set the active symbol's tick size so the price axis shows the instrument's true
      * precision (see the port). Undefined / non-positive ⇒ fall back to the zoom formula.
@@ -757,6 +793,20 @@ declare class NativeRenderer implements IChartRenderer {
     /** Theme with the configured candle up/down colors applied (candles, wicks,
      *  plotcandle defaults, and the current-price line direction all follow them). */
     private deriveTheme;
+    /** The inks (text, grid, border) that read on `background` under the app theme `app`: the
+     *  app theme's own when the background is in its luminance class, else the built-in
+     *  theme's of the background's class — so a dark background on the light theme gets the
+     *  dark theme's light text instead of the light theme's dark text. */
+    private static inksFor;
+    /** The plot theme for the app theme `app`: its colors, except a background, text color or
+     *  font someone chose, which stay through theme switches. The text, grid and border inks
+     *  follow the background (see {@link inksFor}). A chosen text color shows while it reads
+     *  on the background, or on the background it was chosen on; otherwise the readable ink
+     *  stands in, and the chosen color returns with a background it reads on. */
+    private plotTheme;
+    /** `config` with its surface colors (background, text, grid, border, divider, font) that
+     *  are the app theme `prev`'s moved to `next`'s; a color someone chose stays. */
+    private followThemeSurface;
     /** The theme the chrome (drawing toolbar / settings popups) paints with: the live theme
      *  but pinned to the stable surface background, text, and border, so custom plot cosmetics
      *  never recolor the toolbar, gutters, or drawing UI chrome. */
@@ -773,7 +823,18 @@ declare class NativeRenderer implements IChartRenderer {
      * and a fresh one is made for canvas2d.
      */
     private makeDataCanvas;
+    /** Effective device pixel ratio for canvas backing stores: real DPR capped by `maxDevicePixelRatio`. */
+    private effectiveDpr;
+    /** Attach a `contextrestored` listener on a 2D layer canvas so Chromium 2D context recovery repaints automatically. */
+    private watch2dContextRestore;
+    private unwatch2dContextRestore;
     private createGeometryBackend;
+    /**
+     * When `webglAntialias` is `'auto'` (or toggled live), the desired MSAA state may differ
+     * from the live WebGL2 context's immutable `antialias` attribute (e.g. moving a window
+     * across the 2× DPR boundary). Rebuild the geometry canvas with the new attribute.
+     */
+    private maybeReconcileWebglAntialias;
     /**
      * The WebGL2 context became permanently unusable (a restore couldn't rebuild
      * the program) → replace the L0 backend with the canvas2d fallback on a fresh
@@ -785,7 +846,8 @@ declare class NativeRenderer implements IChartRenderer {
      * e.g. dragging the window to a monitor with different scaling, or an OS/
      * browser zoom change (the ResizeObserver doesn't fire for those). A
      * `(resolution: Xdppx)` query only tracks one dpr boundary, so it's re-armed
-     * for the new dpr each time it fires.
+     * for the new real dpr each time it fires (even when `maxDevicePixelRatio` caps
+     * the backing store, so transitions across the cap boundary are never missed).
      */
     private watchDpr;
     private readonly onDprChange;
@@ -808,6 +870,15 @@ declare class NativeRenderer implements IChartRenderer {
     resize(): void;
     /** Drive the countdown chip from the host's second pulse (`null` → the renderer's own). */
     setWallClock(clock: WallClock | null): void;
+    /** Whether rendering surfaces and frame scheduling are currently suspended. */
+    isSuspended(): boolean;
+    /**
+     * Suspend (`true`) or resume (`false`) canvas backing stores and frame scheduling.
+     * When suspended, every plot canvas shrinks to 1×1 (or 0×0 for lazy optional layers),
+     * offscreen slice/glow buffers are released, animations and countdown ticks stop, and
+     * the scheduler pauses. Resuming restores backing stores and repaints synchronously.
+     */
+    setSuspended(on: boolean): void;
     /** Subscribe to the second pulse while the countdown chip is on (so it ticks); unsubscribe
      *  otherwise. Chrome tier: only the chip's text moves — an idle chart must not recompute
      *  scales or repaint the geometry/volume/VPVR/SDK layers once a second (that cost
@@ -835,6 +906,18 @@ declare class NativeRenderer implements IChartRenderer {
     orderPanes(orderedIds: string[]): void;
     setPaneCollapsed(paneId: string, collapsed: boolean): void;
     setPaneMaximized(paneId: string | null): void;
+    /**
+     * The user collapsed or expanded a pane (its hover button). Collapsing the maximized
+     * pane restores the split first, reported as its own `maximize` action, so core's
+     * record never holds a pane that is both collapsed and maximized.
+     */
+    private togglePaneCollapsedByUser;
+    /**
+     * The user maximized a pane or restored the split (its hover button, or a double-click /
+     * double-tap in the data area — a collapsed strip included). Maximizing a collapsed pane
+     * expands it first, reported as its own `collapse` action; Restore leaves it expanded.
+     */
+    private togglePaneMaximizedByUser;
     setPaneHeightWeight(paneId: string, weight: number): void;
     paneHeightWeight(paneId: string): number | null;
     onPaneAction(cb: (a: PaneAction) => void): Unsubscribe;
@@ -862,6 +945,7 @@ declare class NativeRenderer implements IChartRenderer {
     setLegendOverviewAction(action: (() => void) | null): void;
     openIndicatorSettings(indicatorId: string): void;
     setIndicatorSettingsOpener(opener: ((indicatorId: string) => boolean) | null): void;
+    setIndicatorPresets(presets: IndicatorPresetsUi | null): void;
     /**
      * Hide/show a mounted indicator. Hiding drops its model from the scene (so every paint path —
      * series, fills, drawings, tables, glow, data window — skips it) while keeping its z key and its
@@ -897,6 +981,7 @@ declare class NativeRenderer implements IChartRenderer {
     }): void;
     listSettingsIds(): string[];
     onChartTypeSettingsChange(cb: (typeId: string, values: Record<string, unknown>) => void): Unsubscribe;
+    private emitConfigChanged;
     onConfigChanged(cb: () => void): Unsubscribe;
     onThemeSelect(cb: (theme: ThemeId) => void): Unsubscribe;
     onCrosshairMove(cb: (e: CrosshairEvent) => void): Unsubscribe;
@@ -1062,8 +1147,6 @@ declare class NativeRenderer implements IChartRenderer {
     private syncShadeRight;
     /** Repaint the SDK layers that opted into cursor tracking (their own canvas only). */
     private repaintCursorLayers;
-    /** Blank one SDK layer canvas (a collapsed host pane suppresses the layer's painting). */
-    private clearLayerCanvas;
     /** One frame's args for an SDK renderer layer (shared by the data + cursor paint paths).
      *  Data + pending come from the entry's channel (per instance for a dedicated entry);
      *  the settings bag is the TYPE's — a chart type's dialog values, one bag per type. */
@@ -1154,8 +1237,22 @@ declare class NativeRenderer implements IChartRenderer {
      * Every canvas of the plot's pile comes from here: absolutely placed over the whole plot,
      * pointer-transparent unless it is the data canvas (which takes the gestures), and pinned
      * left to right whatever the page's direction (see `pinPlotCanvas`).
+     * Passing `minSize` overrides the HTML 300×150 default for lazily backed layers so they
+     * start unallocated until first paint.
      */
     private createPlotCanvas;
+    /** Look up a registered layer definition by id, falling back to mounted entries for unmounted test harnesses. */
+    private layerDefFor;
+    /** Ensure an optional canvas carries the current plot backing store before painting. */
+    private ensureCanvasBacked;
+    /** Release an inactive canvas's backing store while leaving its CSS box untouched. */
+    private releaseCanvas;
+    /**
+     * Whether a gated SDK layer is currently active, or `null` for standalone layers that
+     * are not bound to a chart type or native indicator (never suppressed unless they opt in
+     * via `hasContent`).
+     */
+    private layerGateActive;
     /**
      * Mount the DEDICATED layer of a native indicator that names its own channel (an
      * instance of a multi-instance type painting through a registered layer): a fresh
@@ -1222,6 +1319,9 @@ declare class NativeRenderer implements IChartRenderer {
     private paneScaleInfos;
     /** Thin projection of the panes for the axis %/L/A hover buttons (top-to-bottom order). */
     private axisScaleViews;
+    private setPriceFlag;
+    private setPriceAuto;
+    private setHolderAuto;
     /** Toggle one pane's autoscale (the A axis button): off freezes the current window into
      *  manual mode, on drops it — the per-pane twin of the chart-level `autoScale` feature. */
     private togglePaneAuto;
@@ -1610,6 +1710,12 @@ declare class MultiProviderFeed implements MarketDataFeed {
         signal?: AbortSignal;
     }): Promise<OHLCV[] | null>;
     /**
+     * Warm the cache with `cfg`'s head chunk (and its symbol metadata) without switching
+     * `primaryProvider` or parking on unresolvable symbols. Matches the head size the
+     * orchestrator requests on initial paint so a follow-up `setMarket` hits the cache.
+     */
+    prefetch(cfg: MarketConfig): Promise<void>;
+    /**
      * The config with the session its symbol actually serves (see `effectiveSession`): an
      * `all` request on a symbol that declares no `session_all` runs — and caches — as
      * `extended`. Only an `all` request waits on the symbol's metadata, and only when none
@@ -1652,6 +1758,12 @@ declare class CachingDataFeed implements MarketDataFeed {
     constructor(inner: MarketDataFeed, store?: BarStore);
     load(cfg: MarketConfig): Promise<OHLCV[]>;
     private loadSeries;
+    /**
+     * Warm the cache with `cfg`'s head chunk without switching the chart or evicting the
+     * active symbol's cached bars. Coalesces with concurrent loads for the same series.
+     */
+    prefetch(cfg: MarketConfig): Promise<void>;
+    private prefetchSeries;
     /**
      * Progressive twin of {@link load}: a COLD load streams through the inner feed's
      * progressive path — batches forwarded verbatim, the FINAL answer cached exactly as

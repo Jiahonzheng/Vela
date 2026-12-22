@@ -1,7 +1,7 @@
-import { VelaWorkspace } from './chunk-SAKPDWRT.js';
-export { Bottombar, ChartContextMenu, DataWindow, IndicatorPicker, ObjectTree, PanelDock, RANGE_PRESETS, SYMBOL_PICKER_DEFAULT_CATEGORIES, ShortcutsHelp, Statusline, SymbolPicker, TimeframeQuick, Topbar, Watermark, chartTimeframeOf, dataWindowSections, decimalsFor, decodeState, encodeState, filterSymbols, fmtChange, fmtPrice, localStorageAdapter, parseTimeframe, priceStyleLabel, resolveIndicators, sanitizeState, timeframeLabel, timeframeMs } from './chunk-SAKPDWRT.js';
-import './chunk-FEYYXEEZ.js';
-export { CONTEXT_MENU_BUILTIN_ORDER, DEFAULT_PANEL_MAX_WIDTH, DEFAULT_PANEL_MIN_WIDTH, DEFAULT_PANEL_ORDER, DEFAULT_PANEL_WIDTH, OVERRIDABLE_TOPBAR_IDS, SIDEBAR_ACTIONS_SLOT, SIDEBAR_DEFAULT_BOTTOM, SIDEBAR_DEFAULT_TOP, SIDEBAR_PANELS_SLOT, SIDEBAR_SEPARATOR, SidePanel, TIMEZONES, TOPBAR_BUILTIN_IDS, TOPBAR_DEFAULT_LEFT, TOPBAR_DEFAULT_RIGHT, clampPanelWidth, composeSidebar, normalizeTimezone, pinnedTopbarActionIds, registerSidePanel, registerStatePersistence, registerSymbolRanking, registerWidgetAction, registerWidgetAttachment, resolveTopbarComposition, sidePanels, statePersistenceHandlers, symbolRanking, topbarActionOverride, topbarHas, tzButtonLabel, tzMenuLabel, tzOffset, unregisterSidePanel, unregisterStatePersistence, unregisterWidgetAction, unregisterWidgetAttachment, widgetActions, widgetAttachments } from './chunk-SIE6TXF2.js';
+import { VelaWorkspace } from './chunk-YRLN4BEL.js';
+export { Bottombar, ChartContextMenu, DataWindow, IndicatorPicker, ObjectTree, PanelDock, RANGE_PRESETS, SYMBOL_PICKER_DEFAULT_CATEGORIES, ShortcutsHelp, Statusline, SymbolPicker, TimeframeQuick, Topbar, Watermark, chartTimeframeOf, dataWindowSections, decimalsFor, decodeState, encodeState, filterSymbols, fmtChange, fmtPrice, localStorageAdapter, parseTimeframe, priceStyleLabel, resolveIndicators, sanitizeState, timeframeLabel, timeframeMs } from './chunk-YRLN4BEL.js';
+import './chunk-IMNOK4Z3.js';
+export { CONTEXT_MENU_BUILTIN_ORDER, DEFAULT_PANEL_MAX_WIDTH, DEFAULT_PANEL_MIN_WIDTH, DEFAULT_PANEL_ORDER, DEFAULT_PANEL_WIDTH, OVERRIDABLE_TOPBAR_IDS, SIDEBAR_ACTIONS_SLOT, SIDEBAR_DEFAULT_BOTTOM, SIDEBAR_DEFAULT_TOP, SIDEBAR_PANELS_SLOT, SIDEBAR_SEPARATOR, SidePanel, TIMEZONES, TOPBAR_BUILTIN_IDS, TOPBAR_DEFAULT_LEFT, TOPBAR_DEFAULT_RIGHT, clampPanelWidth, composeSidebar, normalizeTimezone, pinnedTopbarActionIds, registerSidePanel, registerStatePersistence, registerSymbolRanking, registerWidgetAction, registerWidgetAttachment, resolveTopbarComposition, sidePanels, statePersistenceHandlers, symbolRanking, topbarActionOverride, topbarHas, tzButtonLabel, tzMenuLabel, tzOffset, unregisterSidePanel, unregisterStatePersistence, unregisterWidgetAction, unregisterWidgetAttachment, widgetActions, widgetAttachments } from './chunk-WJWBTZX2.js';
 import './chunk-LSLQHLRG.js';
 import './chunk-QFAGOXE7.js';
 import './chunk-W4EJWLEO.js';
@@ -97,6 +97,18 @@ var VelaWidget = class {
     if (event === "state:changed") return this.ws.on("state:changed", handler);
     if (event === "locale:changed") return this.ws.on("locale:changed", handler);
     return () => void 0;
+  }
+  /** Whether the chart is currently suspended via {@link suspend}. */
+  get suspended() {
+    return this.ws.suspended;
+  }
+  /** Suspend live feeds and shrink rendering canvases until {@link resume}. */
+  suspend() {
+    this.ws.suspend();
+  }
+  /** Resume live feeds, heal missed bars, and restore rendering canvases. */
+  resume() {
+    this.ws.resume();
   }
   destroy() {
     this.ws.destroy();

@@ -165,6 +165,15 @@ var _Drawing = class _Drawing {
     return "click";
   }
   /**
+   * Whether the drawing paints at its full strength while it is being placed, instead of the
+   * fainter preview an anchor-placed tool shows until its last point is in. A stroke captured
+   * as you drag is the drawing itself appearing under the pointer: faded, it would jump to its
+   * real color on release. Default: the tools placed by freehand capture.
+   */
+  placesAtFullStrength() {
+    return this.placementMode() === "freehand";
+  }
+  /**
    * Hook run once after interactive placement finishes, before the `create` intent —
    * lets a type finalize its anchors against the live projector (e.g. a position deriving
    * its stop/target/width in pixel space so a bare click drops a default-sized box).
@@ -271,6 +280,29 @@ var _Drawing = class _Drawing {
    */
   translateBody(dt, dp, orig) {
     return orig.map((o) => ({ time: o.time + dt, price: o.price + dp }));
+  }
+  /**
+   * The prices this drawing can show on the price scale: its highest and its lowest point
+   * (one price when they are the same), highest first. Empty for a drawing with no price of
+   * its own (a vertical line) and for one whose text is the drawing (a note, a callout).
+   */
+  priceLabelPrices() {
+    if (this.priceRange() === null || this.schema().textIsContent) return [];
+    const prices = this.anchors.map((a) => a.price).filter((p) => Number.isFinite(p));
+    if (prices.length === 0) return [];
+    const high = Math.max(...prices);
+    const low = Math.min(...prices);
+    return high === low ? [high] : [high, low];
+  }
+  /** Whether the drawing shows its prices on the price scale: its own setting, or its
+   *  type's default while it has none. */
+  showsPriceLabels() {
+    return this.style.priceLabels ?? this.priceLabelsByDefault();
+  }
+  /** Whether a drawing of this type shows its prices on the price scale before its own
+   *  setting is changed. Off; a level line turns it on. */
+  priceLabelsByDefault() {
+    return false;
   }
   /**
    * Time span (epoch ms) the drawing occupies, for visible-range culling. Default
@@ -1574,6 +1606,10 @@ var HorizontalLine = class extends Drawing {
   timeExtent() {
     return null;
   }
+  /** A level line is drawn to mark a price, so it shows that price on the scale from the start. */
+  priceLabelsByDefault() {
+    return true;
+  }
   schema() {
     return { fields: [...LINE_FIELDS, ...TEXT_FIELDS] };
   }
@@ -1733,6 +1769,10 @@ var HorizontalRay = class extends Drawing {
   timeExtent() {
     const a = this.anchors[0];
     return a ? { min: a.time, max: Number.POSITIVE_INFINITY } : null;
+  }
+  /** A level line is drawn to mark a price, so it shows that price on the scale from the start. */
+  priceLabelsByDefault() {
+    return true;
   }
   schema() {
     return { fields: [...LINE_FIELDS, ...TEXT_FIELDS] };
@@ -7796,6 +7836,40 @@ function tickerModifierIds() {
   return [...registry.values()].filter((d) => d.tickerModifier ?? d.barTransform != null).map((d) => d.id);
 }
 
+// src/core/model/inputs.ts
+function inputVisible(when, values) {
+  if (!when) return true;
+  const conds = Array.isArray(when) ? when : [when];
+  return conds.every((c) => c.anyOf ? c.anyOf.some((x) => x === values[c.key]) : values[c.key] === c.equals);
+}
+function optionList(inp) {
+  return [...new Set((inp.options ?? []).map(String))];
+}
+function parseMultiValue(inp, value) {
+  const options = optionList(inp);
+  const known = new Set(options);
+  const raw = String(value);
+  const sep = inp.multiple?.separator ?? "";
+  const checked = new Set(inp.multiple?.locked ?? []);
+  for (const part of raw === "" ? [] : sep === "" ? [raw] : raw.split(sep)) {
+    if (known.has(part)) checked.add(part);
+    else if (known.has(part.trim())) checked.add(part.trim());
+  }
+  return options.filter((o) => checked.has(o));
+}
+function joinMultiValue(inp, checked) {
+  const picked = /* @__PURE__ */ new Set([...checked, ...inp.multiple?.locked ?? []]);
+  return optionList(inp).filter((o) => picked.has(o)).join(inp.multiple?.separator ?? "");
+}
+function inputDeltas(schema, values) {
+  const out = {};
+  for (const s of schema) {
+    const v = values[s.key];
+    if (v !== void 0 && JSON.stringify(v) !== JSON.stringify(s.defval)) out[s.key] = v;
+  }
+  return Object.keys(out).length > 0 ? out : void 0;
+}
+
 // src/core/renderer-defaults.ts
 var defaults5 = /* @__PURE__ */ new Map();
 function registerRendererDefaults(values) {
@@ -8056,40 +8130,6 @@ var SecondClock = class _SecondClock {
     }, _SecondClock.delayToNextSecond(this.now()));
   }
 };
-
-// src/core/model/inputs.ts
-function inputVisible(when, values) {
-  if (!when) return true;
-  const conds = Array.isArray(when) ? when : [when];
-  return conds.every((c) => c.anyOf ? c.anyOf.some((x) => x === values[c.key]) : values[c.key] === c.equals);
-}
-function optionList(inp) {
-  return [...new Set((inp.options ?? []).map(String))];
-}
-function parseMultiValue(inp, value) {
-  const options = optionList(inp);
-  const known = new Set(options);
-  const raw = String(value);
-  const sep = inp.multiple?.separator ?? "";
-  const checked = new Set(inp.multiple?.locked ?? []);
-  for (const part of raw === "" ? [] : sep === "" ? [raw] : raw.split(sep)) {
-    if (known.has(part)) checked.add(part);
-    else if (known.has(part.trim())) checked.add(part.trim());
-  }
-  return options.filter((o) => checked.has(o));
-}
-function joinMultiValue(inp, checked) {
-  const picked = /* @__PURE__ */ new Set([...checked, ...inp.multiple?.locked ?? []]);
-  return optionList(inp).filter((o) => picked.has(o)).join(inp.multiple?.separator ?? "");
-}
-function inputDeltas(schema, values) {
-  const out = {};
-  for (const s of schema) {
-    const v = values[s.key];
-    if (v !== void 0 && JSON.stringify(v) !== JSON.stringify(s.defval)) out[s.key] = v;
-  }
-  return Object.keys(out).length > 0 ? out : void 0;
-}
 
 // src/core/timezones.ts
 function tz(value, name) {
@@ -8563,16 +8603,28 @@ function captureToolDefaults(d) {
   if (props !== void 0) out.props = clonePlain(props);
   return out;
 }
+function captureToolTemplate(d) {
+  const out = captureToolDefaults(d);
+  const words = d.text?.value;
+  if (out.text && hasWords(words)) out.text.value = words;
+  return out;
+}
+function hasWords(value) {
+  return typeof value === "string" && value.trim() !== "";
+}
 function applyToolDefaults(d, defaults7) {
   if (!defaults7) return;
   if (defaults7.style) d.style = { ...d.style, ...defaults7.style };
-  if (defaults7.text) d.text = { ...d.text ?? defaultText(), ...defaults7.text, value: d.text?.value ?? "" };
+  if (defaults7.text) {
+    const value = hasWords(defaults7.text.value) ? defaults7.text.value : d.text?.value ?? "";
+    d.text = { ...d.text ?? defaultText(), ...defaults7.text, value };
+  }
   if (defaults7.props) d.applyProps(clonePlain(defaults7.props));
 }
 function sameToolDefaults(a, b) {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
-function sanitizeToolDefaults(raw) {
+function sanitizeToolDefaults(raw, keepWords = false) {
   if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const r = raw;
   const obj = (v) => v != null && typeof v === "object" && !Array.isArray(v) ? v : void 0;
@@ -8581,8 +8633,8 @@ function sanitizeToolDefaults(raw) {
   if (style) out.style = style;
   const text = obj(r.text);
   if (text) {
-    const { value: _value, ...styling } = text;
-    out.text = styling;
+    const { value, ...styling } = text;
+    out.text = keepWords && hasWords(value) ? { ...styling, value } : styling;
   }
   const props = obj(r.props);
   if (props) out.props = props;
@@ -8596,7 +8648,7 @@ function sanitizeToolTemplates(raw) {
     if (entry == null || typeof entry !== "object") continue;
     const e = entry;
     const name = typeof e.name === "string" ? e.name.trim().slice(0, TEMPLATE_NAME_MAX) : "";
-    const settings = sanitizeToolDefaults(e.settings);
+    const settings = sanitizeToolDefaults(e.settings, true);
     if (name && settings) byName.set(name, { name, settings });
   }
   return [...byName.values()];
@@ -8915,13 +8967,15 @@ var DrawingController = class {
     this.pushTemplates();
     for (const type of changed2) this.events.emit("drawing:templates", { type });
   }
-  /** Save the given settings as a named look for a tool (a same-named one is replaced). */
+  /** Save the given settings as a named look for a tool. A same-named one is replaced where
+   *  it stands in the list; a new name goes last. */
   saveToolTemplate(type, name, settings) {
     if (!getDrawingType(type)) return;
     const [entry] = sanitizeToolTemplates([{ name, settings }]);
     if (!entry) return;
-    const list = (this.templates.get(type) ?? []).filter((t2) => t2.name !== entry.name);
-    this.templates.set(type, [...list, clonePlain(entry)]);
+    const list = this.templates.get(type) ?? [];
+    const at = list.findIndex((t2) => t2.name === entry.name);
+    this.templates.set(type, at < 0 ? [...list, clonePlain(entry)] : list.map((t2, i) => i === at ? clonePlain(entry) : t2));
     this.pushTemplates();
     this.events.emit("drawing:templates", { type });
   }
@@ -8950,6 +9004,11 @@ var DrawingController = class {
    *  inert on a renderer without the optional `setExternalGhost` seam. */
   setExternalGhost(doc) {
     this.port?.setExternalGhost?.(doc);
+  }
+  /** Display (or clear) another chart's drag of drawings this chart also holds — silently
+   *  inert on a renderer without the optional `setExternalDrag` seam. */
+  setExternalDrag(docs) {
+    this.port?.setExternalDrag?.(docs);
   }
   /** Push per-tool shortcut hints (pre-formatted display strings) to the toolbar flyouts. */
   setToolShortcuts(map) {
@@ -9278,6 +9337,9 @@ var DrawingController = class {
         break;
       case "draft":
         this.events.emit("drawing:draft", { doc: i.doc });
+        break;
+      case "drag":
+        this.events.emit("drawing:dragging", { docs: i.docs });
         break;
       case "create": {
         const before = this.store.serialize();
@@ -9750,8 +9812,10 @@ var TEXT = {
   countdown: msg("widget.contextMenu.countdown", "Countdown to bar close"),
   indicatorValueLabels: msg("widget.contextMenu.indicatorValueLabels", "Indicator value labels"),
   indicatorNameLabels: msg("widget.contextMenu.indicatorNameLabels", "Indicator name labels"),
+  bidAskLabels: msg("widget.contextMenu.bidAskLabels", "Bid and ask labels"),
   levels: msg("widget.contextMenu.levels", "Levels"),
   priceLine: msg("widget.contextMenu.priceLine", "Last price line"),
+  bidAskLines: msg("widget.contextMenu.bidAskLines", "Bid and ask lines"),
   moreSettings: msg("widget.contextMenu.moreSettings", "More settings…"),
   timezone: msg("widget.contextMenu.timezone", "Time zone"),
   resetView: msg("widget.contextMenu.resetView", "Reset chart view"),
@@ -9829,13 +9893,17 @@ function priceAxisItems(s, i18n) {
         { id: "toggle:priceLabel", label: t2(TEXT.priceLabel), checked: s.priceLabel },
         { id: "toggle:countdown", label: t2(TEXT.countdown), checked: s.countdown },
         { id: "toggle:indicatorValueLabels", label: t2(TEXT.indicatorValueLabels), checked: s.indicatorValueLabels },
-        { id: "toggle:indicatorNameLabels", label: t2(TEXT.indicatorNameLabels), checked: s.indicatorNameLabels }
+        { id: "toggle:indicatorNameLabels", label: t2(TEXT.indicatorNameLabels), checked: s.indicatorNameLabels },
+        { id: "toggle:bidAskLabels", label: t2(TEXT.bidAskLabels), checked: s.bidAskLabels }
       ]
     },
     {
       id: "levels",
       label: t2(TEXT.levels),
-      submenu: [{ id: "toggle:currentPriceLine", label: t2(TEXT.priceLine), checked: s.priceLine }]
+      submenu: [
+        { id: "toggle:currentPriceLine", label: t2(TEXT.priceLine), checked: s.priceLine },
+        { id: "toggle:bidAskLines", label: t2(TEXT.bidAskLines), checked: s.bidAskLines }
+      ]
     },
     settingsItem("price-axis", t2(TEXT.moreSettings))
   ];
@@ -10469,4 +10537,4 @@ function autoFontSize(widestAt14, lineCount, boxW, boxH) {
   return size >= MIN_AUTO_FONT_PX ? size : 0;
 }
 
-export { AnchoredVwap, ArrowMark, BORDER_FIELDS, Box, CONTEXT_MENU_BUILTIN_ORDER, Callout, CalloutBase, ClockCorrection, Comment, DEDEKIND_CURVATURE_OPTIONS, DEFAULT_DRAWING_COLOR, DEFAULT_PANEL_MAX_WIDTH, DEFAULT_PANEL_MIN_WIDTH, DEFAULT_PANEL_ORDER, DEFAULT_PANEL_WIDTH, DIRECTION_OPTIONS, DRAWING_ACTION_PREFIX, DataUnavailableError, DedekindTessellation, Drawing, DrawingController, DrawingStore, FIB_PRESETS, FILL_FIELDS, FibLevels, FibRatios, FibRetracement, FibSpiral, FixedRangeVolumeProfile, GANN_SQUARE_ARCS, GLYPH_OPTIONS, GannSquare, GlyphStamp, HarmonicPattern, INVALID_FILL, LINE_FIELDS, LINE_STYLE_OPTIONS, Liquidity, MACH_NUMBER_OPTIONS, MACH_WAVE_COUNT_OPTIONS, MAX_EMBED_DEPTH, MachFigure, Magnifier, MeasureBox, Note, OVERRIDABLE_TOPBAR_IDS, PatternDrawing, PinnedLabel, PositionTool, PriceActionZone, PriceLabel, PriceNote, RadialFib, RegressionChannel, SIDEBAR_ACTIONS_SLOT, SIDEBAR_DEFAULT_BOTTOM, SIDEBAR_DEFAULT_TOP, SIDEBAR_PANELS_SLOT, SIDEBAR_SEPARATOR, STAMP_SIZE_OPTIONS, SecondClock, SegmentDrawing, ShapeDrawing, SidePanel, Signpost, TEXT_FIELDS, TEXT_FRAME_INSET, TEXT_FRAME_RISE, TEXT_SIZE_OPTIONS, TIMEFRAME_BANDS, TIMEZONES, TOPBAR_BUILTIN_IDS, TOPBAR_DEFAULT_LEFT, TOPBAR_DEFAULT_RIGHT, TextLabel, TrendLine, TwoPointLine, UnknownDrawing, VALID_FILL, applyToolDefaults, autoFontSize, beginPlotFrame, bodyItems, buildToolbar, captureToolDefaults, chartType, chartTypes, clampPanelWidth, clockCorrection, clonePlain, closedBarIndex, composeMenu, composeSidebar, contrastColor, createDrawing, dashPattern, dataUnavailableMessage, defaultToolbar, defineDrawing, deserializeDrawing, distToPolyline, distToSegment, drawingActions, drawingActionsProviderFor, drawingMenuActions, drawingMenuItems, drawingTypes, effectiveFillColor, extendEndpoints, extendRay, foldBaseModulation, getDrawingType, getNativeIndicator, handleAt, hitShapes, indicatorSettings, indicatorSettingsOpenerFor, injectChromeStyles, inputDeltas, inputVisible, invertWrite, isBuiltinDrawingType, isDataUnavailableError, isExchangeTimezone, isLineLikeSeries, isNewerBar, isSameBar, isTickTimeframe, isTransparentStrokeColor, isVariableDurationTimeframe, joinMultiValue, labelLineHeight, legendActions, legendActionsProviderFor, legendCallouts, legendCalloutsProviderFor, lineSegmentIntersection, lineValueAt, magnifierTimeframeLabel, magnifierTimeframesBelow, matchFibPreset, matchSeriesAdapter, measureLines, mobilePlacement, namedFontSize, nativeIndicatorDescriptors, nativeIndicatorEntries, nativeIndicatorEntry, nativeIndicatorTypes, nativeInstanceChannel, normalizeSettingsRow, normalizeTimezone, onDrawingTypesChange, paneScaleAt, parseColor, parseColor2, parseMultiValue, parseTickTimeframe, pinPlotCanvas, pinnedTopbarActionIds, pointInBox, pointInCircle, pointInPolygon, priceAxisItems, priceFromUnit, priceInUnit, priceOnlyState, priceStyleApplies, priceUnits, readableText, registerChartType, registerDefaultEngine, registerDrawingAction, registerDrawingGroup, registerDrawingType, registerIndicatorSettings, registerLegendAction, registerLegendCallout, registerNativeIndicator, registerRendererDefaults, registerRendererLayer, registerSeriesAdapter, registerShellDefaults, registerSidePanel, registerStatePersistence, registerSymbolRanking, registerWidgetAction, registerWidgetAttachment, rendererDefaults, rendererLayers, reportDrawingError, resetDrawingSettings, resolveEngines, resolveTimezone, resolveTopbarComposition, reviveDrawing, sameBarValues, scaleChoiceOf, scaleWrites, seriesAdapters, seriesInScale, seriesShownOn, settingsRowValueKeys, settingsRowVisible, settingsSectionOf, shapeContext, shapeFontSize, shapesBounds, shellDefaults, shownOnTimeframe, shownPriceStyle, sidePanels, stableSeriesId, statePersistenceHandlers, symbolRanking, textAngle, tickerModifierIds, timeAxisItems, timeframeBandOf, timeframeToMs, timezoneMenuRows, toolbarWithActions, topbarActionOverride, topbarHas, tzButtonLabel, tzMenuLabel, tzOffset, unregisterChartType, unregisterDefaultEngine, unregisterDrawingAction, unregisterDrawingGroup, unregisterDrawingType, unregisterIndicatorSettings, unregisterLegendAction, unregisterLegendCallout, unregisterNativeIndicator, unregisterRendererDefaults, unregisterRendererLayer, unregisterSeriesAdapter, unregisterShellDefaults, unregisterSidePanel, unregisterStatePersistence, unregisterWidgetAction, unregisterWidgetAttachment, uprightLineAngle, usableShapes, widgetActions, widgetAttachments };
+export { AnchoredVwap, ArrowMark, BORDER_FIELDS, Box, CONTEXT_MENU_BUILTIN_ORDER, Callout, CalloutBase, ClockCorrection, Comment, DEDEKIND_CURVATURE_OPTIONS, DEFAULT_DRAWING_COLOR, DEFAULT_PANEL_MAX_WIDTH, DEFAULT_PANEL_MIN_WIDTH, DEFAULT_PANEL_ORDER, DEFAULT_PANEL_WIDTH, DIRECTION_OPTIONS, DRAWING_ACTION_PREFIX, DataUnavailableError, DedekindTessellation, Drawing, DrawingController, DrawingStore, FIB_PRESETS, FILL_FIELDS, FibLevels, FibRatios, FibRetracement, FibSpiral, FixedRangeVolumeProfile, GANN_SQUARE_ARCS, GLYPH_OPTIONS, GannSquare, GlyphStamp, HarmonicPattern, INVALID_FILL, LINE_FIELDS, LINE_STYLE_OPTIONS, Liquidity, MACH_NUMBER_OPTIONS, MACH_WAVE_COUNT_OPTIONS, MAX_EMBED_DEPTH, MachFigure, Magnifier, MeasureBox, Note, OVERRIDABLE_TOPBAR_IDS, PatternDrawing, PinnedLabel, PositionTool, PriceActionZone, PriceLabel, PriceNote, RadialFib, RegressionChannel, SIDEBAR_ACTIONS_SLOT, SIDEBAR_DEFAULT_BOTTOM, SIDEBAR_DEFAULT_TOP, SIDEBAR_PANELS_SLOT, SIDEBAR_SEPARATOR, STAMP_SIZE_OPTIONS, SecondClock, SegmentDrawing, ShapeDrawing, SidePanel, Signpost, TEXT_FIELDS, TEXT_FRAME_INSET, TEXT_FRAME_RISE, TEXT_SIZE_OPTIONS, TIMEFRAME_BANDS, TIMEZONES, TOPBAR_BUILTIN_IDS, TOPBAR_DEFAULT_LEFT, TOPBAR_DEFAULT_RIGHT, TextLabel, TrendLine, TwoPointLine, UnknownDrawing, VALID_FILL, applyToolDefaults, autoFontSize, beginPlotFrame, bodyItems, buildToolbar, captureToolTemplate, chartType, chartTypes, clampPanelWidth, clockCorrection, clonePlain, closedBarIndex, composeMenu, composeSidebar, contrastColor, createDrawing, dashPattern, dataUnavailableMessage, defaultToolbar, defineDrawing, deserializeDrawing, distToPolyline, distToSegment, drawingActions, drawingActionsProviderFor, drawingMenuActions, drawingMenuItems, drawingTypes, effectiveFillColor, extendEndpoints, extendRay, foldBaseModulation, getDrawingType, getNativeIndicator, handleAt, hitShapes, indicatorSettings, indicatorSettingsOpenerFor, injectChromeStyles, inputDeltas, inputVisible, invertWrite, isBuiltinDrawingType, isDataUnavailableError, isExchangeTimezone, isLineLikeSeries, isNewerBar, isSameBar, isTickTimeframe, isTransparentStrokeColor, isVariableDurationTimeframe, joinMultiValue, labelLineHeight, legendActions, legendActionsProviderFor, legendCallouts, legendCalloutsProviderFor, lineSegmentIntersection, lineValueAt, magnifierTimeframeLabel, magnifierTimeframesBelow, matchFibPreset, matchSeriesAdapter, measureLines, mobilePlacement, namedFontSize, nativeIndicatorDescriptors, nativeIndicatorEntries, nativeIndicatorEntry, nativeIndicatorTypes, nativeInstanceChannel, normalizeSettingsRow, normalizeTimezone, onDrawingTypesChange, paneScaleAt, parseColor, parseColor2, parseMultiValue, parseTickTimeframe, pinPlotCanvas, pinnedTopbarActionIds, pointInBox, pointInCircle, pointInPolygon, priceAxisItems, priceFromUnit, priceInUnit, priceOnlyState, priceStyleApplies, priceUnits, readableText, registerChartType, registerDefaultEngine, registerDrawingAction, registerDrawingGroup, registerDrawingType, registerIndicatorSettings, registerLegendAction, registerLegendCallout, registerNativeIndicator, registerRendererDefaults, registerRendererLayer, registerSeriesAdapter, registerShellDefaults, registerSidePanel, registerStatePersistence, registerSymbolRanking, registerWidgetAction, registerWidgetAttachment, rendererDefaults, rendererLayers, reportDrawingError, resetDrawingSettings, resolveEngines, resolveTimezone, resolveTopbarComposition, reviveDrawing, sameBarValues, scaleChoiceOf, scaleWrites, seriesAdapters, seriesInScale, seriesShownOn, settingsRowValueKeys, settingsRowVisible, settingsSectionOf, shapeContext, shapeFontSize, shapesBounds, shellDefaults, shownOnTimeframe, shownPriceStyle, sidePanels, stableSeriesId, statePersistenceHandlers, symbolRanking, textAngle, tickerModifierIds, timeAxisItems, timeframeBandOf, timeframeToMs, timezoneMenuRows, toolbarWithActions, topbarActionOverride, topbarHas, tzButtonLabel, tzMenuLabel, tzOffset, unregisterChartType, unregisterDefaultEngine, unregisterDrawingAction, unregisterDrawingGroup, unregisterDrawingType, unregisterIndicatorSettings, unregisterLegendAction, unregisterLegendCallout, unregisterNativeIndicator, unregisterRendererDefaults, unregisterRendererLayer, unregisterSeriesAdapter, unregisterShellDefaults, unregisterSidePanel, unregisterStatePersistence, unregisterWidgetAction, unregisterWidgetAttachment, uprightLineAngle, usableShapes, widgetActions, widgetAttachments };

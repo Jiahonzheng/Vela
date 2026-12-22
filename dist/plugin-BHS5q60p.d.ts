@@ -1,9 +1,9 @@
-import { M as MessageLike, i as MessageDescriptor, a as MessageArgs, L as LocalePack, b as LocalizationOptions, T as Translator } from './types-BHpzcb34.js';
-import { aN as FreeAxis, au as DrawingPoint, bN as ShapeBar, aC as DrawingStyle, aE as DrawingText, bK as SettingsField, bQ as ShapeContext, aA as DrawingShape, al as DrawingData, bu as Projector, aw as DrawingReadoutRow, bZ as SnapTarget, g as Drawing, h as SerializedDrawing, ao as DrawingHost, an as DrawingHit, bL as SettingsSchema, X as DrawingTypeKey, a1 as AnchorSlot, bC as SegmentGeometry, O as OHLCV, n as SymbolFacts, D as DataProvider, S as SymbolInfo, B as BarRange, U as Unsubscribe, bE as SeriesKind, e as VelaTheme, aW as InputSchema, I as InputValue, m as IndicatorStatus, b as VisibleRange } from './DataProvider-3jXkEp8_.js';
-import { h as DataControl, a as SidebarComposition, a2 as NativeIndicatorOutput } from './contributions-BPgkZ0Bn.js';
-import './side-panel-xfyl4Qih.js';
+import { M as MessageLike, i as MessageDescriptor, a as MessageArgs, L as LocalePack, b as LocalizationOptions, T as Translator } from './types-BSe6-I5w.js';
+import { aP as FreeAxis, aw as DrawingPoint, bT as ShapeBar, aE as DrawingStyle, aG as DrawingText, bQ as SettingsField, bW as ShapeContext, aC as DrawingShape, an as DrawingData, bA as Projector, ay as DrawingReadoutRow, c3 as SnapTarget, h as Drawing, i as SerializedDrawing, aq as DrawingHost, ap as DrawingHit, bR as SettingsSchema, Z as DrawingTypeKey, a3 as AnchorSlot, bI as SegmentGeometry, O as OHLCV, o as SymbolFacts, D as DataProvider, S as SymbolInfo, B as BarRange, U as Unsubscribe, bK as SeriesKind, f as VelaTheme, a$ as InputSchema, d as InputValue, n as IndicatorStatus, c as VisibleRange } from './DataProvider-CMvi4KEd.js';
+import { h as DataControl, a as SidebarComposition, a3 as NativeIndicatorOutput } from './contributions-COUbUGAD.js';
+import './side-panel-MxJ6-jPu.js';
 import '@luxalgo/vela-ui/icons';
-import './keymap-E0Za7O4w.js';
+import './keymap-CqBHx0uQ.js';
 import '@luxalgo/vela-ui/palette';
 
 /** Values a message interpolates. */
@@ -813,6 +813,18 @@ declare function handleAt(px: number, py: number, handles: ReadonlyArray<readonl
 declare function extendRay(x1: number, y1: number, x2: number, y2: number, extend: 'none' | 'left' | 'right' | 'both', width: number, height: number): [number, number, number, number];
 
 /**
+ * A market's best bid and ask, as a host's live feed gives them: what the chart's bid and
+ * ask labels (`bidAskLabels`) and lines (`bidAskLines`) draw. Hand it to the renderer as the
+ * `quote` feature on every change — `chart.renderer.set('quote', { bid, ask })` — and `null`
+ * when the feed has none (it stops, the market switches, a replay starts). Either side may be
+ * missing on its own; a side that isn't a finite number is left off.
+ */
+interface Quote {
+    bid?: number | null;
+    ask?: number | null;
+}
+
+/**
  * The authoritative, user-controlled pan/zoom state of the time axis.
  *
  * - `barSpacing`: pixels between adjacent bar centers (the zoom level).
@@ -1532,6 +1544,13 @@ interface RendererLayerInstance {
     mount(canvas: HTMLCanvasElement): void;
     /** Paint one frame. Always clear/redraw your own canvas — the renderer never clears it for you. */
     render(args: RendererLayerArgs): void;
+    /**
+     * Optional fast-path check called before `render`. Return `false` when this layer has
+     * nothing to show on the current frame: the renderer skips `render`, `modulateBase`, and
+     * `animating`, and releases the canvas backing store until a later frame returns `true`.
+     * Omit this method if the layer performs cleanup or DOM updates on empty frames.
+     */
+    hasContent?(args: RendererLayerArgs): boolean;
     /** Return true while the layer needs CONTINUOUS frames (a pulse/fade) — keeps the animator alive. */
     animating?(): boolean;
     /**
@@ -1565,9 +1584,9 @@ interface RendererLayerDefinition {
     /** Repaint this layer when the pointer moves (hover hit-testing UIs). Off by default:
      *  pointer moves normally repaint only the crosshair overlay, not the layers. */
     repaintOnCursor?: boolean;
-    /** Instance factory — called once per mounted renderer, plus once per mounted instance
-     *  of a `multiInstance` native indicator whose type equals this id (each instance paints
-     *  through its own layer instance and canvas, fed by its own channel). */
+    /** Instance factory — called once per mounted renderer (skipped for pure `multiInstance`
+     *  native indicator types, whose instances each receive their own channel), plus once
+     *  per mounted instance of a `multiInstance` native indicator whose type equals this id. */
     create(): RendererLayerInstance;
 }
 /** Register (or replace) a renderer layer. Renderers mounted AFTER registration pick it up. */
@@ -1996,4 +2015,4 @@ declare function paletteStops(palette: HeatmapPalette): HeatmapColorStop[];
  */
 declare function buildLut(palette: HeatmapPalette, reverse?: boolean): Uint8Array;
 
-export { type RendererLayerDefinition as $, type AnchorSpec as A, type BarTransform as B, CalloutBase as C, type DrawingDefinition as D, type HeatmapHistogram as E, type FibEntryLine as F, GlyphStamp as G, HEATMAP_PALETTES as H, type HeatmapMark as I, type HeatmapPalette as J, type HeatmapPaletteName as K, type HeatmapRows as L, type HeatmapScale as M, type HeatmapSource as N, type HeatmapSourceContext as O, type HeatmapTransform as P, type HeatmapView as Q, type IdentifiableKind as R, type SettingsSelectOption as S, type MessageValues as T, type NormalizedSettingsRow as U, PatternDrawing as V, PinnedLabel as W, type PlacementStep as X, RadialFib as Y, type RatioBand as Z, type RendererLayerArgs as _, type BarsChange as a, tickerModifierIds as a$, type RendererLayerInstance as a0, SegmentDrawing as a1, type SeriesAdapter as a2, type SeriesAdapterContext as a3, type SeriesDataEngine as a4, type SeriesDataEngineHost as a5, type SettingsInlineControl as a6, type SettingsRowCondition as a7, type SettingsRowDescriptor as a8, type SettingsRowInlineNumber as a9, isTickTimeframe as aA, isVariableDurationTimeframe as aB, msg as aC, normalizeSettingsRow as aD, onDrawingTypesChange as aE, parseTickTimeframe as aF, pointInBox as aG, pointInCircle as aH, pointInPolygon as aI, priceStyleApplies as aJ, registerChartType as aK, registerDrawingGroup as aL, registerDrawingType as aM, registerLocale as aN, registerRendererDefaults as aO, registerRendererLayer as aP, registerSeriesAdapter as aQ, registerShellDefaults as aR, registeredLocales as aS, rendererDefaults as aT, rendererLayers as aU, reviveDrawing as aV, seriesAdapters as aW, settingsRowValueKeys as aX, shellDefaults as aY, shownPriceStyle as aZ, stableSeriesId as a_, type SettingsRowSwatch as aa, type SettingsRowValueKey as ab, type SettingsRowWhen as ac, type SettingsRowWidth as ad, type SettingsValueRow as ae, ShapeDrawing as af, type ShapeHandle as ag, type ShellDefaults as ah, TwoPointLine as ai, UnknownDrawing as aj, chartType as ak, chartTypes as al, createDrawing as am, createTranslator as an, defineDrawing as ao, defineHeatmap as ap, deserializeDrawing as aq, distToPolyline as ar, distToSegment as as, drawingTypes as at, extendRay as au, getDrawingType as av, handleAt as aw, buildLut as ax, paletteStops as ay, isBuiltinDrawingType as az, type BasePaintingModulation as b, timeframeToMs as b0, unregisterChartType as b1, unregisterDrawingGroup as b2, unregisterDrawingType as b3, unregisterRendererDefaults as b4, unregisterRendererLayer as b5, unregisterSeriesAdapter as b6, unregisterShellDefaults as b7, withValues as b8, type ChartTypeDefinition as c, type ChartTypeSettingsInstance as d, type ChartTypeSettingsSection as e, type ChartTypeSettingsSubsection as f, type ComputeContext as g, type DrawingGroupMeta as h, type DrawingTypeMeta as i, type FibLevel as j, FibLevels as k, FibRatios as l, HarmonicPattern as m, type HarmonicRanges as n, type HeatmapAggregate as o, type HeatmapBucket as p, type HeatmapCell as q, type HeatmapChange as r, type HeatmapColorStop as s, type HeatmapColumn as t, type HeatmapColumnData as u, type HeatmapContours as v, type HeatmapCorner as w, type HeatmapDefinition as x, HeatmapGrid as y, type HeatmapGridOptions as z };
+export { type RendererLayerArgs as $, type AnchorSpec as A, type BarTransform as B, CalloutBase as C, type DrawingDefinition as D, type HeatmapHistogram as E, type FibEntryLine as F, GlyphStamp as G, HEATMAP_PALETTES as H, type HeatmapMark as I, type HeatmapPalette as J, type HeatmapPaletteName as K, type HeatmapRows as L, type HeatmapScale as M, type HeatmapSource as N, type HeatmapSourceContext as O, type HeatmapTransform as P, type HeatmapView as Q, type IdentifiableKind as R, type SettingsSelectOption as S, type MessageValues as T, type NormalizedSettingsRow as U, PatternDrawing as V, PinnedLabel as W, type PlacementStep as X, type Quote as Y, RadialFib as Z, type RatioBand as _, type BarsChange as a, stableSeriesId as a$, type RendererLayerDefinition as a0, type RendererLayerInstance as a1, SegmentDrawing as a2, type SeriesAdapter as a3, type SeriesAdapterContext as a4, type SeriesDataEngine as a5, type SeriesDataEngineHost as a6, type SettingsInlineControl as a7, type SettingsRowCondition as a8, type SettingsRowDescriptor as a9, isBuiltinDrawingType as aA, isTickTimeframe as aB, isVariableDurationTimeframe as aC, msg as aD, normalizeSettingsRow as aE, onDrawingTypesChange as aF, parseTickTimeframe as aG, pointInBox as aH, pointInCircle as aI, pointInPolygon as aJ, priceStyleApplies as aK, registerChartType as aL, registerDrawingGroup as aM, registerDrawingType as aN, registerLocale as aO, registerRendererDefaults as aP, registerRendererLayer as aQ, registerSeriesAdapter as aR, registerShellDefaults as aS, registeredLocales as aT, rendererDefaults as aU, rendererLayers as aV, reviveDrawing as aW, seriesAdapters as aX, settingsRowValueKeys as aY, shellDefaults as aZ, shownPriceStyle as a_, type SettingsRowInlineNumber as aa, type SettingsRowSwatch as ab, type SettingsRowValueKey as ac, type SettingsRowWhen as ad, type SettingsRowWidth as ae, type SettingsValueRow as af, ShapeDrawing as ag, type ShapeHandle as ah, type ShellDefaults as ai, TwoPointLine as aj, UnknownDrawing as ak, chartType as al, chartTypes as am, createDrawing as an, createTranslator as ao, defineDrawing as ap, defineHeatmap as aq, deserializeDrawing as ar, distToPolyline as as, distToSegment as at, drawingTypes as au, extendRay as av, getDrawingType as aw, handleAt as ax, buildLut as ay, paletteStops as az, type BasePaintingModulation as b, tickerModifierIds as b0, timeframeToMs as b1, unregisterChartType as b2, unregisterDrawingGroup as b3, unregisterDrawingType as b4, unregisterRendererDefaults as b5, unregisterRendererLayer as b6, unregisterSeriesAdapter as b7, unregisterShellDefaults as b8, withValues as b9, type ChartTypeDefinition as c, type ChartTypeSettingsInstance as d, type ChartTypeSettingsSection as e, type ChartTypeSettingsSubsection as f, type ComputeContext as g, type DrawingGroupMeta as h, type DrawingTypeMeta as i, type FibLevel as j, FibLevels as k, FibRatios as l, HarmonicPattern as m, type HarmonicRanges as n, type HeatmapAggregate as o, type HeatmapBucket as p, type HeatmapCell as q, type HeatmapChange as r, type HeatmapColorStop as s, type HeatmapColumn as t, type HeatmapColumnData as u, type HeatmapContours as v, type HeatmapCorner as w, type HeatmapDefinition as x, HeatmapGrid as y, type HeatmapGridOptions as z };

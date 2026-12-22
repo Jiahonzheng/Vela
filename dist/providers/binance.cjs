@@ -17,7 +17,7 @@ var SPOT_BASE_US = "https://api.binance.us/api/v3";
 var FUTURES_BASE = "https://fapi.binance.com/fapi/v1";
 var SPOT_WS = "wss://stream.binance.com:9443";
 var SPOT_WS_US = "wss://stream.binance.us:9443";
-var FUTURES_WS = "wss://fstream.binance.com";
+var FUTURES_WS = "wss://fstream.binance.com/market";
 var STREAM_STALL_MS = 15e3;
 var FUTURES_INFO_TTL_MS = 10 * 6e4;
 var STREAM_RECONNECT_MS = 2e3;
@@ -334,7 +334,7 @@ var BinanceProvider = class {
   }
   async listFutures() {
     const data = await this.futuresExchangeInfo();
-    return (data.symbols ?? []).filter((s) => s.contractType === "PERPETUAL" && s.status === "TRADING").map((s) => ({ ticker: `${s.symbol}.P`, description: `${s.baseAsset} / ${s.quoteAsset} Perpetual`, type: "futures" }));
+    return (data.symbols ?? []).filter((s) => (s.contractType === "PERPETUAL" || s.contractType === "TRADIFI_PERPETUAL") && s.status === "TRADING").map((s) => ({ ticker: `${s.symbol}.P`, description: `${s.baseAsset} / ${s.quoteAsset} Perpetual`, type: "futures" }));
   }
   /** Fetch klines, paginating past Binance's 1000-row cap. */
   async fetchKlines(base, symbol, interval, range) {

@@ -1,4 +1,4 @@
-import { M as MessageLike, T as Translator, m as TextDirection, b as LocalizationOptions } from './types-BHpzcb34.cjs';
+import { M as MessageLike, T as Translator, m as TextDirection, b as LocalizationOptions } from './types-BSe6-I5w.js';
 import { ThemeSettings, UiTheme } from '@luxalgo/vela-ui/theme';
 
 /**
@@ -1106,6 +1106,9 @@ interface DrawingStyle {
     extendLeft?: boolean;
     /** Run the line past its second anchor to the chart edge (trend line). */
     extendRight?: boolean;
+    /** Keep the drawing's prices on the price scale (its highest and lowest points). Absent:
+     *  the drawing type's own default (on for horizontal lines and rays, off otherwise). */
+    priceLabels?: boolean;
 }
 /** A drawing's editable text/annotation block. */
 interface DrawingText {
@@ -1604,6 +1607,13 @@ declare abstract class Drawing {
      */
     placementMode(): 'click' | 'drag' | 'freehand';
     /**
+     * Whether the drawing paints at its full strength while it is being placed, instead of the
+     * fainter preview an anchor-placed tool shows until its last point is in. A stroke captured
+     * as you drag is the drawing itself appearing under the pointer: faded, it would jump to its
+     * real color on release. Default: the tools placed by freehand capture.
+     */
+    placesAtFullStrength(): boolean;
+    /**
      * Hook run once after interactive placement finishes, before the `create` intent —
      * lets a type finalize its anchors against the live projector (e.g. a position deriving
      * its stop/target/width in pixel space so a bare click drops a default-sized box).
@@ -1692,6 +1702,18 @@ declare abstract class Drawing {
         min: number;
         max: number;
     } | null;
+    /**
+     * The prices this drawing can show on the price scale: its highest and its lowest point
+     * (one price when they are the same), highest first. Empty for a drawing with no price of
+     * its own (a vertical line) and for one whose text is the drawing (a note, a callout).
+     */
+    priceLabelPrices(): number[];
+    /** Whether the drawing shows its prices on the price scale: its own setting, or its
+     *  type's default while it has none. */
+    showsPriceLabels(): boolean;
+    /** Whether a drawing of this type shows its prices on the price scale before its own
+     *  setting is changed. Off; a level line turns it on. */
+    protected priceLabelsByDefault(): boolean;
     /**
      * Time span (epoch ms) the drawing occupies, for visible-range culling. Default
      * is the anchor extent; a full-width drawing (e.g. a horizontal line) overrides
@@ -1810,14 +1832,20 @@ declare function buildToolbar(option: DrawingsOption | undefined, i18n?: Transla
  * from the last drawing of the type the user styled: its style, its text styling (never the
  * words themselves) and its per-type settings (`props`: fib levels, position sizing, profile
  * rows…). Geometry, lock, visibility and depth are per-drawing and never carried over.
+ *
+ * A saved style ({@link DrawingToolTemplate}) uses the same shape and also keeps the words
+ * (`text.value`): a style saved from a labelled drawing puts its label on the drawing it is
+ * applied to.
  */
 interface DrawingToolDefaults {
     style?: Partial<DrawingStyle>;
-    text?: Partial<Omit<DrawingText, 'value'>>;
+    /** Text styling. `value` (the words) is only ever set in a saved style. */
+    text?: Partial<DrawingText>;
     props?: Record<string, unknown>;
 }
 /** A named, saved look for one tool (a "style"): applied, it sets the same settings a
- *  remembered default does — style, text styling and per-type settings. */
+ *  remembered default does — style, text styling and per-type settings — plus the words of
+ *  the drawing it was saved from, when it had any. */
 interface DrawingToolTemplate {
     /** The style's name: its identity among the tool's styles. */
     name: string;
@@ -1851,6 +1879,15 @@ type DrawingIntent = {
  | {
     kind: 'draft';
     doc: SerializedDrawing | null;
+}
+/** A drag of drawings already in the store is in progress: their current shapes, at most
+ *  once per frame and only when one changed; `null` once the drag ends (released, after
+ *  its `edit`/`edit-many`, or cancelled). A drag that moves copies (Ctrl/Cmd) reports
+ *  nothing: its sources stay put. No store mutation — the core only re-emits it
+ *  (`drawing:dragging`) so a multi-chart host can mirror the drag live. Optional. */
+ | {
+    kind: 'drag';
+    docs: SerializedDrawing[] | null;
 } | {
     kind: 'create';
     doc: SerializedDrawing;
@@ -2001,6 +2038,12 @@ interface IDrawingsRendererPort {
      *  store drawing: no selection, no hit-testing, no persistence. Optional — a
      *  renderer without it simply never previews remote placements. */
     setExternalGhost?(doc: SerializedDrawing | null): void;
+    /** Display store drawings in another chart's drag shapes: each doc replaces, on screen
+     *  only, the drawing with its `id` (an id this chart does not hold is ignored); `null`
+     *  or `[]` puts every one back. The next `syncDrawings` wins over all of them. Never a
+     *  store change: nothing reaches the history or the intents. Optional — a renderer
+     *  without it simply never previews remote drags. */
+    setExternalDrag?(docs: readonly SerializedDrawing[] | null): void;
     /**
      * The pane's SERIES stack in z terms, for renderers whose drawings share one draw-order
      * space with the series (`drawingDepth`): the extremes ("bring to front" beats `front`,
@@ -2140,6 +2183,76 @@ interface MarkClickEvent {
     time: Millis;
     /** The cluster's group, when its marks belong to one. */
     group?: string;
+}
+
+/**
+ * Saved settings for indicators: named templates per indicator, and the settings a freshly
+ * added copy of that indicator starts from (its "default"). Plain JSON — persist it as is.
+ *
+ * Settings are filed under an indicator KEY: `native:<type>` for a native indicator, and
+ * `script:<language>:<title>` for a script (the title it declares), so a script's templates
+ * follow it to every chart and survive edits to its code.
+ */
+/** One indicator's settings: every input's value, and the declaration props that differ
+ *  from the script's own. */
+interface IndicatorPresetValues {
+    inputs: Record<string, InputValue>;
+    props?: Record<string, InputValue>;
+}
+/** Settings saved under a name (a "template"). */
+interface IndicatorPreset extends IndicatorPresetValues {
+    /** The template's name: its identity among the indicator's templates (case-insensitive). */
+    name: string;
+}
+/** What is saved for one indicator. */
+interface IndicatorPresetEntry {
+    templates?: IndicatorPreset[];
+    /** The settings a freshly added copy starts from. Absent ⇒ the indicator's own. */
+    default?: IndicatorPresetValues;
+}
+/** Everything saved, by indicator key. */
+type IndicatorPresetsState = Record<string, IndicatorPresetEntry>;
+/** The key a native indicator's settings are filed under. */
+declare function nativePresetKey(type: string): string;
+/** The key a script's settings are filed under: its language and the title it declares. */
+declare function scriptPresetKey(language: string, title: string): string | null;
+/** Coerce an untrusted document into saved settings: bad keys, entries and values are dropped. */
+declare function sanitizeIndicatorPresets(raw: unknown): IndicatorPresetsState;
+/**
+ * The chart's saved indicator settings. Every change calls `onChange` with the indicator's
+ * key; {@link replace} reports every key it changed.
+ */
+declare class IndicatorPresetStore {
+    private readonly onChange;
+    private state;
+    constructor(onChange: (key: string) => void);
+    /** Everything saved (a copy). */
+    get(): IndicatorPresetsState;
+    /** Replace everything saved (restoring persisted settings). Malformed entries are dropped;
+     *  an unchanged set is a no-op and reports nothing. */
+    replace(raw: unknown): void;
+    /** An indicator's templates, in the order they were first saved. */
+    templates(key: string): IndicatorPreset[];
+    /** The settings a freshly added copy of the indicator starts from; null when it has none. */
+    defaultOf(key: string): IndicatorPresetValues | null;
+    /** Save settings under a name. A template with the same name (any case) is replaced in its
+     *  place, taking the new spelling; otherwise the template is added at the end. */
+    saveTemplate(key: string, name: string, values: IndicatorPresetValues): void;
+    /** Delete a template by name (any case). */
+    removeTemplate(key: string, name: string): void;
+    /** Set (or with null, clear) the settings a freshly added copy starts from. */
+    setDefault(key: string, values: IndicatorPresetValues | null): void;
+    private write;
+}
+/** What the settings dialog's Templates menu reads and writes (the chart's
+ *  `indicatorPresets` control is one). */
+interface IndicatorPresetsUi {
+    keyOf(id: string): string | null;
+    templates(key: string): IndicatorPreset[];
+    defaultOf(key: string): IndicatorPresetValues | null;
+    saveTemplate(key: string, name: string, values: IndicatorPresetValues): unknown;
+    removeTemplate(key: string, name: string): unknown;
+    setDefault(key: string, values: IndicatorPresetValues | null): unknown;
 }
 
 /** The language and direction attributes of a renderer's root element (`null` = unset). */
@@ -2405,6 +2518,15 @@ interface IChartRenderer {
      */
     setLocalization?(i18n: Translator, root: RendererRootAttributes): void;
     resize(): void;
+    /**
+     * Suspend (`true`) or resume (`false`) rendering surfaces and frame scheduling.
+     * When suspended, the renderer shrinks its canvas backing stores to minimal dimensions
+     * (releasing GPU and bitmap memory) and pauses scheduled paints; resuming restores
+     * backing stores and repaints. Optional.
+     */
+    setSuspended?(on: boolean): void;
+    /** Whether rendering is currently suspended via {@link setSuspended}. Optional. */
+    isSuspended?(): boolean;
     destroy(): void;
     /**
      * Replace all price bars. By default re-frames the view (a fresh series). Pass
@@ -2489,9 +2611,11 @@ interface IChartRenderer {
     }): void;
     /** Set the top-to-bottom pane display order (an array of pane ids). */
     orderPanes?(orderedIds: string[]): void;
-    /** Collapse a pane to a thin strip (legend + expand button) or restore it. */
+    /** Collapse a pane to a thin strip (legend + expand button) or restore it. Collapsing the
+     *  maximized pane restores the split first — a pane is never collapsed and maximized at once. */
     setPaneCollapsed?(paneId: string, collapsed: boolean): void;
-    /** Maximize one pane to fill the plot, or restore the previous split (`null`). */
+    /** Maximize one pane to fill the plot, or restore the previous split (`null`). Maximizing a
+     *  collapsed pane expands it first. */
     setPaneMaximized?(paneId: string | null): void;
     /**
      * Set a pane's height weight: panes share the plot height in proportion to their weights
@@ -2576,6 +2700,13 @@ interface IChartRenderer {
      * always opens its own dialog.
      */
     setIndicatorSettingsOpener?(opener: ((indicatorId: string) => boolean) | null): void;
+    /**
+     * Hand the settings dialog the chart's saved indicator settings (`chart.indicatorPresets`):
+     * with them, its footer offers a Templates menu (saved templates, Save as template…, Set as
+     * default, Reset settings) in place of the plain reset button. The chart calls this once.
+     * Optional — a renderer without it keeps its reset button.
+     */
+    setIndicatorPresets?(presets: IndicatorPresetsUi | null): void;
     /**
      * Hide (`false`) or show (`true`) a mounted indicator's visuals while keeping its legend row
      * (marked hidden). Optional — a renderer that can't suppress an indicator omits it (and the
@@ -2669,9 +2800,8 @@ interface IChartRenderer {
      */
     applyConfig?(config: unknown): void;
     /**
-     * The renderer's cosmetic config changed via {@link applyConfig} — the in-chart
-     * settings dialog commits through it, so this is how host chrome mirroring a config
-     * value (a bottom-bar timezone, a persisted template) learns about in-chart edits.
+     * The renderer's cosmetic config changed, for example via {@link applyConfig}
+     * or a price-axis control. Host chrome and persistence can follow in-chart edits.
      * Re-pull {@link getConfig} / `readFeature` for the new values. Optional — paired
      * with `applyConfig`.
      */
@@ -2758,6 +2888,20 @@ type ProviderName = string;
  * continuous markets like crypto.
  */
 type MarketSession = 'regular' | 'extended' | 'all';
+/**
+ * History loading policy for {@link MarketConfig.history}.
+ * - `'eager'` (default): loads up to `bars` upfront (in background chunks for deep requests).
+ * - `'paged'`: treats `bars` as the maximum cap, loads `pageBars` initially, and loads older
+ *   pages on demand as the user pans near the oldest loaded bar.
+ */
+interface MarketHistoryConfig {
+    mode: 'eager' | 'paged';
+    /** Bars loaded initially and per page in `'paged'` mode. Default 2000. */
+    pageBars?: number;
+    /** Trigger the next page when the visible left edge is within this many bars of the
+     *  oldest loaded bar. Default 50. */
+    edgeBars?: number;
+}
 /** How the chart obtains its candles. */
 interface MarketConfig {
     /** The market's symbol. A bare ticker (`'BTCUSDT'`) resolves against the registered
@@ -2769,6 +2913,9 @@ interface MarketConfig {
     /** Trading session to show ({@link MarketSession}). Absent = the provider's default
      *  (`regular` on session markets); continuous markets ignore it entirely. */
     session?: MarketSession;
+    /** History loading policy: `'eager'` (default) or `'paged'` (load on demand as the user
+     *  pans toward older bars, capped at `bars`). */
+    history?: MarketHistoryConfig;
     /**
      * The window to frame on the FIRST paint — a preset name (`'1D'`, `'YTD'`, …) or an
      * explicit `{from, to}`. Set it when the initial view is known up front (a range
@@ -2794,6 +2941,8 @@ interface MarketSwitch {
     bars?: number;
     /** Switch the shown trading session (reloads like a timeframe change). */
     session?: MarketSession;
+    /** Update the history loading policy (takes effect on the switched load or subsequent paging). */
+    history?: MarketHistoryConfig;
     data?: OHLCV[];
     visibleRange?: VisibleRangePreset | VisibleRange;
     /** Force a full in-place reload even when symbol/timeframe/session strings did not
@@ -2847,6 +2996,9 @@ interface VelaOptions extends MarketConfig, LocalizationOptions {
     /** A built-in or registered theme by id, the chart's seven colors and font (with `ui`
      *  settings), or a whole theme from `createTheme`. */
     theme?: ThemeId | VelaTheme | UiTheme;
+    /** The container's height, set once at creation: a number is pixels, a string any CSS
+     *  length (`'60vh'`). Omit it to size the container from your own CSS; either way the
+     *  container needs a height, or the chart has none. */
     height?: number | string;
     /** Rendering backend as a renderer **class** that Vela instantiates (with the
      *  resolved display options). Omit for the built-in native renderer (default); for
@@ -2906,6 +3058,14 @@ interface VelaOptions extends MarketConfig, LocalizationOptions {
      *  time and price together (`true` / `'drag'`, `'alt'`, `'shift'`, `'mod'`, or a custom
      *  predicate; `false` by default). Seeds the runtime `freePan` feature and `priceScale.freePan`. */
     freePan?: FreePanTrigger;
+    /** Cap the effective device pixel ratio used for canvas backing stores (and workspace
+     *  layout screenshots), leaving the CSS layout size unchanged. Positive finite number;
+     *  absent = uncapped (`window.devicePixelRatio || 1`). Native renderer only. */
+    maxDevicePixelRatio?: number;
+    /** WebGL2 hardware MSAA policy (native renderer). Default `false` (analytic shader
+     *  anti-aliasing without MSAA buffer overhead). `'auto'` enables MSAA only when the
+     *  effective DPR is below 2; `true` requests MSAA at all DPRs. */
+    webglAntialias?: WebGLAntialias;
 }
 /** Pointer press state handed to a custom {@link FreePanTrigger} predicate. */
 interface FreePanEvent {
@@ -3028,6 +3188,8 @@ interface IntroAnimation {
 }
 /** Native geometry-layer backend selection. */
 type NativeBackend = 'auto' | 'canvas2d' | 'webgl2';
+/** WebGL2 hardware MSAA policy: `false` (default, analytic shader AA), `'auto'` (off at DPR ≥ 2), or `true`. */
+type WebGLAntialias = 'auto' | boolean;
 /** How the base price series is drawn on the price pane (native renderer).
  *  A plugin chart type (registered via `vela/plugin`) adds its own id to this union
  *  volume-at-price (plus a right-edge visible-range profile); it needs the
@@ -3061,6 +3223,10 @@ interface RendererDisplayOptions {
     priceAxisTicks?: PriceAxisTicksFn | null;
     /** Free panning (`VelaOptions.freePan`); absent = off. */
     freePan?: FreePanTrigger;
+    /** Effective device pixel ratio cap (`VelaOptions.maxDevicePixelRatio`); absent/null = uncapped. */
+    maxDevicePixelRatio?: number | null;
+    /** WebGL2 hardware MSAA policy (`VelaOptions.webglAntialias`); absent = `false`. */
+    webglAntialias?: WebGLAntialias;
 }
 /**
  * Where to move an indicator (via `handle.moveTo(...)`):
@@ -3123,6 +3289,12 @@ interface AddIndicatorOptions {
     pane?: 'price' | 'new';
     /** Display title override. */
     title?: string;
+    /**
+     * Start from the user's saved default for this script (`chart.indicatorPresets`), under
+     * any explicit `inputs`/`props`. Pass it when the user adds a NEW copy of an indicator;
+     * leave it out when putting back one a saved chart describes, whose values are its own.
+     */
+    presetDefault?: boolean;
 }
 
 /**
@@ -3280,6 +3452,11 @@ interface MarketDataFeed {
         symbol: string;
         providers: string[];
     }) => void): Unsubscribe;
+    /**
+     * Warm the feed's cache with the initial head chunk for `cfg` without switching the active
+     * chart or evicting the active symbol's cached bars. Optional — feeds without caching omit it.
+     */
+    prefetch?(cfg: MarketConfig): Promise<void>;
     /** Release feed-owned resources (parked waits, timers). Absent ≡ nothing to release. */
     destroy?(): void;
 }
@@ -3450,4 +3627,4 @@ interface DataProvider {
     capabilitiesFor?(ticker: string): ProviderCapabilities;
 }
 
-export { type MarketSnapshot as $, type AxisLongPressEvent as A, type BarRange as B, type CrosshairEvent as C, type DataProvider as D, type MarkGroup as E, type MarkClickEvent as F, type VisibleRangeOptions as G, type DataWindowReadout as H, type InputValue as I, type IDrawingsRendererPort as J, type Millis as K, type LineStyle as L, type MarketSession as M, type NativeBackend as N, type OHLCV as O, type ProviderInfo as P, type SnapMode as Q, type RendererCapabilities as R, type SymbolInfo as S, type ThemeId as T, type Unsubscribe as U, type VisibleRangePreset as V, type WallClock as W, type DrawingTypeKey as X, type ToolbarDefinition as Y, type ProviderCapabilities as Z, type MarketConfig as _, type SymbolDescriptor as a, type IntroStyle as a$, type AddIndicatorOptions as a0, type AnchorSlot as a1, type AnimationConfig as a2, BORDER_FIELDS as a3, type Background as a4, type BandShape as a5, type BoxFontFamily as a6, type BoxHAlign as a7, type BoxTextSize as a8, type BoxVAlign as a9, type DrawingShape as aA, type DrawingSnapSource as aB, type DrawingStyle as aC, type DrawingTable as aD, type DrawingText as aE, type DrawingXLoc as aF, type DrawingsOption as aG, type EllipseShape as aH, type EmbeddedShape as aI, FILL_FIELDS as aJ, type FieldKind as aK, type Fill as aL, type FillGradientStop as aM, type FreeAxis as aN, type FreePanEvent as aO, type FreePanTrigger as aP, type ImageShape as aQ, type IndicatorMeta as aR, type InputCondition as aS, type InputDisplay as aT, type InputGroupHelp as aU, type InputMultiple as aV, type InputSchema as aW, type InputType as aX, type InputWhen as aY, type IntroAnimation as aZ, type IntroConfig as a_, type BuiltinDrawingType as aa, type CandleBarColor as ab, type CandleSeries as ac, type CandleStyle as ad, ClockCorrection as ae, type CurveShape as af, type DataWindowGroup as ag, type DataWindowOHLC as ah, type DataWindowRow as ai, type DirtyRange as aj, type DrawingBox as ak, type DrawingData as al, type DrawingExtend as am, type DrawingHit as an, type DrawingHost as ao, type DrawingIntent as ap, type DrawingLabel as aq, type DrawingLine as ar, type DrawingLinefill as as, type DrawingMode as at, type DrawingPoint as au, type DrawingPolyline as av, type DrawingReadoutRow as aw, type DrawingSeriesBar as ax, type DrawingSeriesGateway as ay, type DrawingSeriesState as az, type VisibleRange as b, type TableCell as b$, LINE_FIELDS as b0, type LabelStyle as b1, type LabelYLoc as b2, type LineLikeKind as b3, type LineLikeSeries as b4, type LineLikeStyle as b5, type LineShape as b6, type MarkContent as b7, type MarkContentSource as b8, type MarkGlyph as b9, type SchemaPatch as bA, SecondClock as bB, type SegmentGeometry as bC, type SeriesDisplay as bD, type SeriesKind as bE, type SeriesPoint as bF, type SeriesSpec as bG, type SeriesSurface as bH, type SeriesValueDelta as bI, type ServerTimeSource as bJ, type SettingsField as bK, type SettingsSchema as bL, type SettingsVisibilityPolicy as bM, type ShapeBar as bN, type ShapeColor as bO, type ShapeCommon as bP, type ShapeContext as bQ, type ShapeDash as bR, type ShapeFill as bS, type ShapeGradient as bT, type ShapeHatch as bU, type ShapePoint as bV, type ShapeStroke as bW, type ShapeTheme as bX, type ShapeView as bY, type SnapTarget as bZ, TEXT_FIELDS as b_, type MarkPanelItem as ba, type MarkShape as bb, type MarkerGlyph as bc, type MarkerPoint as bd, type MarkerSeries as be, type MarkerShape as bf, type MarketSwitch as bg, type PaneAxis as bh, type PaneAxisBand as bi, type PaneHint as bj, type PaneKind as bk, type PathCommand as bl, type PathShape as bm, type PolylinePoint as bn, type PriceAxisOptions as bo, type PriceAxisTick as bp, type PriceAxisTickContext as bq, type PriceAxisTicksFn as br, type PriceLine as bs, type PriceSteps as bt, type Projector as bu, type ProviderName as bv, type RectShape as bw, type RendererConstructor as bx, type RowsShape as by, type Scene as bz, type VelaOptions as c, type TableMerge as c0, type TablePosition as c1, type TagShape as c2, type TextShape as c3, type ThemeName as c4, type ToolbarGroupConfig as c5, type TradeExecution as c6, type ValuePatch as c7, buildToolbar as c8, clockCorrection as c9, defaultToolbar as ca, hitShapes as cb, inputDeltas as cc, inputVisible as cd, isNewerBar as ce, isSameBar as cf, lineValueAt as cg, seriesInScale as ch, seriesShownOn as ci, shapeContext as cj, shapesBounds as ck, usableShapes as cl, type PaneInfo as cm, type DrawingToolDefaults as cn, type DrawingToolTemplate as co, type MarketDataFeed as d, type VelaTheme as e, type SymbolPickerFn as f, Drawing as g, type SerializedDrawing as h, type PriceStyle as i, type IChartRenderer as j, type RendererDisplayOptions as k, type IndicatorRenderHandle as l, type IndicatorStatus as m, type SymbolFacts as n, type RendererRootAttributes as o, type Pane as p, type PaneAction as q, type MoveTarget as r, type IndicatorModel as s, type ScenePatch as t, type LegendActionView as u, type DrawingActionView as v, type LegendCalloutView as w, type InputChangeEvent as x, type ClickEvent as y, type TimelineMark as z };
+export { type ProviderCapabilities as $, type ClickEvent as A, type BarRange as B, type CrosshairEvent as C, type DataProvider as D, type AxisLongPressEvent as E, type TimelineMark as F, type MarkGroup as G, type MarkClickEvent as H, type IndicatorPresetsState as I, type VisibleRangeOptions as J, type DataWindowReadout as K, type LineStyle as L, type MarketSession as M, type NativeBackend as N, type OHLCV as O, type ProviderInfo as P, type IDrawingsRendererPort as Q, type RendererCapabilities as R, type SymbolInfo as S, type ThemeId as T, type Unsubscribe as U, type VisibleRangePreset as V, type WallClock as W, type Millis as X, type SnapMode as Y, type DrawingTypeKey as Z, type ToolbarDefinition as _, type SymbolDescriptor as a, type InputSchema as a$, type MarketConfig as a0, type MarketSnapshot as a1, type AddIndicatorOptions as a2, type AnchorSlot as a3, type AnimationConfig as a4, BORDER_FIELDS as a5, type Background as a6, type BandShape as a7, type BoxFontFamily as a8, type BoxHAlign as a9, type DrawingSeriesGateway as aA, type DrawingSeriesState as aB, type DrawingShape as aC, type DrawingSnapSource as aD, type DrawingStyle as aE, type DrawingTable as aF, type DrawingText as aG, type DrawingXLoc as aH, type DrawingsOption as aI, type EllipseShape as aJ, type EmbeddedShape as aK, FILL_FIELDS as aL, type FieldKind as aM, type Fill as aN, type FillGradientStop as aO, type FreeAxis as aP, type FreePanEvent as aQ, type FreePanTrigger as aR, type ImageShape as aS, type IndicatorMeta as aT, type IndicatorPreset as aU, type IndicatorPresetEntry as aV, type IndicatorPresetValues as aW, type InputCondition as aX, type InputDisplay as aY, type InputGroupHelp as aZ, type InputMultiple as a_, type BoxTextSize as aa, type BoxVAlign as ab, type BuiltinDrawingType as ac, type CandleBarColor as ad, type CandleSeries as ae, type CandleStyle as af, ClockCorrection as ag, type CurveShape as ah, type DataWindowGroup as ai, type DataWindowOHLC as aj, type DataWindowRow as ak, type DirtyRange as al, type DrawingBox as am, type DrawingData as an, type DrawingExtend as ao, type DrawingHit as ap, type DrawingHost as aq, type DrawingIntent as ar, type DrawingLabel as as, type DrawingLine as at, type DrawingLinefill as au, type DrawingMode as av, type DrawingPoint as aw, type DrawingPolyline as ax, type DrawingReadoutRow as ay, type DrawingSeriesBar as az, type VelaOptions as b, type ShapePoint as b$, type InputType as b0, type InputWhen as b1, type IntroAnimation as b2, type IntroConfig as b3, type IntroStyle as b4, LINE_FIELDS as b5, type LabelStyle as b6, type LabelYLoc as b7, type LineLikeKind as b8, type LineLikeSeries as b9, type Projector as bA, type ProviderName as bB, type RectShape as bC, type RendererConstructor as bD, type RowsShape as bE, type Scene as bF, type SchemaPatch as bG, SecondClock as bH, type SegmentGeometry as bI, type SeriesDisplay as bJ, type SeriesKind as bK, type SeriesPoint as bL, type SeriesSpec as bM, type SeriesSurface as bN, type SeriesValueDelta as bO, type ServerTimeSource as bP, type SettingsField as bQ, type SettingsSchema as bR, type SettingsVisibilityPolicy as bS, type ShapeBar as bT, type ShapeColor as bU, type ShapeCommon as bV, type ShapeContext as bW, type ShapeDash as bX, type ShapeFill as bY, type ShapeGradient as bZ, type ShapeHatch as b_, type LineLikeStyle as ba, type LineShape as bb, type MarkContent as bc, type MarkContentSource as bd, type MarkGlyph as be, type MarkPanelItem as bf, type MarkShape as bg, type MarkerGlyph as bh, type MarkerPoint as bi, type MarkerSeries as bj, type MarkerShape as bk, type MarketHistoryConfig as bl, type MarketSwitch as bm, type PaneAxis as bn, type PaneAxisBand as bo, type PaneHint as bp, type PaneKind as bq, type PathCommand as br, type PathShape as bs, type PolylinePoint as bt, type PriceAxisOptions as bu, type PriceAxisTick as bv, type PriceAxisTickContext as bw, type PriceAxisTicksFn as bx, type PriceLine as by, type PriceSteps as bz, type VisibleRange as c, type ShapeStroke as c0, type ShapeTheme as c1, type ShapeView as c2, type SnapTarget as c3, TEXT_FIELDS as c4, type TableCell as c5, type TableMerge as c6, type TablePosition as c7, type TagShape as c8, type TextShape as c9, type ThemeName as ca, type ToolbarGroupConfig as cb, type TradeExecution as cc, type ValuePatch as cd, type WebGLAntialias as ce, buildToolbar as cf, clockCorrection as cg, defaultToolbar as ch, hitShapes as ci, inputDeltas as cj, inputVisible as ck, isNewerBar as cl, isSameBar as cm, lineValueAt as cn, nativePresetKey as co, sanitizeIndicatorPresets as cp, scriptPresetKey as cq, seriesInScale as cr, seriesShownOn as cs, shapeContext as ct, shapesBounds as cu, usableShapes as cv, type PaneInfo as cw, type DrawingToolDefaults as cx, type DrawingToolTemplate as cy, IndicatorPresetStore as cz, type InputValue as d, type MarketDataFeed as e, type VelaTheme as f, type SymbolPickerFn as g, Drawing as h, type SerializedDrawing as i, type PriceStyle as j, type IChartRenderer as k, type RendererDisplayOptions as l, type IndicatorRenderHandle as m, type IndicatorStatus as n, type SymbolFacts as o, type RendererRootAttributes as p, type Pane as q, type PaneAction as r, type MoveTarget as s, type IndicatorModel as t, type ScenePatch as u, type LegendActionView as v, type DrawingActionView as w, type LegendCalloutView as x, type IndicatorPresetsUi as y, type InputChangeEvent as z };

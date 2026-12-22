@@ -1,12 +1,12 @@
-import { V as Vela, W as WidgetContext, T as TopbarComposition, ah as SidePanelButton, a4 as PanelDockView } from './contributions-9IW5mNUs.cjs';
-export { C as CellStateContext, k as ContextMenuPointer, b8 as DEFAULT_PANEL_ORDER, E as ExternalIndicatorEntry, K as FullscreenControl, a3 as OVERRIDABLE_TOPBAR_IDS, b9 as ResolvedTopbarComposition, ba as SIDEBAR_ACTIONS_SLOT, ac as SIDEBAR_DEFAULT_BOTTOM, ad as SIDEBAR_DEFAULT_TOP, bb as SIDEBAR_PANELS_SLOT, bc as SIDEBAR_SEPARATOR, ai as SidePanelDescriptor, aj as SidePanelHandle, a as SidebarComposition, al as SidebarControl, bd as SidebarLayout, be as SidebarSource, am as StatePersistenceHandler, aq as SymbolRankingHook, bf as TOPBAR_BUILTIN_IDS, bg as TOPBAR_DEFAULT_LEFT, bh as TOPBAR_DEFAULT_RIGHT, aw as WidgetActionDescriptor, ax as WidgetActionTarget, ay as WidgetAttachment, az as composeSidebar, bi as pinnedTopbarActionIds, aO as registerSidePanel, aP as registerStatePersistence, aQ as registerSymbolRanking, aR as registerWidgetAction, aS as registerWidgetAttachment, bj as resolveTopbarComposition, aU as sidePanels, aV as statePersistenceHandlers, aW as symbolRanking, aX as topbarActionOverride, bk as topbarHas, b2 as unregisterSidePanel, b3 as unregisterStatePersistence, b4 as unregisterWidgetAction, b5 as unregisterWidgetAttachment, b6 as widgetActions, b7 as widgetAttachments } from './contributions-9IW5mNUs.cjs';
-import { c as VelaOptions, M as MarketSession, H as DataWindowReadout } from './DataProvider-C9Vjlx80.cjs';
-import { c as VelaShellOptions, W as WidgetHistory, b as RangePreset, f as WorkspaceState, a as StatuslinePart, P as PanelsState } from './statusline-model-tM_tktXn.cjs';
-export { B as Bottombar, m as BottombarOptions, C as CellState, g as ChartState, D as DrawingToolsState, I as IndicatorLoader, n as IndicatorManifest, o as IndicatorManifestEntry, p as RANGE_PRESETS, R as ResolvedIndicator, h as SYMBOL_PICKER_DEFAULT_CATEGORIES, q as SymbolPicker, i as SymbolPickerCategory, j as SymbolPickerConfig, r as SymbolPickerOptions, V as VelaStorage, t as WidgetStorage, k as decodeState, l as encodeState, u as filterSymbols, v as localStorageAdapter, w as resolveIndicators, s as sanitizeState } from './statusline-model-tM_tktXn.cjs';
-import { a as KeymapManager } from './keymap-DjYKFzmV.cjs';
-import { T as Translator, b as LocalizationOptions, c as LocaleChangedEvent, M as MessageLike, i as MessageDescriptor } from './types-BHpzcb34.cjs';
-import { d as SidePanel } from './side-panel-CvI6t6lS.cjs';
-export { C as CONTEXT_MENU_BUILTIN_ORDER, D as DEFAULT_PANEL_MAX_WIDTH, a as DEFAULT_PANEL_MIN_WIDTH, b as DEFAULT_PANEL_WIDTH, S as SidePanelOptions, c as clampPanelWidth } from './side-panel-CvI6t6lS.cjs';
+import { V as Vela, W as WidgetContext, T as TopbarComposition, ai as SidePanelButton, a5 as PanelDockView } from './contributions-DzXzbL41.cjs';
+export { C as CellStateContext, k as ContextMenuPointer, b9 as DEFAULT_PANEL_ORDER, E as ExternalIndicatorEntry, K as FullscreenControl, a4 as OVERRIDABLE_TOPBAR_IDS, ba as ResolvedTopbarComposition, bb as SIDEBAR_ACTIONS_SLOT, ad as SIDEBAR_DEFAULT_BOTTOM, ae as SIDEBAR_DEFAULT_TOP, bc as SIDEBAR_PANELS_SLOT, bd as SIDEBAR_SEPARATOR, aj as SidePanelDescriptor, ak as SidePanelHandle, a as SidebarComposition, am as SidebarControl, be as SidebarLayout, bf as SidebarSource, an as StatePersistenceHandler, ar as SymbolRankingHook, bg as TOPBAR_BUILTIN_IDS, bh as TOPBAR_DEFAULT_LEFT, bi as TOPBAR_DEFAULT_RIGHT, ax as WidgetActionDescriptor, ay as WidgetActionTarget, az as WidgetAttachment, aA as composeSidebar, bj as pinnedTopbarActionIds, aP as registerSidePanel, aQ as registerStatePersistence, aR as registerSymbolRanking, aS as registerWidgetAction, aT as registerWidgetAttachment, bk as resolveTopbarComposition, aV as sidePanels, aW as statePersistenceHandlers, aX as symbolRanking, aY as topbarActionOverride, bl as topbarHas, b3 as unregisterSidePanel, b4 as unregisterStatePersistence, b5 as unregisterWidgetAction, b6 as unregisterWidgetAttachment, b7 as widgetActions, b8 as widgetAttachments } from './contributions-DzXzbL41.cjs';
+import { b as VelaOptions, M as MarketSession, K as DataWindowReadout } from './DataProvider-Bj1OmhqY.cjs';
+import { c as VelaShellOptions, W as WidgetHistory, b as RangePreset, f as WorkspaceState, a as StatuslinePart, P as PanelsState } from './statusline-model-zikAcI2-.cjs';
+export { B as Bottombar, m as BottombarOptions, C as CellState, g as ChartState, D as DrawingToolsState, I as IndicatorLoader, n as IndicatorManifest, o as IndicatorManifestEntry, p as RANGE_PRESETS, R as ResolvedIndicator, h as SYMBOL_PICKER_DEFAULT_CATEGORIES, q as SymbolPicker, i as SymbolPickerCategory, j as SymbolPickerConfig, r as SymbolPickerOptions, V as VelaStorage, t as WidgetStorage, k as decodeState, l as encodeState, u as filterSymbols, v as localStorageAdapter, w as resolveIndicators, s as sanitizeState } from './statusline-model-zikAcI2-.cjs';
+import { a as KeymapManager } from './keymap-NI4lH4FR.cjs';
+import { T as Translator, b as LocalizationOptions, c as LocaleChangedEvent, M as MessageLike, i as MessageDescriptor } from './types-BSe6-I5w.cjs';
+import { d as SidePanel } from './side-panel-DcEd3cTu.cjs';
+export { C as CONTEXT_MENU_BUILTIN_ORDER, D as DEFAULT_PANEL_MAX_WIDTH, a as DEFAULT_PANEL_MIN_WIDTH, b as DEFAULT_PANEL_WIDTH, S as SidePanelOptions, c as clampPanelWidth } from './side-panel-DcEd3cTu.cjs';
 import '@luxalgo/vela-ui/theme';
 
 interface VelaWidgetOptions extends VelaOptions, VelaShellOptions {
@@ -54,6 +54,12 @@ declare class VelaWidget {
     /** Subscribe to `state:changed` or `locale:changed` (unknown names no-op). */
     on(event: 'state:changed', handler: () => void): () => void;
     on(event: 'locale:changed', handler: (payload: LocaleChangedEvent) => void): () => void;
+    /** Whether the chart is currently suspended via {@link suspend}. */
+    get suspended(): boolean;
+    /** Suspend live feeds and shrink rendering canvases until {@link resume}. */
+    suspend(): void;
+    /** Resume live feeds, heal missed bars, and restore rendering canvases. */
+    resume(): void;
     destroy(): void;
 }
 
@@ -183,6 +189,9 @@ declare class Topbar {
     private hairlineRaf;
     /** Re-apply each fixed label in the current language (see {@link relocalize}). */
     private readonly relabels;
+    /** The side-panel toggles' relabels, replaced with the toggles on every `setPanelButtons`
+     *  (kept apart from `relabels` so a rebuilt toggle group doesn't keep the old buttons alive). */
+    private panelRelabels;
     private get i18n();
     private t;
     constructor(host: HTMLElement, opts: TopbarOptions);

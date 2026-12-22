@@ -3265,12 +3265,11 @@ var HeatmapLayer = class {
   }
   mount(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
+    this.ctx = null;
   }
   render(args) {
-    const ctx = this.ctx;
     const canvas = this.canvas;
-    if (!ctx || !canvas) return;
+    if (!canvas) return;
     if (!this.home) {
       this.home = args.coords;
       let set = layersByRenderer.get(args.coords);
@@ -3280,8 +3279,11 @@ var HeatmapLayer = class {
     const payload = isPayload(args.data) ? args.data : null;
     this.payload = payload;
     if (this.inked) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const clearCtx = this.ctx ?? (this.ctx = canvas.getContext("2d"));
+      if (clearCtx) {
+        clearCtx.setTransform(1, 0, 0, 1, 0, 0);
+        clearCtx.clearRect(0, 0, canvas.width, canvas.height);
+      }
       this.inked = false;
     }
     this.shown = null;
@@ -3315,6 +3317,8 @@ var HeatmapLayer = class {
       painter = "canvas2d";
     }
     if (!image) return;
+    const ctx = this.ctx ?? (this.ctx = canvas.getContext("2d"));
+    if (!ctx) return;
     this.inked = true;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = Math.min(1, Math.max(0, view.opacity ?? 1));
@@ -3496,7 +3500,7 @@ var HeatmapOverlay = class {
   }
   mount(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
+    this.ctx = null;
   }
   render(args) {
     const first = this.pending === null;
@@ -3517,34 +3521,42 @@ var HeatmapOverlay = class {
     this.pending = null;
     this.canvas = null;
     this.ctx = null;
+    this.inked = false;
   }
   paint() {
     const args = this.pending;
     this.pending = null;
-    const ctx = this.ctx;
     const canvas = this.canvas;
-    if (!args || !ctx || !canvas) return;
+    if (!args || !canvas) return;
     if (this.inked) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const clearCtx = this.ctx ?? (this.ctx = canvas.getContext("2d"));
+      if (clearCtx) {
+        clearCtx.setTransform(1, 0, 0, 1, 0, 0);
+        clearCtx.clearRect(0, 0, canvas.width, canvas.height);
+      }
       this.inked = false;
     }
     const layers = heatmapLayersOn(args.coords);
     if (!layers || layers.size === 0) return;
-    beginPlotFrame(ctx, args.coords.dpr);
+    const colorbars = [];
     let hover = null;
     for (const layer of layers) {
       const shown = layer.shown;
       if (!shown || shown.stamp !== this.dataStamp) continue;
-      if (shown.view.colorbar) {
-        this.paintColorbar(ctx, args, shown);
-        this.inked = true;
-      }
+      if (shown.view.colorbar) colorbars.push(shown);
       const cursor = args.cursor;
       if (cursor && (shown.view.hover ?? "readout") !== "none") {
         const cell = frameCellAt(shown.frame, cursor.x, cursor.y);
         if (cell) hover = { shown, cell };
       }
+    }
+    if (colorbars.length === 0 && !hover) return;
+    const ctx = this.ctx ?? (this.ctx = canvas.getContext("2d"));
+    if (!ctx) return;
+    beginPlotFrame(ctx, args.coords.dpr);
+    for (const shown of colorbars) {
+      this.paintColorbar(ctx, args, shown);
+      this.inked = true;
     }
     if (hover && args.cursor) {
       this.inked = true;
@@ -4265,6 +4277,15 @@ var _Drawing = class _Drawing {
     return "click";
   }
   /**
+   * Whether the drawing paints at its full strength while it is being placed, instead of the
+   * fainter preview an anchor-placed tool shows until its last point is in. A stroke captured
+   * as you drag is the drawing itself appearing under the pointer: faded, it would jump to its
+   * real color on release. Default: the tools placed by freehand capture.
+   */
+  placesAtFullStrength() {
+    return this.placementMode() === "freehand";
+  }
+  /**
    * Hook run once after interactive placement finishes, before the `create` intent —
    * lets a type finalize its anchors against the live projector (e.g. a position deriving
    * its stop/target/width in pixel space so a bare click drops a default-sized box).
@@ -4371,6 +4392,29 @@ var _Drawing = class _Drawing {
    */
   translateBody(dt, dp, orig) {
     return orig.map((o) => ({ time: o.time + dt, price: o.price + dp }));
+  }
+  /**
+   * The prices this drawing can show on the price scale: its highest and its lowest point
+   * (one price when they are the same), highest first. Empty for a drawing with no price of
+   * its own (a vertical line) and for one whose text is the drawing (a note, a callout).
+   */
+  priceLabelPrices() {
+    if (this.priceRange() === null || this.schema().textIsContent) return [];
+    const prices = this.anchors.map((a) => a.price).filter((p) => Number.isFinite(p));
+    if (prices.length === 0) return [];
+    const high = Math.max(...prices);
+    const low = Math.min(...prices);
+    return high === low ? [high] : [high, low];
+  }
+  /** Whether the drawing shows its prices on the price scale: its own setting, or its
+   *  type's default while it has none. */
+  showsPriceLabels() {
+    return this.style.priceLabels ?? this.priceLabelsByDefault();
+  }
+  /** Whether a drawing of this type shows its prices on the price scale before its own
+   *  setting is changed. Off; a level line turns it on. */
+  priceLabelsByDefault() {
+    return false;
   }
   /**
    * Time span (epoch ms) the drawing occupies, for visible-range culling. Default
@@ -4966,6 +5010,10 @@ var HorizontalLine = class extends Drawing {
   timeExtent() {
     return null;
   }
+  /** A level line is drawn to mark a price, so it shows that price on the scale from the start. */
+  priceLabelsByDefault() {
+    return true;
+  }
   schema() {
     return { fields: [...LINE_FIELDS, ...TEXT_FIELDS] };
   }
@@ -5166,6 +5214,10 @@ var HorizontalRay = class extends Drawing {
   timeExtent() {
     const a = this.anchors[0];
     return a ? { min: a.time, max: Number.POSITIVE_INFINITY } : null;
+  }
+  /** A level line is drawn to mark a price, so it shows that price on the scale from the start. */
+  priceLabelsByDefault() {
+    return true;
   }
   schema() {
     return { fields: [...LINE_FIELDS, ...TEXT_FIELDS] };

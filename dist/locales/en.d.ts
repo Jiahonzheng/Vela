@@ -1,4 +1,4 @@
-import { L as LocalePack } from '../types-BHpzcb34.js';
+import { L as LocalePack } from '../types-BSe6-I5w.js';
 
 declare const en: LocalePack;
 
