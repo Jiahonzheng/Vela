@@ -224,6 +224,41 @@ describe('WorkspaceReplay', () => {
         expect(b.renderer.bars).toEqual([previous, overnight]);
     });
 
+    it('catches up by explicit close time when the shared clock advances during a timeframe load', async () => {
+        const bar = (time: number, closeTime: number): OHLCV => ({ time, closeTime, open: 1, high: 1, low: 1, close: 1 });
+        const intraday = Array.from({ length: 5 }, (_, i) => bar(T0 + i * 5 * MIN, T0 + (i + 1) * 5 * MIN));
+        const daily = [bar(T0, T0 + 10 * MIN), bar(T0 + DAY, T0 + 2 * DAY)];
+        let markRequested!: () => void;
+        let release!: () => void;
+        const requested = new Promise<void>((resolve) => { markRequested = resolve; });
+        const pending = new Promise<void>((resolve) => { release = resolve; });
+        const a = cell('a', 'AAA', '5', { load: async () => intraday, subscribe: () => () => {} });
+        const b = cell('b', 'AAA', '5', {
+            load: async ({ timeframe }) => {
+                if (timeframe !== 'D') return intraday;
+                markRequested();
+                await pending;
+                return daily;
+            },
+            subscribe: () => () => {},
+        });
+        const { replay } = workspace([a, b]);
+        await Promise.all([a.chart.ready(), b.chart.ready()]);
+        await replay.start({ from: T0 });
+        const switching = b.chart.setMarket({ timeframe: 'D' });
+        await requested;
+        expect(replay.step()).toBe(true);
+        expect(replay.step()).toBe(true);
+        expect(a.renderer.bars).toEqual(intraday.slice(0, 3));
+        release();
+        await switching;
+        await flush();
+
+        expect(b.renderer.bars).toEqual(daily.slice(0, 1));
+        expect(replay.step()).toBe(true);
+        expect(a.renderer.bars).toEqual(intraday.slice(0, 4));
+    });
+
     it('start rewinds every chart to the shared time — no chart shows a bar that had not closed', async () => {
         const a = cell('a', 'AAA', '60');
         const b = cell('b', 'AAA', '15');

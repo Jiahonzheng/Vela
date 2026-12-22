@@ -630,6 +630,59 @@ describe('chart.replay', () => {
         expect(chart.replay.state.active).toBe(!stop);
     });
 
+    it.each([false, true])('defers live gap healing when resuming during a carried replay (destroy: %s)', async (destroy) => {
+        const start = Date.parse('2026-12-07T09:00:00+08:00');
+        const bar = (time: number, closeTime: number): OHLCV => ({ time, closeTime, open: 1, high: 1, low: 1, close: 1 });
+        const intraday = [bar(start, start + 5 * 60_000), bar(start + 5 * 60_000, start + 10 * 60_000)];
+        const previous = bar(start - HOUR, start);
+        const open = bar(start, start + HOUR);
+        const future = bar(start + HOUR, start + 2 * HOUR);
+        let release!: () => void;
+        const backfill = new Promise<void>((resolve) => { release = resolve; });
+        const resumedRanges: number[] = [];
+        const renderer = new FakeRenderer();
+        let subscriptions = 0;
+        const feed: MarketDataFeed = {
+            load: async ({ timeframe }) => (timeframe === '60' ? [open] : intraday),
+            loadRange: async (_cfg, { from, to }) => {
+                if (from !== undefined) {
+                    resumedRanges.push(from);
+                    return [future];
+                }
+                await backfill;
+                return to === start ? [previous] : [];
+            },
+            subscribe: () => { subscriptions += 1; return () => {}; },
+        };
+        const chart = new Vela(EL, { symbol: 'AAA', timeframe: '5', live: true, volume: false }, { renderer, dataFeed: feed });
+        charts.push(chart);
+        await chart.ready();
+        await chart.replay.start({ from: start });
+        chart.suspend();
+        await chart.setMarket({ timeframe: '60', bars: 6_000 });
+        expect(chart.replay.state.active).toBe(true);
+        expect(renderer.bars).toEqual([]);
+        chart.resume();
+        await flush();
+        const whileLoading = renderer.bars.slice();
+        const historyDone = chart.historyComplete();
+        if (destroy) {
+            chart.destroy();
+            charts.splice(charts.indexOf(chart), 1);
+        }
+        release();
+        await historyDone;
+        await flush();
+
+        expect(resumedRanges).toEqual([]);
+        expect(whileLoading).toEqual([]);
+        expect(subscriptions).toBe(1);
+        if (!destroy) {
+            expect(renderer.bars).toEqual([previous]);
+            expect(chart.replay.state.nextTime).toBe(start);
+        }
+    });
+
     it('a carried replay point older than the new series deepens it, then resumes', async () => {
         const { chart, feed, renderer } = make({ bars: 100, total: 300 });
         await chart.ready();
