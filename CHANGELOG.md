@@ -9,8 +9,7 @@ All notable changes to Vela, newest first.
 - **Native indicators can read the visible range at startup.** Call `ctx.getVisibleRange?.()`
   in `start()` to plan the first data load for the chart's current view.
 - **Providers can supply a candle’s closing time.** Use the optional `closeTime` field for short sessions or bars that span a break. Heikin Ashi preserves it, and a correction to the closing time alone updates the candle.
-- **Configurable symbol search categories.** Hosts can add, hide, and reorder tabs in the built-in
-  symbol picker and define which symbols each tab includes. All stays available for the whole catalog.
+- **Configurable symbol search categories.** Pass `symbolPicker.categories` to choose the category tabs shown after **All** in both the Symbol Search and Compare pickers, each with its own label and matching rule. Start from `SYMBOL_PICKER_DEFAULT_CATEGORIES` to keep, remove, or replace built-in tabs, or pass `[]` to show only **All**.
 
 ### Fixed
 

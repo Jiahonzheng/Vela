@@ -156,13 +156,13 @@ const CSS = css`@layer vela.chrome {
     text-transform: uppercase;
 }
 .vela-sp-input::placeholder { text-transform: none; }
-.vela-sp-tabs { display: flex; gap: 14px; margin: 12px 2px 0; border-bottom: 1px solid ${t.border}; padding-bottom: 8px; overflow-x: auto; }
+.vela-sp-tabs { display: flex; gap: 14px; margin: 12px 2px 0; border-bottom: 1px solid ${t.border}; padding-bottom: 8px; overflow-x: auto; scrollbar-width: none; }
+.vela-sp-tabs::-webkit-scrollbar { display: none; }
 .vela-sp-tabs > .vela-tab { flex: none; }
 /* Mobile (fullscreen dialog): the result list fills the rest of the screen.
    The bottom inset (+ safe area) is the kit's: every mobile
    dialog body carries it, flush or not, so the list adds none of its own. */
-[data-layout='mobile'] .vela-sp-tabs { scrollbar-width: none; gap: 6px; }
-[data-layout='mobile'] .vela-sp-tabs::-webkit-scrollbar { display: none; }
+[data-layout='mobile'] .vela-sp-tabs { gap: 6px; }
 [data-layout='mobile'] .vela-sp-tabs > .vela-tab { padding: 7px 10px; }
 [data-layout='mobile'] .vela-sp-list { flex: 1 1 auto; max-height: none; margin-bottom: 0; }
 .vela-sp-list {
@@ -239,7 +239,8 @@ export interface SymbolPickerCategory {
 
 export interface SymbolPickerConfig {
     /** Categories after All, in display order. Omit for the defaults or use [] for All alone.
-     *  Empty and reserved ids are ignored. For each other id, the first occurrence wins. */
+     *  Empty and reserved ids (case-insensitive `all`) are ignored; surrounding whitespace is
+     *  trimmed, and for duplicate trimmed ids the first occurrence wins. */
     categories?: readonly SymbolPickerCategory[];
 }
 
@@ -269,44 +270,70 @@ const TEXT = {
 const ALL_TAB_ID = 'all';
 
 /** The built-in categories shown after All. */
-export const SYMBOL_PICKER_DEFAULT_CATEGORIES: readonly SymbolPickerCategory[] = [
-    {
-        id: 'stocks',
-        label: msg('widget.symbolPicker.tab.stocks', 'Stocks'),
-        matches: (symbol) => symbol.type?.toLowerCase() === 'stock',
-    },
-    {
-        id: 'etfs',
-        label: msg('widget.symbolPicker.tab.etfs', 'ETFs'),
-        matches: (symbol) => symbol.type?.toLowerCase() === 'etf',
-    },
-    {
-        id: 'crypto',
-        label: msg('widget.symbolPicker.tab.crypto', 'Crypto'),
-        matches: (symbol) => {
-            const type = symbol.type?.toLowerCase();
-            return type === 'crypto' || type === 'futures';
-        },
-    },
-    {
-        id: 'futures',
-        label: msg('widget.symbolPicker.tab.futures', 'Futures'),
-        matches: (symbol) => {
-            const type = symbol.type?.toLowerCase();
-            return type === 'futures' || type === 'root';
-        },
-    },
-    {
-        id: 'forex',
-        label: msg('widget.symbolPicker.tab.forex', 'Forex'),
-        matches: (symbol) => symbol.type?.toLowerCase() === 'forex',
-    },
-    {
-        id: 'commodities',
-        label: msg('widget.symbolPicker.tab.commodities', 'Commodities'),
-        matches: (symbol) => symbol.type?.toLowerCase() === 'commodity',
-    },
-];
+export const SYMBOL_PICKER_DEFAULT_CATEGORIES: readonly SymbolPickerCategory[] = Object.freeze(
+    (
+        [
+            {
+                id: 'stocks',
+                label: msg('widget.symbolPicker.tab.stocks', 'Stocks'),
+                matches: (symbol) => symbol.type?.toLowerCase() === 'stock',
+            },
+            {
+                id: 'etfs',
+                label: msg('widget.symbolPicker.tab.etfs', 'ETFs'),
+                matches: (symbol) => symbol.type?.toLowerCase() === 'etf',
+            },
+            {
+                id: 'crypto',
+                label: msg('widget.symbolPicker.tab.crypto', 'Crypto'),
+                matches: (symbol) => {
+                    const type = symbol.type?.toLowerCase();
+                    return type === 'crypto' || type === 'futures';
+                },
+            },
+            {
+                id: 'futures',
+                label: msg('widget.symbolPicker.tab.futures', 'Futures'),
+                matches: (symbol) => {
+                    const type = symbol.type?.toLowerCase();
+                    return type === 'futures' || type === 'root';
+                },
+            },
+            {
+                id: 'forex',
+                label: msg('widget.symbolPicker.tab.forex', 'Forex'),
+                matches: (symbol) => symbol.type?.toLowerCase() === 'forex',
+            },
+            {
+                id: 'commodities',
+                label: msg('widget.symbolPicker.tab.commodities', 'Commodities'),
+                matches: (symbol) => symbol.type?.toLowerCase() === 'commodity',
+            },
+        ] satisfies SymbolPickerCategory[]
+    ).map((category) => Object.freeze(category)),
+);
+
+/** @internal Normalize host categories: trim ids, drop empty/reserved `all` and duplicate ids. */
+export function normalizeCategories(categories: readonly SymbolPickerCategory[] | undefined): Map<string, SymbolPickerCategory> {
+    const map = new Map<string, SymbolPickerCategory>();
+    for (const category of categories ?? SYMBOL_PICKER_DEFAULT_CATEGORIES) {
+        const id = category.id.trim();
+        if (!id || id.toLowerCase() === ALL_TAB_ID || map.has(id)) continue;
+        map.set(id, id === category.id ? category : { ...category, id });
+    }
+    return map;
+}
+
+/** @internal Filter a symbol pool for one category, dropping group roots with no eligible members. */
+export function filterCategoryPool(all: readonly SymbolDescriptor[], category: SymbolPickerCategory): SymbolDescriptor[] {
+    const matches = all.filter((s) => category.matches(s));
+    // A root can represent the category only if it has a loadable member in it.
+    const groupsWithMembers = new Set<string>();
+    for (const s of matches) {
+        if (s.group != null && !isGroupRow(s)) groupsWithMembers.add(groupKeyOf(s));
+    }
+    return matches.filter((s) => !isGroupRow(s) || groupsWithMembers.has(groupKeyOf(s)));
+}
 
 /** Rows rendered per page — the list GROWS by this much every time the scroll nears the
  *  bottom, so a 13k-symbol venue browses whole without ever rendering 13k rows up front. */
@@ -316,13 +343,13 @@ export class SymbolPicker {
     private readonly dialog: Dialog;
     private readonly input: HTMLInputElement;
     private readonly list: HTMLElement;
-    private readonly categories = new Map<string, SymbolPickerCategory>();
+    private readonly categories: Map<string, SymbolPickerCategory>;
     private source: () => readonly SymbolDescriptor[] = () => [];
     private rows: SymbolDescriptor[] = [];
     private highlighted = 0;
     private seed = '';
     private activeTab = ALL_TAB_ID;
-    /** Group picks use the same category pool as the rendered rows. Null means All. */
+    /** Group picks resolve inside the active category's filtered pool (null on All). */
     private categoryPool: readonly SymbolDescriptor[] | null = null;
     private tabs!: TabsHandle;
     private visible = PAGE;
@@ -343,11 +370,7 @@ export class SymbolPicker {
     private pickOverride: ((symbol: string) => void) | null = null;
 
     constructor(private readonly opts: SymbolPickerOptions) {
-        for (const category of opts.categories ?? SYMBOL_PICKER_DEFAULT_CATEGORIES) {
-            const { id } = category;
-            if (!id.trim() || id === ALL_TAB_ID || this.categories.has(id)) continue;
-            this.categories.set(id, category);
-        }
+        this.categories = normalizeCategories(opts.categories);
         const doc = (opts.host ?? document.body).ownerDocument;
         injectChromeStyles(STYLE_ID, CSS, doc);
 
@@ -482,6 +505,7 @@ export class SymbolPicker {
     }
 
     destroy(): void {
+        this.tabs.destroy();
         this.dialog.destroy();
     }
 
@@ -490,12 +514,10 @@ export class SymbolPicker {
     private pick(s: SymbolDescriptor): void {
         let target: SymbolDescriptor | null = s;
         if (isGroupRow(s)) {
-            target = this.categoryPool === null
-                ? (defaultMemberOf(this.pool(), s) ?? s)
-                : defaultMemberOf(this.categoryPool, s);
+            target = this.categoryPool === null ? (defaultMemberOf(this.pool(), s) ?? s) : defaultMemberOf(this.categoryPool, s);
         }
         if (!target) return;
-        // Capture and clear before selection closes the dialog.
+        // Capture and clear before `select()` closes the dialog (Zag's onOpenChange runs async).
         const handler = this.pickOverride ?? this.opts.onSelect;
         this.pickOverride = null;
         this.select(target.ticker, target.prefix ?? target.provider, handler);
@@ -575,7 +597,7 @@ export class SymbolPicker {
         ];
     }
 
-    /** The dialog's text in the shell's language, re-read on every open. */
+    /** The dialog's fixed text in the shell's language, re-read on every open. */
     relabel(): void {
         const i18n = this.opts.i18n;
         this.dialog.titleEl.textContent = textOf(i18n, TEXT.title);
@@ -587,16 +609,7 @@ export class SymbolPicker {
     private computeRows(): SymbolDescriptor[] {
         const all = this.pool();
         const category = this.categories.get(this.activeTab);
-        let pool = all;
-        if (category) {
-            const matches = all.filter((s) => category.matches(s));
-            // A root can represent the category only if it has a loadable member in it.
-            const groupsWithMembers = new Set<string>();
-            for (const s of matches) {
-                if (s.group != null && !isGroupRow(s)) groupsWithMembers.add(groupKeyOf(s));
-            }
-            pool = matches.filter((s) => !isGroupRow(s) || groupsWithMembers.has(groupKeyOf(s)));
-        }
+        const pool = category ? filterCategoryPool(all, category) : all;
         this.categoryPool = category ? pool : null;
         // A registered ranking OWNS the empty-query head — the built-in majors pin
         // stands down and the pool's own order shows.
@@ -648,8 +661,13 @@ export class SymbolPicker {
         this.rows = this.computeRows();
         const canAppend = previous.every((row, index) => {
             const next = this.rows[index];
-            return next !== undefined && next.ticker === row.ticker && next.prefix === row.prefix &&
-                next.provider === row.provider && next.group === row.group;
+            return (
+                next !== undefined
+                && next.ticker === row.ticker
+                && next.prefix === row.prefix
+                && next.provider === row.provider
+                && next.group === row.group
+            );
         });
         if (!canAppend) {
             // A category predicate or catalog can change while the picker is open.

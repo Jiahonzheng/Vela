@@ -5,6 +5,7 @@ import { registerLocale } from '../src/core/i18n/registry';
 import { LocaleState } from '../src/core/i18n/translator';
 import type { SymbolDescriptor } from '../src/core/ports/DataProvider';
 import { SYMBOL_PICKER_DEFAULT_CATEGORIES, SymbolPicker, type SymbolPickerCategory, type SymbolPickerOptions } from '../src/widget';
+import { ComparePicker, type ComparePickerOptions } from '../src/widget/compare-picker';
 
 Element.prototype.scrollIntoView ??= function () {};
 
@@ -21,7 +22,7 @@ const symbols: SymbolDescriptor[] = [
 ];
 
 const cryptoFuturesProviders = new Set(['binanceusdm', 'binancecm', 'okxfutures', 'okxswap']);
-const moneyCategories = () =>
+const hostCategories = () =>
     SYMBOL_PICKER_DEFAULT_CATEGORIES.filter(({ id }) => id !== 'commodities').map((category) =>
         category.id === 'crypto'
             ? {
@@ -32,6 +33,23 @@ const moneyCategories = () =>
               } satisfies SymbolPickerCategory
             : category,
     );
+
+const groupedSymbols: SymbolDescriptor[] = [
+    { ticker: 'IF', group: 'IF', type: 'root', prefix: 'CFFEX' },
+    { ticker: 'IF2409', group: 'IF', type: 'futures', prefix: 'CFFEX', default: true },
+    { ticker: 'IF2410', group: 'IF', type: 'futures', prefix: 'CFFEX', market: 'eligible' },
+    { ticker: 'IF2412', group: 'IF', type: 'futures', prefix: 'CFFEX', market: 'eligible' },
+    { ticker: 'IC', group: 'IC', type: 'root', prefix: 'CFFEX', description: 'Small-cap index' },
+    { ticker: 'IC2410', group: 'IC', type: 'futures', prefix: 'CFFEX', market: 'eligible' },
+    { ticker: 'IC2412', group: 'IC', type: 'futures', prefix: 'CFFEX', market: 'eligible', default: true },
+    { ticker: 'IH', group: 'IH', type: 'root', prefix: 'CFFEX' },
+    { ticker: 'IH2410', group: 'IH', type: 'futures', prefix: 'CFFEX' },
+    { ticker: 'IM', group: 'IM', prefix: 'CFFEX' },
+    { ticker: 'IM2410', group: 'IM', type: 'futures', prefix: 'CFFEX', market: 'eligible' },
+];
+const groupedCategories: SymbolPickerCategory[] = [
+    { id: 'eligible', label: 'Eligible', matches: (symbol) => symbol.type === 'root' || symbol.market === 'eligible' },
+];
 
 const tabs = () => [...document.querySelectorAll<HTMLButtonElement>('.vela-sp-tabs [role="tab"]')];
 const tabLabels = () => tabs().map((tab) => tab.textContent);
@@ -63,6 +81,13 @@ describe('symbol picker market tabs', () => {
         picker = undefined;
     });
 
+    it('freezes the default category list and every built-in category', () => {
+        expect(Object.isFrozen(SYMBOL_PICKER_DEFAULT_CATEGORIES)).toBe(true);
+        for (const category of SYMBOL_PICKER_DEFAULT_CATEGORIES) {
+            expect(Object.isFrozen(category)).toBe(true);
+        }
+    });
+
     it('uses the six built-in categories and starts on the unfiltered All tab', async () => {
         await open();
         expect(SYMBOL_PICKER_DEFAULT_CATEGORIES.map(({ id }) => id)).toEqual(['stocks', 'etfs', 'crypto', 'futures', 'forex', 'commodities']);
@@ -81,16 +106,20 @@ describe('symbol picker market tabs', () => {
         expect(tickers()).toContain('GOLD');
     });
 
-    it('reserves All and ignores blank and duplicate category IDs', async () => {
+    it('trims IDs, reserves case-insensitive All, and ignores blank and duplicate trimmed IDs', async () => {
         await open({
             categories: [
                 { id: 'all', label: 'Replacement', matches: () => false },
+                { id: ' all ', label: 'Trimmed All', matches: () => false },
+                { id: 'ALL', label: 'Upper All', matches: () => false },
                 { id: '', label: 'Empty', matches: () => true },
                 { id: '  ', label: 'Blank', matches: () => true },
-                { id: 'metals', label: 'Metals', matches: (symbol) => symbol.ticker === 'GOLD' },
+                { id: ' metals ', label: 'Metals', matches: (symbol) => symbol.ticker === 'GOLD' },
                 { id: 'metals', label: 'Replacement', matches: () => false },
+                { id: ' metals  ', label: 'Duplicate Spaced', matches: () => false },
             ],
         });
+        expect(tabs().map((item) => item.dataset.value)).toEqual(['all', 'metals']);
         expect(tabLabels()).toEqual(['All', 'Metals']);
         expect(tickers()).toContain('BTCUSDT');
         await selectTab('metals');
@@ -98,7 +127,7 @@ describe('symbol picker market tabs', () => {
     });
 
     it('lets a host recreate its market tabs by keeping, removing, and replacing built-ins', async () => {
-        await open({ categories: moneyCategories() });
+        await open({ categories: hostCategories() });
         expect(tabLabels()).toEqual(['All', 'Stocks', 'ETFs', 'Crypto', 'Futures', 'Forex']);
         expect(tickers()).toContain('GOLD');
         await selectTab('crypto');
@@ -113,10 +142,13 @@ describe('symbol picker market tabs', () => {
         const watchSymbols = Array.from({ length: 120 }, (_, index) => ({ ticker: `WATCH${index}` }));
         const watched = new Set(watchSymbols.map((symbol) => symbol.ticker));
         const onSelect = vi.fn();
-        await open({
-            categories: [{ id: 'watchlist', label: 'Watchlist', matches: (symbol) => watched.has(symbol.ticker) }],
-            onSelect,
-        }, watchSymbols);
+        await open(
+            {
+                categories: [{ id: 'watchlist', label: 'Watchlist', matches: (symbol) => watched.has(symbol.ticker) }],
+                onSelect,
+            },
+            watchSymbols,
+        );
         await selectTab('watchlist');
         expect(tickers()).toHaveLength(100);
 
@@ -156,23 +188,6 @@ describe('symbol picker market tabs', () => {
         }
     });
 
-    const groupedSymbols: SymbolDescriptor[] = [
-        { ticker: 'IF', group: 'IF', type: 'root', prefix: 'CFFEX' },
-        { ticker: 'IF2409', group: 'IF', type: 'futures', prefix: 'CFFEX', default: true },
-        { ticker: 'IF2410', group: 'IF', type: 'futures', prefix: 'CFFEX', market: 'eligible' },
-        { ticker: 'IF2412', group: 'IF', type: 'futures', prefix: 'CFFEX', market: 'eligible' },
-        { ticker: 'IC', group: 'IC', type: 'root', prefix: 'CFFEX', description: 'Small-cap index' },
-        { ticker: 'IC2410', group: 'IC', type: 'futures', prefix: 'CFFEX', market: 'eligible' },
-        { ticker: 'IC2412', group: 'IC', type: 'futures', prefix: 'CFFEX', market: 'eligible', default: true },
-        { ticker: 'IH', group: 'IH', type: 'root', prefix: 'CFFEX' },
-        { ticker: 'IH2410', group: 'IH', type: 'futures', prefix: 'CFFEX' },
-        { ticker: 'IM', group: 'IM', prefix: 'CFFEX' },
-        { ticker: 'IM2410', group: 'IM', type: 'futures', prefix: 'CFFEX', market: 'eligible' },
-    ];
-    const groupedCategories: SymbolPickerCategory[] = [
-        { id: 'eligible', label: 'Eligible', matches: (symbol) => symbol.type === 'root' || symbol.market === 'eligible' },
-    ];
-
     it('filters group roots and their expanded members, and clicks the first eligible contract when the default is excluded', async () => {
         const onSelect = vi.fn();
         await open({ categories: groupedCategories, onSelect }, groupedSymbols);
@@ -201,5 +216,71 @@ describe('symbol picker market tabs', () => {
         enter();
         expect(onSelect).not.toHaveBeenCalled();
         expect(instance.isOpen).toBe(true);
+    });
+});
+
+describe('compare picker market tabs', () => {
+    let picker: ComparePicker | undefined;
+
+    const cpTabs = () => [...document.querySelectorAll<HTMLButtonElement>('.vela-cp-tabs [role="tab"]')];
+    const cpTab = (id: string) => cpTabs().find((item) => item.dataset.value === id)!;
+    const cpTickers = () => [...document.querySelectorAll<HTMLElement>('.vela-cp-row')].map((r) => r.dataset.ticker);
+    const cpRow = (ticker: string) => document.querySelector<HTMLElement>(`.vela-cp-row[data-ticker="${ticker}"]`)!;
+    const cpExpand = (ticker: string) => cpRow(ticker).querySelector<HTMLButtonElement>('.vela-cp-expander')!.click();
+
+    async function openCompare(options: Partial<ComparePickerOptions> = {}, source = symbols) {
+        const instance = new ComparePicker({ onAdd: () => {}, ...options });
+        picker = instance;
+        instance.setSource(() => source);
+        instance.open();
+        await vi.waitFor(() => expect(instance.isOpen).toBe(true));
+        return instance;
+    }
+
+    async function selectCpTab(id: string) {
+        cpTab(id).click();
+        await vi.waitFor(() => expect(cpTab(id).getAttribute('aria-selected')).toBe('true'));
+    }
+
+    afterEach(() => {
+        picker?.destroy();
+        picker = undefined;
+    });
+
+    it('supports custom categories and an empty category list (All only)', async () => {
+        await openCompare({ categories: [] });
+        expect(cpTabs().map((t) => t.textContent)).toEqual(['All']);
+        expect(cpTickers()).toContain('GOLD');
+        picker?.destroy();
+        picker = undefined;
+
+        const onAdd = vi.fn();
+        await openCompare({
+            onAdd,
+            categories: [
+                { id: ' ALL ', label: 'Ignored', matches: () => false },
+                { id: ' metals ', label: 'Metals', matches: (symbol) => symbol.type === 'commodity' },
+                { id: 'metals', label: 'Duplicate', matches: () => false },
+            ],
+        });
+        expect(cpTabs().map((t) => [t.dataset.value, t.textContent])).toEqual([
+            ['all', 'All'],
+            ['metals', 'Metals'],
+        ]);
+        await selectCpTab('metals');
+        expect(cpTickers()).toEqual(['GOLD']);
+        cpRow('GOLD').click();
+        expect(onAdd).toHaveBeenCalledExactlyOnceWith('GOLD', 'same');
+    });
+
+    it('filters futures groups and resolves eligible contracts in the Compare picker', async () => {
+        const onAdd = vi.fn();
+        await openCompare({ categories: groupedCategories, onAdd }, groupedSymbols);
+        await selectCpTab('eligible');
+        expect(cpTickers()).toEqual(['IF', 'IC', 'IM2410']);
+        cpExpand('IF');
+        expect(cpTickers()).toEqual(['IF', 'IF2410', 'IF2412', 'IC', 'IM2410']);
+        cpRow('IF').click();
+        expect(onAdd).toHaveBeenCalledExactlyOnceWith('CFFEX:IF2410', 'same');
     });
 });

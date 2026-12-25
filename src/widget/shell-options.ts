@@ -83,7 +83,7 @@ export interface VelaShellOptions {
      *  topbar's symbol button still opens the menu, and a digit from 1 to 9 still opens
      *  the timeframe entry. */
     symbolMenuFromKey?: boolean;
-    /** The shared symbol picker's categories, in display order. All is always first. */
+    /** Shared categories for the Symbol Search and Compare pickers, in display order. All is always first. */
     symbolPicker?: SymbolPickerConfig;
     /** Bring the shell back AS YOU LEFT IT: persist the full state document
      *  (`getState()`) and restore it at construction. `true` uses the shell's default
