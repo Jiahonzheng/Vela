@@ -2,6 +2,12 @@
 
 All notable changes to Vela, newest first.
 
+## [Unreleased]
+
+### Added
+
+- **Configurable symbol search categories.** Pass `symbolPicker.categories` to choose the category tabs shown after **All** in both the Symbol Search and Compare pickers, each with its own label and matching rule. Start from `SYMBOL_PICKER_DEFAULT_CATEGORIES` to keep, remove, or replace built-in tabs, or pass `[]` to show only **All**.
+
 ## [0.11.6]
 
 ### Fixed

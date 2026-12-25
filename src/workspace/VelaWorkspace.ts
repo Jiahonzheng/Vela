@@ -685,6 +685,7 @@ export class VelaWorkspace {
 
         // ── shared dialogs/pickers (they act on the ACTIVE cell at call time) ──
         this.symbolPicker = new SymbolPicker({
+            categories: opts.symbolPicker?.categories,
             host: this.root,
             i18n: this.localeState,
             // Row icons come from each descriptor's OWNING provider (resolveSymbolIcon).
@@ -703,6 +704,7 @@ export class VelaWorkspace {
         this.comparePicker =
             !this.compareOverride && topbarHas(this.topbarComp, 'compare')
                 ? new ComparePicker({
+                      categories: opts.symbolPicker?.categories,
                       host: this.root,
                       i18n: this.localeState,
                       iconFor: (d) => this.feed.symbolIconOf(d),

@@ -7,11 +7,18 @@ import { msg } from '../core/i18n/message';
 import { textOf } from '../core/i18n/text';
 import type { MessageDescriptor, Translator } from '../core/i18n/types';
 import { Dialog } from '@luxalgo/vela-ui/dialog';
-import { createTabs, type TabsHandle } from '@luxalgo/vela-ui/tabs';
+import { createTabs, type TabItem, type TabsHandle } from '@luxalgo/vela-ui/tabs';
 import { iconEl } from '@luxalgo/vela-ui/icons';
 import { injectChromeStyles } from '../ui/chromeStyles';
 import { tickerIconEl, baseOf } from './symbol-icon';
-import { filterSymbols, foldGroups } from './symbol-picker';
+import {
+    filterCategoryPool,
+    filterSymbols,
+    foldGroups,
+    normalizeCategories,
+    type SymbolPickerCategory,
+    type SymbolPickerConfig,
+} from './symbol-picker';
 import { symbolRanking } from './contributions';
 import { isGroupRow, groupKeyOf, groupMembers, defaultMemberOf } from '../data/symbol-groups';
 import { css } from '@luxalgo/vela-ui/css';
@@ -24,7 +31,7 @@ export interface ActiveCompareItem {
     color: string;
 }
 
-export interface ComparePickerOptions {
+export interface ComparePickerOptions extends SymbolPickerConfig {
     onAdd: (symbol: string, placement: ComparePlacement) => void;
     onRemove?: (id: string) => void;
     activeItems?: () => readonly ActiveCompareItem[];
@@ -34,26 +41,7 @@ export interface ComparePickerOptions {
     i18n?: Translator;
 }
 
-type SymbolTab = 'all' | 'stocks' | 'etfs' | 'crypto' | 'futures' | 'forex' | 'commodities';
-
-const TABS: ReadonlyArray<{ id: SymbolTab; label: MessageDescriptor }> = [
-    { id: 'all', label: msg('widget.symbolPicker.tab.all', 'All') },
-    { id: 'stocks', label: msg('widget.symbolPicker.tab.stocks', 'Stocks') },
-    { id: 'etfs', label: msg('widget.symbolPicker.tab.etfs', 'ETFs') },
-    { id: 'crypto', label: msg('widget.symbolPicker.tab.crypto', 'Crypto') },
-    { id: 'futures', label: msg('widget.symbolPicker.tab.futures', 'Futures') },
-    { id: 'forex', label: msg('widget.symbolPicker.tab.forex', 'Forex') },
-    { id: 'commodities', label: msg('widget.symbolPicker.tab.commodities', 'Commodities') },
-];
-
-const TAB_TYPES: Readonly<Record<Exclude<SymbolTab, 'all'>, readonly string[]>> = {
-    crypto: ['crypto'],
-    stocks: ['stock'],
-    etfs: ['etf'],
-    futures: ['futures', 'root'],
-    forex: ['forex'],
-    commodities: ['commodity'],
-};
+const ALL_TAB_ID = 'all';
 
 const PLACEMENTS: ReadonlyArray<{ id: ComparePlacement; label: MessageDescriptor }> = [
     { id: 'same', label: msg('widget.comparePicker.placement.same', 'Same % scale') },
@@ -68,6 +56,7 @@ const TEXT = {
     empty: msg('widget.symbolPicker.empty', 'No symbols available yet.'),
     showContracts: msg('widget.symbolPicker.showContracts', 'Show contracts'),
     remove: msg('widget.comparePicker.remove', 'Remove comparison'),
+    all: msg('widget.symbolPicker.tab.all', 'All'),
 };
 
 const TOP_TICKERS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'LINKUSDT'];
@@ -151,16 +140,25 @@ const CSS = css`@layer vela.chrome {
 }
 .vela-cp-chip-x:hover { background: ${t.hover}; color: ${t.fg.bright}; }
 .vela-cp-chip-x .vela-icon { width: 12px; height: 12px; font-size: 12px; }
-.vela-cp-tabs { display: flex; gap: 14px; margin: 12px 2px 0; border-block-end: 1px solid ${t.border}; padding-block-end: 8px; }
+.vela-cp-tabs {
+    display: flex;
+    gap: 14px;
+    margin: 12px 2px 0;
+    border-block-end: 1px solid ${t.border};
+    padding-block-end: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.vela-cp-tabs::-webkit-scrollbar { display: none; }
+.vela-cp-tabs > .vela-tab { flex: none; }
 .vela-cp-list {
     min-height: 0;
     margin: ${t.space[2]} ${t.space[4]} ${t.space[4]};
     max-height: 46vh;
     overflow: auto;
 }
-[data-layout='mobile'] .vela-cp-tabs { overflow-x: auto; scrollbar-width: none; gap: 6px; }
-[data-layout='mobile'] .vela-cp-tabs::-webkit-scrollbar { display: none; }
-[data-layout='mobile'] .vela-cp-tabs > .vela-tab { flex: none; padding: 7px 10px; }
+[data-layout='mobile'] .vela-cp-tabs { gap: 6px; }
+[data-layout='mobile'] .vela-cp-tabs > .vela-tab { padding: 7px 10px; }
 [data-layout='mobile'] .vela-cp-list { flex: 1 1 auto; max-height: none; margin-block-end: 0; }
 .vela-cp-row {
     display: flex;
@@ -254,10 +252,12 @@ export class ComparePicker {
     private readonly list: HTMLElement;
     private readonly activeEl: HTMLElement;
     private readonly tabs: TabsHandle;
+    private readonly categories: Map<string, SymbolPickerCategory>;
     private source: () => readonly SymbolDescriptor[] = () => [];
     private rows: SymbolDescriptor[] = [];
     private highlighted = 0;
-    private activeTab: SymbolTab = 'all';
+    private activeTab = ALL_TAB_ID;
+    private categoryPool: readonly SymbolDescriptor[] | null = null;
     private visible = PAGE;
     private exhausted = false;
     private readonly expanded = new Set<string>();
@@ -267,6 +267,7 @@ export class ComparePicker {
     private focusTimer: ReturnType<typeof setTimeout> | null = null;
 
     constructor(private readonly opts: ComparePickerOptions) {
+        this.categories = normalizeCategories(opts.categories);
         const doc = (opts.host ?? document.body).ownerDocument;
         injectChromeStyles(STYLE_ID, CSS, doc);
 
@@ -284,10 +285,10 @@ export class ComparePicker {
         this.tabs = createTabs({
             variant: 'filled',
             className: 'vela-cp-tabs',
-            items: TABS.map((tab) => ({ value: tab.id, label: textOf(opts.i18n, tab.label) })),
+            items: this.tabItems(),
             defaultValue: this.activeTab,
             onValueChange: (id) => {
-                this.activeTab = id as SymbolTab;
+                this.activeTab = id;
                 this.refresh();
             },
         });
@@ -397,12 +398,20 @@ export class ComparePicker {
         this.dialog.destroy();
     }
 
+    private tabItems(): TabItem[] {
+        const i18n = this.opts.i18n;
+        return [
+            { value: ALL_TAB_ID, label: textOf(i18n, TEXT.all) },
+            ...Array.from(this.categories, ([value, category]) => ({ value, label: textOf(i18n, category.label) })),
+        ];
+    }
+
     relabel(): void {
         const i18n = this.opts.i18n;
         this.dialog.titleEl.textContent = textOf(i18n, TEXT.title);
         this.dialog.setI18n(i18n ?? null);
         this.input.placeholder = textOf(i18n, TEXT.search);
-        this.tabs.setItems(TABS.map((tab) => ({ value: tab.id, label: textOf(i18n, tab.label) })));
+        this.tabs.setItems(this.tabItems());
     }
 
     private renderActive(): void {
@@ -433,7 +442,11 @@ export class ComparePicker {
     }
 
     private pick(s: SymbolDescriptor, placement: ComparePlacement): void {
-        const target = isGroupRow(s) ? (defaultMemberOf(this.pool(), s) ?? s) : s;
+        let target: SymbolDescriptor | null = s;
+        if (isGroupRow(s)) {
+            target = this.categoryPool === null ? (defaultMemberOf(this.pool(), s) ?? s) : defaultMemberOf(this.categoryPool, s);
+        }
+        if (!target) return;
         const venue = target.prefix ?? target.provider;
         const canonical = venue ? `${venue}:${target.ticker}` : target.ticker;
         this.close();
@@ -446,11 +459,9 @@ export class ComparePicker {
         const scrollTop = this.list.scrollTop;
         const focus = this.rows[this.highlighted];
         this.rows = this.computeRows();
-        this.list.replaceChildren();
-        this.rows.forEach((r, i) => this.list.appendChild(this.rowEl(r, i)));
         const at = focus ? this.rows.indexOf(focus) : -1;
         this.highlighted = at >= 0 ? at : Math.min(this.highlighted, Math.max(0, this.rows.length - 1));
-        this.renderHighlight();
+        this.renderRows();
         this.list.scrollTop = scrollTop;
     }
 
@@ -494,11 +505,9 @@ export class ComparePicker {
 
     private computeRows(): SymbolDescriptor[] {
         const all = this.pool();
-        const tab = this.activeTab;
-        const pool =
-            tab === 'all'
-                ? all
-                : all.filter((s) => TAB_TYPES[tab].includes((s.type ?? '').toLowerCase()) || (tab === 'crypto' && (s.type ?? '').toLowerCase() === 'futures'));
+        const category = this.categories.get(this.activeTab);
+        const pool = category ? filterCategoryPool(all, category) : all;
+        this.categoryPool = category ? pool : null;
         const filtered = filterSymbols(pool, this.input.value, this.visible, symbolRanking() ? false : TOP_TICKERS);
         this.exhausted = filtered.length < this.visible;
         const folded = foldGroups(filtered);
@@ -509,7 +518,7 @@ export class ComparePicker {
         for (const s of folded) {
             out.push(s);
             if (!isGroupRow(s) || !this.expanded.has(groupKeyOf(s))) continue;
-            for (const m of groupMembers(all, s)) {
+            for (const m of groupMembers(pool, s)) {
                 if (present.has(keyOf(m))) continue;
                 present.add(keyOf(m));
                 out.push(m);
@@ -519,10 +528,14 @@ export class ComparePicker {
     }
 
     private refresh(): void {
-        const doc = this.list.ownerDocument;
         this.visible = PAGE;
         this.rows = this.computeRows();
         this.highlighted = 0;
+        this.renderRows();
+    }
+
+    private renderRows(): void {
+        const doc = this.list.ownerDocument;
         this.list.replaceChildren();
         if (!this.rows.length) {
             const empty = doc.createElement('div');
@@ -536,9 +549,26 @@ export class ComparePicker {
     }
 
     private grow(): void {
-        const already = this.rows.length;
+        const previous = this.rows;
         this.rows = this.computeRows();
-        this.rows.slice(already).forEach((s, j) => this.list.appendChild(this.rowEl(s, already + j)));
+        const canAppend = previous.every((row, index) => {
+            const next = this.rows[index];
+            return (
+                next !== undefined
+                && next.ticker === row.ticker
+                && next.prefix === row.prefix
+                && next.provider === row.provider
+                && next.group === row.group
+            );
+        });
+        if (!canAppend) {
+            const scrollTop = this.list.scrollTop;
+            this.highlighted = Math.min(this.highlighted, Math.max(0, this.rows.length - 1));
+            this.renderRows();
+            this.list.scrollTop = scrollTop;
+            return;
+        }
+        this.rows.slice(previous.length).forEach((s, index) => this.list.appendChild(this.rowEl(s, previous.length + index)));
     }
 
     private rowEl(s: SymbolDescriptor, i: number): HTMLElement {
