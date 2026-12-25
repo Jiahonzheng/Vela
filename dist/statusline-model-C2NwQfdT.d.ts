@@ -1,6 +1,6 @@
-import { I as IndicatorPresetsState, a as SymbolDescriptor, D as DataProvider, W as WallClock, V as VisibleRangePreset, M as MarketSession } from './DataProvider-Bj1OmhqY.cjs';
-import { S as ScriptingEngine, T as TopbarComposition, a as SidebarComposition, V as Vela } from './contributions-DzXzbL41.cjs';
-import { M as MessageLike, T as Translator } from './types-BSe6-I5w.cjs';
+import { I as IndicatorPresetsState, a as SymbolDescriptor, D as DataProvider, W as WallClock, V as VisibleRangePreset, M as MarketSession } from './DataProvider-CMvi4KEd.js';
+import { S as ScriptingEngine, T as TopbarComposition, a as SidebarComposition, V as Vela } from './contributions-DjKnf8s3.js';
+import { M as MessageLike, T as Translator } from './types-BSe6-I5w.js';
 
 /** The linkable dimensions. `crosshair` mirrors the pointer time onto same-group
  *  cells as GHOST crosshairs (renderers without the optional `setExternalCrosshair`
@@ -236,7 +236,8 @@ interface SymbolPickerCategory {
 }
 interface SymbolPickerConfig {
     /** Categories after All, in display order. Omit for the defaults or use [] for All alone.
-     *  Empty and reserved ids are ignored. For each other id, the first occurrence wins. */
+     *  Empty and reserved ids (case-insensitive `all`) are ignored; surrounding whitespace is
+     *  trimmed, and for duplicate trimmed ids the first occurrence wins. */
     categories?: readonly SymbolPickerCategory[];
 }
 interface SymbolPickerOptions extends SymbolPickerConfig {
@@ -265,7 +266,7 @@ declare class SymbolPicker {
     private highlighted;
     private seed;
     private activeTab;
-    /** Group picks use the same category pool as the rendered rows. Null means All. */
+    /** Group picks resolve inside the active category's filtered pool (null on All). */
     private categoryPool;
     private tabs;
     private visible;
@@ -315,7 +316,7 @@ declare class SymbolPicker {
      *  in between, the raw pool before the first resolve). */
     private pool;
     private tabItems;
-    /** The dialog's text in the shell's language, re-read on every open. */
+    /** The dialog's fixed text in the shell's language, re-read on every open. */
     relabel(): void;
     private computeRows;
     private refresh;
@@ -396,7 +397,7 @@ interface VelaShellOptions {
      *  topbar's symbol button still opens the menu, and a digit from 1 to 9 still opens
      *  the timeframe entry. */
     symbolMenuFromKey?: boolean;
-    /** The shared symbol picker's categories, in display order. All is always first. */
+    /** Shared categories for the Symbol Search and Compare pickers, in display order. All is always first. */
     symbolPicker?: SymbolPickerConfig;
     /** Bring the shell back AS YOU LEFT IT: persist the full state document
      *  (`getState()`) and restore it at construction. `true` uses the shell's default

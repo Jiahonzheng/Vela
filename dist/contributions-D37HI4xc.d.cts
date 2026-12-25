@@ -1,5 +1,5 @@
-import { X as Millis, a$ as InputSchema, aT as IndicatorMeta, S as SymbolInfo, j as PriceStyle, O as OHLCV, B as BarRange, d as InputValue, t as IndicatorModel, s as MoveTarget, e as MarketDataFeed, D as DataProvider, P as ProviderInfo, a as SymbolDescriptor, $ as ProviderCapabilities, a0 as MarketConfig, bn as PaneAxis, bM as SeriesSpec, aN as Fill, a6 as Background, by as PriceLine, at as DrawingLine, am as DrawingBox, as as DrawingLabel, ax as DrawingPolyline, au as DrawingLinefill, aF as DrawingTable, c as VisibleRange, U as Unsubscribe, n as IndicatorStatus, i as SerializedDrawing, o as SymbolFacts, f as VelaTheme, Z as DrawingTypeKey, Y as SnapMode, av as DrawingMode, H as MarkClickEvent, k as IChartRenderer, R as RendererCapabilities, v as LegendActionView, w as DrawingActionView, x as LegendCalloutView, C as CrosshairEvent, A as ClickEvent, E as AxisLongPressEvent, K as DataWindowReadout, g as SymbolPickerFn, W as WallClock, cw as PaneInfo, aI as DrawingsOption, aA as DrawingSeriesGateway, cx as DrawingToolDefaults, cy as DrawingToolTemplate, h as Drawing, ay as DrawingReadoutRow, aD as DrawingSnapSource, F as TimelineMark, G as MarkGroup, cz as IndicatorPresetStore, I as IndicatorPresetsState, aU as IndicatorPreset, aW as IndicatorPresetValues, b as VelaOptions, a2 as AddIndicatorOptions, bm as MarketSwitch, a1 as MarketSnapshot, V as VisibleRangePreset } from './DataProvider-CMvi4KEd.js';
-import { M as MessageLike, T as Translator, c as LocaleChangedEvent, b as LocalizationOptions } from './types-BSe6-I5w.js';
+import { X as Millis, a$ as InputSchema, aT as IndicatorMeta, S as SymbolInfo, j as PriceStyle, O as OHLCV, B as BarRange, d as InputValue, t as IndicatorModel, s as MoveTarget, e as MarketDataFeed, D as DataProvider, P as ProviderInfo, a as SymbolDescriptor, $ as ProviderCapabilities, a0 as MarketConfig, bn as PaneAxis, bM as SeriesSpec, aN as Fill, a6 as Background, by as PriceLine, at as DrawingLine, am as DrawingBox, as as DrawingLabel, ax as DrawingPolyline, au as DrawingLinefill, aF as DrawingTable, c as VisibleRange, U as Unsubscribe, n as IndicatorStatus, i as SerializedDrawing, o as SymbolFacts, f as VelaTheme, Z as DrawingTypeKey, Y as SnapMode, av as DrawingMode, H as MarkClickEvent, k as IChartRenderer, R as RendererCapabilities, v as LegendActionView, w as DrawingActionView, x as LegendCalloutView, C as CrosshairEvent, A as ClickEvent, E as AxisLongPressEvent, K as DataWindowReadout, g as SymbolPickerFn, W as WallClock, cw as PaneInfo, aI as DrawingsOption, aA as DrawingSeriesGateway, cx as DrawingToolDefaults, cy as DrawingToolTemplate, h as Drawing, ay as DrawingReadoutRow, aD as DrawingSnapSource, F as TimelineMark, G as MarkGroup, cz as IndicatorPresetStore, I as IndicatorPresetsState, aU as IndicatorPreset, aW as IndicatorPresetValues, b as VelaOptions, a2 as AddIndicatorOptions, bm as MarketSwitch, a1 as MarketSnapshot, V as VisibleRangePreset } from './DataProvider-Bj1OmhqY.cjs';
+import { M as MessageLike, T as Translator, c as LocaleChangedEvent, b as LocalizationOptions } from './types-BSe6-I5w.cjs';
 
 /**
  * A strategy's broker state at ONE bar — the flat summary a host reads while a script
@@ -842,7 +842,9 @@ interface ReplayState {
     active: boolean;
     /** Bars are being revealed on a timer (`play`), as opposed to paused / stepped by hand. */
     playing: boolean;
-    /** Open time (epoch ms) of the newest visible bar, or null when replay is off or no bar has closed yet. */
+    /** Open time (epoch ms) of the newest bar on screen; null when replay is off, while
+     *  a chart started with `beforeHistory: 'wait'` has not revealed its first bar, or
+     *  while no bar has closed by `closedBy` yet. */
     cursorTime: number | null;
     /** Explicit close time of the cursor bar, if supplied by the data source. */
     cursorCloseTime?: number;
@@ -871,8 +873,7 @@ interface ReplayStartOptions {
      *  For bars without a close time, `from` still sets the inclusive open-time cutoff. */
     closedBy?: number;
     /**
-     * What a `from` older than every bar the source serves does, unless `closedBy`
-     * precedes the first explicit close, in which case the chart always waits:
+     * What a `from` older than every bar the source serves does:
      * - `'clamp'` (default): the replay starts about a screen of bars into the history the
      *   source does serve (half of it when there is less than two screens), and
      *   `replay:start` reports `clamped: true` with the requested and the oldest time — so
@@ -1331,12 +1332,13 @@ interface VelaEventMap extends Record<string, unknown> {
     };
     /**
      * Replay mode began (or seeked): the chart shows history up to `cursorTime`, `remaining`
-     * bars are hidden. When the requested time is older than every bar the source serves,
-     * `requestedFrom` is that time and `oldest` the open time of the oldest bar served, and
-     * either `clamped` is true (the replay starts a screen of bars into the history instead —
-     * `cursorTime` is later than asked) or `waiting` is true (`beforeHistory: 'wait'`: no bar
-     * on screen yet, `cursorTime` is the requested time). When the first explicit close is
-     * still ahead of `closedBy`, no bar is visible and `cursorTime` is the replay clock.
+     * bars are hidden. When waiting for the oldest bar's explicit close (`closedBy` after its
+     * open), `cursorTime` is `closedBy` and no bars are visible yet. When the requested time
+     * is older than every bar the source serves, `requestedFrom` is that time and `oldest`
+     * the open time of the oldest bar served, and either `clamped` is true (the replay starts
+     * a screen of bars into the history instead — `cursorTime` is later than asked) or
+     * `waiting` is true (`beforeHistory: 'wait'`: no bar on screen yet, `cursorTime` is the
+     * requested time).
      */
     "replay:start": {
         cursorTime: number;

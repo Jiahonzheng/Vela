@@ -1,9 +1,9 @@
-import { M as MessageLike, i as MessageDescriptor, a as MessageArgs, L as LocalePack, b as LocalizationOptions, T as Translator } from './types-BSe6-I5w.js';
-import { aP as FreeAxis, aw as DrawingPoint, bT as ShapeBar, aE as DrawingStyle, aG as DrawingText, bQ as SettingsField, bW as ShapeContext, aC as DrawingShape, an as DrawingData, bA as Projector, ay as DrawingReadoutRow, c3 as SnapTarget, h as Drawing, i as SerializedDrawing, aq as DrawingHost, ap as DrawingHit, bR as SettingsSchema, Z as DrawingTypeKey, a3 as AnchorSlot, bI as SegmentGeometry, O as OHLCV, o as SymbolFacts, D as DataProvider, S as SymbolInfo, B as BarRange, U as Unsubscribe, bK as SeriesKind, f as VelaTheme, a$ as InputSchema, d as InputValue, n as IndicatorStatus, c as VisibleRange } from './DataProvider-CMvi4KEd.js';
-import { h as DataControl, a as SidebarComposition, a3 as NativeIndicatorOutput } from './contributions-COUbUGAD.js';
-import './side-panel-MxJ6-jPu.js';
+import { M as MessageLike, i as MessageDescriptor, a as MessageArgs, L as LocalePack, b as LocalizationOptions, T as Translator } from './types-BSe6-I5w.cjs';
+import { aP as FreeAxis, aw as DrawingPoint, bT as ShapeBar, aE as DrawingStyle, aG as DrawingText, bQ as SettingsField, bW as ShapeContext, aC as DrawingShape, an as DrawingData, bA as Projector, ay as DrawingReadoutRow, c3 as SnapTarget, h as Drawing, i as SerializedDrawing, aq as DrawingHost, ap as DrawingHit, bR as SettingsSchema, Z as DrawingTypeKey, a3 as AnchorSlot, bI as SegmentGeometry, O as OHLCV, o as SymbolFacts, D as DataProvider, S as SymbolInfo, B as BarRange, U as Unsubscribe, bK as SeriesKind, f as VelaTheme, a$ as InputSchema, d as InputValue, n as IndicatorStatus, c as VisibleRange } from './DataProvider-Bj1OmhqY.cjs';
+import { h as DataControl, a as SidebarComposition, a3 as NativeIndicatorOutput } from './contributions-D37HI4xc.cjs';
+import './side-panel-DcEd3cTu.cjs';
 import '@luxalgo/vela-ui/icons';
-import './keymap-CqBHx0uQ.js';
+import './keymap-NI4lH4FR.cjs';
 import '@luxalgo/vela-ui/palette';
 
 /** Values a message interpolates. */

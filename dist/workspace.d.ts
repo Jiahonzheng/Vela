@@ -1,8 +1,8 @@
 import { b as VelaOptions, O as OHLCV, V as VisibleRangePreset, c as VisibleRange, d as InputValue, e as MarketDataFeed, f as VelaTheme, N as NativeBackend, g as SymbolPickerFn, M as MarketSession } from './DataProvider-CMvi4KEd.js';
-import { S as SyncSetting, V as VelaStorage, C as CellState, W as WidgetHistory, R as ResolvedIndicator, a as StatuslinePart, b as RangePreset, T as TrackSizes, c as VelaShellOptions, d as SyncOptions, e as SyncKind, f as WorkspaceState } from './statusline-model-BVBHkaCM.js';
-export { g as ChartState, D as DrawingToolsState, P as PanelsState, h as SYMBOL_PICKER_DEFAULT_CATEGORIES, i as SymbolPickerCategory, j as SymbolPickerConfig, k as decodeState, l as encodeState, s as sanitizeState } from './statusline-model-BVBHkaCM.js';
+import { S as SyncSetting, V as VelaStorage, C as CellState, W as WidgetHistory, R as ResolvedIndicator, a as StatuslinePart, b as RangePreset, T as TrackSizes, c as VelaShellOptions, d as SyncOptions, e as SyncKind, f as WorkspaceState } from './statusline-model-C2NwQfdT.js';
+export { g as ChartState, D as DrawingToolsState, P as PanelsState, h as SYMBOL_PICKER_DEFAULT_CATEGORIES, i as SymbolPickerCategory, j as SymbolPickerConfig, k as decodeState, l as encodeState, s as sanitizeState } from './statusline-model-C2NwQfdT.js';
 import { a as KeymapManager } from './keymap-CqBHx0uQ.js';
-import { I as IndicatorHandle, S as ScriptingEngine, W as WidgetContext, V as Vela, E as ExternalIndicatorEntry, R as ReplayState, b as ReplayBounds, c as VelaEventMap, d as ScriptRun } from './contributions-COUbUGAD.js';
+import { I as IndicatorHandle, S as ScriptingEngine, W as WidgetContext, V as Vela, E as ExternalIndicatorEntry, R as ReplayState, b as ReplayBounds, c as VelaEventMap, d as ScriptRun } from './contributions-DjKnf8s3.js';
 import { b as LocalizationOptions, M as MessageLike, T as Translator, c as LocaleChangedEvent } from './types-BSe6-I5w.js';
 import '@luxalgo/vela-ui/theme';
 
@@ -210,6 +210,8 @@ declare class ChartCell {
     private exchangeZone;
     /** The current symbol's metadata, shared by the pickers and quick entry. */
     private timeframeMetadata;
+    /** Last resolved provider snapshot for this cell's current symbol. */
+    private resolvedProvider;
     private timeframeChoicesRevision;
     private providerRevision;
     /** Timeframe choices the active symbol's source cannot serve. */
@@ -311,11 +313,12 @@ declare class ChartCell {
      * renderer already holds it (its config default is the bare `'UTC'` alias).
      */
     applyTimezone(): void;
+    private snapshotResolvedProvider;
     /** Re-read the symbol's metadata: session posture (RTH/ETH toggle, shading) and its
      *  trading zone (the exchange rule). Async — the workspace re-projects when a verdict lands. */
     private refreshSymbolMetadata;
     /** @internal Recheck timeframe capabilities after the provider registry changes. */
-    refreshTimeframeMetadata(): void;
+    refreshTimeframeMetadata(changedProvider?: string): void;
     /** Registered series adapters take precedence over the provider's symbol metadata. */
     private timeframeAvailabilityFor;
     /** @internal Reproject workspace presets and favorites after metadata or saved choices change. */
@@ -641,8 +644,8 @@ declare class WorkspaceReplay {
      * loads older bars first). `from` out of the reference chart's reach starts it a screen
      * of bars into its history, as `chart.replay.start` does (`replay:start` reports
      * `clamped`); any other chart that cannot reach the shared time shows no bars and waits
-     * for the clock to reach its first close. A chart with nothing left after the shared
-     * time shows its complete history, even if it had hidden bars before the seek.
+     * for the clock to reach its first one. A chart with nothing left after the shared time
+     * shows its complete history, even if it had hidden bars before the seek.
      */
     start(opts: WorkspaceReplayStartOptions): Promise<void>;
     /** Reveal the next bar(s): the clock moves to the next bar close on any chart. Returns false when nothing is left. */

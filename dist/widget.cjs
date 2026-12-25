@@ -210,7 +210,9 @@ var ProviderRegistry = class {
     const entry = { name, provider, index: null, prefixIndex: null, byTicker: null, descriptors: [], settled: false, settle: Promise.resolve() };
     this.entries.set(name, entry);
     entry.settle = this.buildIndex(entry);
-    queueMicrotask(() => this.notify(false));
+    queueMicrotask(() => {
+      if (this.entries.get(name) === entry) this.notify(false, name);
+    });
     return entry.settle;
   }
   async buildIndex(entry) {
@@ -228,11 +230,11 @@ var ProviderRegistry = class {
       entry.index = null;
     } finally {
       entry.settled = true;
-      this.notify(true);
+      if (this.entries.get(entry.name) === entry) this.notify(true, entry.name);
     }
   }
-  notify(settled) {
-    for (const cb of [...this.changeListeners]) cb(settled);
+  notify(settled, provider) {
+    for (const cb of [...this.changeListeners]) cb(settled, provider);
   }
   /** Fires on each registry change (`settled` true after an index build finishes). */
   onChange(cb) {
@@ -240,8 +242,9 @@ var ProviderRegistry = class {
     return () => this.changeListeners.delete(cb);
   }
   unregister(rawName) {
-    this.entries.delete(normName(rawName));
-    this.notify(false);
+    const name = normName(rawName);
+    this.entries.delete(name);
+    this.notify(false, name);
   }
   has(rawName) {
     return this.entries.has(normName(rawName));
@@ -858,7 +861,7 @@ var MultiProviderFeed = class {
   }
   /** @internal Watch registrations, index settlement and removals. */
   onRegistryChange(cb) {
-    return this.registry.onChange(cb);
+    return this.registry.onChange((_settled, provider) => cb(provider));
   }
   providers() {
     return this.registry.names().map((n) => this.registry.infoOf(n));
@@ -939,7 +942,7 @@ var MultiProviderFeed = class {
     if (inflight) return inflight;
     const provider = this.registry.get(resolved3.provider);
     if (!provider?.getSymbolInfo) return Promise.resolve(void 0);
-    const p = Promise.resolve(provider.getSymbolInfo(resolved3.ticker)).then((info) => {
+    const p = Promise.resolve().then(() => provider.getSymbolInfo(resolved3.ticker)).then((info) => {
       if (this.symInfoInflight.get(key) !== p) return void 0;
       if (info) this.symInfoCache.set(key, { info, at: Date.now() });
       return info;
@@ -14196,13 +14199,13 @@ var CSS7 = css.css`@layer vela.chrome {
     text-transform: uppercase;
 }
 .vela-sp-input::placeholder { text-transform: none; }
-.vela-sp-tabs { display: flex; gap: 14px; margin: 12px 2px 0; border-bottom: 1px solid ${t.t.border}; padding-bottom: 8px; overflow-x: auto; }
+.vela-sp-tabs { display: flex; gap: 14px; margin: 12px 2px 0; border-bottom: 1px solid ${t.t.border}; padding-bottom: 8px; overflow-x: auto; scrollbar-width: none; }
+.vela-sp-tabs::-webkit-scrollbar { display: none; }
 .vela-sp-tabs > .vela-tab { flex: none; }
 /* Mobile (fullscreen dialog): the result list fills the rest of the screen.
    The bottom inset (+ safe area) is the kit's: every mobile
    dialog body carries it, flush or not, so the list adds none of its own. */
-[data-layout='mobile'] .vela-sp-tabs { scrollbar-width: none; gap: 6px; }
-[data-layout='mobile'] .vela-sp-tabs::-webkit-scrollbar { display: none; }
+[data-layout='mobile'] .vela-sp-tabs { gap: 6px; }
 [data-layout='mobile'] .vela-sp-tabs > .vela-tab { padding: 7px 10px; }
 [data-layout='mobile'] .vela-sp-list { flex: 1 1 auto; max-height: none; margin-bottom: 0; }
 .vela-sp-list {
@@ -14278,55 +14281,73 @@ var TEXT8 = {
   all: msg("widget.symbolPicker.tab.all", "All")
 };
 var ALL_TAB_ID = "all";
-var SYMBOL_PICKER_DEFAULT_CATEGORIES = [
-  {
-    id: "stocks",
-    label: msg("widget.symbolPicker.tab.stocks", "Stocks"),
-    matches: (symbol) => symbol.type?.toLowerCase() === "stock"
-  },
-  {
-    id: "etfs",
-    label: msg("widget.symbolPicker.tab.etfs", "ETFs"),
-    matches: (symbol) => symbol.type?.toLowerCase() === "etf"
-  },
-  {
-    id: "crypto",
-    label: msg("widget.symbolPicker.tab.crypto", "Crypto"),
-    matches: (symbol) => {
-      const type = symbol.type?.toLowerCase();
-      return type === "crypto" || type === "futures";
+var SYMBOL_PICKER_DEFAULT_CATEGORIES = Object.freeze(
+  [
+    {
+      id: "stocks",
+      label: msg("widget.symbolPicker.tab.stocks", "Stocks"),
+      matches: (symbol) => symbol.type?.toLowerCase() === "stock"
+    },
+    {
+      id: "etfs",
+      label: msg("widget.symbolPicker.tab.etfs", "ETFs"),
+      matches: (symbol) => symbol.type?.toLowerCase() === "etf"
+    },
+    {
+      id: "crypto",
+      label: msg("widget.symbolPicker.tab.crypto", "Crypto"),
+      matches: (symbol) => {
+        const type = symbol.type?.toLowerCase();
+        return type === "crypto" || type === "futures";
+      }
+    },
+    {
+      id: "futures",
+      label: msg("widget.symbolPicker.tab.futures", "Futures"),
+      matches: (symbol) => {
+        const type = symbol.type?.toLowerCase();
+        return type === "futures" || type === "root";
+      }
+    },
+    {
+      id: "forex",
+      label: msg("widget.symbolPicker.tab.forex", "Forex"),
+      matches: (symbol) => symbol.type?.toLowerCase() === "forex"
+    },
+    {
+      id: "commodities",
+      label: msg("widget.symbolPicker.tab.commodities", "Commodities"),
+      matches: (symbol) => symbol.type?.toLowerCase() === "commodity"
     }
-  },
-  {
-    id: "futures",
-    label: msg("widget.symbolPicker.tab.futures", "Futures"),
-    matches: (symbol) => {
-      const type = symbol.type?.toLowerCase();
-      return type === "futures" || type === "root";
-    }
-  },
-  {
-    id: "forex",
-    label: msg("widget.symbolPicker.tab.forex", "Forex"),
-    matches: (symbol) => symbol.type?.toLowerCase() === "forex"
-  },
-  {
-    id: "commodities",
-    label: msg("widget.symbolPicker.tab.commodities", "Commodities"),
-    matches: (symbol) => symbol.type?.toLowerCase() === "commodity"
+  ].map((category) => Object.freeze(category))
+);
+function normalizeCategories(categories) {
+  const map2 = /* @__PURE__ */ new Map();
+  for (const category of categories ?? SYMBOL_PICKER_DEFAULT_CATEGORIES) {
+    const id = category.id.trim();
+    if (!id || id.toLowerCase() === ALL_TAB_ID || map2.has(id)) continue;
+    map2.set(id, id === category.id ? category : { ...category, id });
   }
-];
+  return map2;
+}
+function filterCategoryPool(all, category) {
+  const matches = all.filter((s) => category.matches(s));
+  const groupsWithMembers = /* @__PURE__ */ new Set();
+  for (const s of matches) {
+    if (s.group != null && !isGroupRow(s)) groupsWithMembers.add(groupKeyOf(s));
+  }
+  return matches.filter((s) => !isGroupRow(s) || groupsWithMembers.has(groupKeyOf(s)));
+}
 var PAGE = 100;
 var SymbolPicker = class {
   constructor(opts) {
     this.opts = opts;
-    this.categories = /* @__PURE__ */ new Map();
     this.source = () => [];
     this.rows = [];
     this.highlighted = 0;
     this.seed = "";
     this.activeTab = ALL_TAB_ID;
-    /** Group picks use the same category pool as the rendered rows. Null means All. */
+    /** Group picks resolve inside the active category's filtered pool (null on All). */
     this.categoryPool = null;
     this.visible = PAGE;
     /** The last filter pass returned fewer raw rows than asked — the pool is drained
@@ -14344,11 +14365,7 @@ var SymbolPicker = class {
     /** One-shot selection override when opened for an indicator's symbol input rather than
      *  the main chart; cleared as soon as the dialog closes. */
     this.pickOverride = null;
-    for (const category of opts.categories ?? SYMBOL_PICKER_DEFAULT_CATEGORIES) {
-      const { id } = category;
-      if (!id.trim() || id === ALL_TAB_ID || this.categories.has(id)) continue;
-      this.categories.set(id, category);
-    }
+    this.categories = normalizeCategories(opts.categories);
     const doc = (opts.host ?? document.body).ownerDocument;
     injectChromeStyles(STYLE_ID7, CSS7, doc);
     this.input = doc.createElement("input");
@@ -14466,6 +14483,7 @@ var SymbolPicker = class {
     this.dialog.hide();
   }
   destroy() {
+    this.tabs.destroy();
     this.dialog.destroy();
   }
   /** Route a row activation: a GROUP row loads its default member (the root itself is
@@ -14540,7 +14558,7 @@ var SymbolPicker = class {
       ...Array.from(this.categories, ([value, category]) => ({ value, label: textOf(i18n, category.label) }))
     ];
   }
-  /** The dialog's text in the shell's language, re-read on every open. */
+  /** The dialog's fixed text in the shell's language, re-read on every open. */
   relabel() {
     const i18n = this.opts.i18n;
     this.dialog.titleEl.textContent = textOf(i18n, TEXT8.title);
@@ -14551,15 +14569,7 @@ var SymbolPicker = class {
   computeRows() {
     const all = this.pool();
     const category = this.categories.get(this.activeTab);
-    let pool = all;
-    if (category) {
-      const matches = all.filter((s) => category.matches(s));
-      const groupsWithMembers = /* @__PURE__ */ new Set();
-      for (const s of matches) {
-        if (s.group != null && !isGroupRow(s)) groupsWithMembers.add(groupKeyOf(s));
-      }
-      pool = matches.filter((s) => !isGroupRow(s) || groupsWithMembers.has(groupKeyOf(s)));
-    }
+    const pool = category ? filterCategoryPool(all, category) : all;
     this.categoryPool = category ? pool : null;
     const filtered = filterSymbols(pool, this.input.value, this.visible, symbolRanking() ? false : TOP_TICKERS);
     this.exhausted = filtered.length < this.visible;
@@ -14652,23 +14662,7 @@ var SymbolPicker = class {
     return row2;
   }
 };
-var TABS = [
-  { id: "all", label: msg("widget.symbolPicker.tab.all", "All") },
-  { id: "stocks", label: msg("widget.symbolPicker.tab.stocks", "Stocks") },
-  { id: "etfs", label: msg("widget.symbolPicker.tab.etfs", "ETFs") },
-  { id: "crypto", label: msg("widget.symbolPicker.tab.crypto", "Crypto") },
-  { id: "futures", label: msg("widget.symbolPicker.tab.futures", "Futures") },
-  { id: "forex", label: msg("widget.symbolPicker.tab.forex", "Forex") },
-  { id: "commodities", label: msg("widget.symbolPicker.tab.commodities", "Commodities") }
-];
-var TAB_TYPES = {
-  crypto: ["crypto"],
-  stocks: ["stock"],
-  etfs: ["etf"],
-  futures: ["futures", "root"],
-  forex: ["forex"],
-  commodities: ["commodity"]
-};
+var ALL_TAB_ID2 = "all";
 var PLACEMENTS = [
   { id: "same", label: msg("widget.comparePicker.placement.same", "Same % scale") },
   { id: "new-scale", label: msg("widget.comparePicker.placement.newScale", "New price scale") },
@@ -14680,7 +14674,8 @@ var TEXT9 = {
   noMatch: msg("widget.symbolPicker.noMatch", "No symbols match."),
   empty: msg("widget.symbolPicker.empty", "No symbols available yet."),
   showContracts: msg("widget.symbolPicker.showContracts", "Show contracts"),
-  remove: msg("widget.comparePicker.remove", "Remove comparison")
+  remove: msg("widget.comparePicker.remove", "Remove comparison"),
+  all: msg("widget.symbolPicker.tab.all", "All")
 };
 var TOP_TICKERS2 = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT"];
 var PAGE2 = 100;
@@ -14761,16 +14756,25 @@ var CSS8 = css.css`@layer vela.chrome {
 }
 .vela-cp-chip-x:hover { background: ${t.t.hover}; color: ${t.t.fg.bright}; }
 .vela-cp-chip-x .vela-icon { width: 12px; height: 12px; font-size: 12px; }
-.vela-cp-tabs { display: flex; gap: 14px; margin: 12px 2px 0; border-block-end: 1px solid ${t.t.border}; padding-block-end: 8px; }
+.vela-cp-tabs {
+    display: flex;
+    gap: 14px;
+    margin: 12px 2px 0;
+    border-block-end: 1px solid ${t.t.border};
+    padding-block-end: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.vela-cp-tabs::-webkit-scrollbar { display: none; }
+.vela-cp-tabs > .vela-tab { flex: none; }
 .vela-cp-list {
     min-height: 0;
     margin: ${t.t.space[2]} ${t.t.space[4]} ${t.t.space[4]};
     max-height: 46vh;
     overflow: auto;
 }
-[data-layout='mobile'] .vela-cp-tabs { overflow-x: auto; scrollbar-width: none; gap: 6px; }
-[data-layout='mobile'] .vela-cp-tabs::-webkit-scrollbar { display: none; }
-[data-layout='mobile'] .vela-cp-tabs > .vela-tab { flex: none; padding: 7px 10px; }
+[data-layout='mobile'] .vela-cp-tabs { gap: 6px; }
+[data-layout='mobile'] .vela-cp-tabs > .vela-tab { padding: 7px 10px; }
 [data-layout='mobile'] .vela-cp-list { flex: 1 1 auto; max-height: none; margin-block-end: 0; }
 .vela-cp-row {
     display: flex;
@@ -14863,7 +14867,8 @@ var ComparePicker = class {
     this.source = () => [];
     this.rows = [];
     this.highlighted = 0;
-    this.activeTab = "all";
+    this.activeTab = ALL_TAB_ID2;
+    this.categoryPool = null;
     this.visible = PAGE2;
     this.exhausted = false;
     this.expanded = /* @__PURE__ */ new Set();
@@ -14871,6 +14876,7 @@ var ComparePicker = class {
     this.ranking = false;
     this.shown = false;
     this.focusTimer = null;
+    this.categories = normalizeCategories(opts.categories);
     const doc = (opts.host ?? document.body).ownerDocument;
     injectChromeStyles(STYLE_ID8, CSS8, doc);
     this.input = doc.createElement("input");
@@ -14885,7 +14891,7 @@ var ComparePicker = class {
     this.tabs = tabs.createTabs({
       variant: "filled",
       className: "vela-cp-tabs",
-      items: TABS.map((tab) => ({ value: tab.id, label: textOf(opts.i18n, tab.label) })),
+      items: this.tabItems(),
       defaultValue: this.activeTab,
       onValueChange: (id) => {
         this.activeTab = id;
@@ -14988,12 +14994,19 @@ var ComparePicker = class {
     this.tabs.destroy();
     this.dialog.destroy();
   }
+  tabItems() {
+    const i18n = this.opts.i18n;
+    return [
+      { value: ALL_TAB_ID2, label: textOf(i18n, TEXT9.all) },
+      ...Array.from(this.categories, ([value, category]) => ({ value, label: textOf(i18n, category.label) }))
+    ];
+  }
   relabel() {
     const i18n = this.opts.i18n;
     this.dialog.titleEl.textContent = textOf(i18n, TEXT9.title);
     this.dialog.setI18n(i18n ?? null);
     this.input.placeholder = textOf(i18n, TEXT9.search);
-    this.tabs.setItems(TABS.map((tab) => ({ value: tab.id, label: textOf(i18n, tab.label) })));
+    this.tabs.setItems(this.tabItems());
   }
   renderActive() {
     const doc = this.activeEl.ownerDocument;
@@ -15022,7 +15035,11 @@ var ComparePicker = class {
     }
   }
   pick(s, placement) {
-    const target = isGroupRow(s) ? defaultMemberOf(this.pool(), s) ?? s : s;
+    let target = s;
+    if (isGroupRow(s)) {
+      target = this.categoryPool === null ? defaultMemberOf(this.pool(), s) ?? s : defaultMemberOf(this.categoryPool, s);
+    }
+    if (!target) return;
     const venue = target.prefix ?? target.provider;
     const canonical2 = venue ? `${venue}:${target.ticker}` : target.ticker;
     this.close();
@@ -15034,11 +15051,9 @@ var ComparePicker = class {
     const scrollTop = this.list.scrollTop;
     const focus = this.rows[this.highlighted];
     this.rows = this.computeRows();
-    this.list.replaceChildren();
-    this.rows.forEach((r, i) => this.list.appendChild(this.rowEl(r, i)));
     const at = focus ? this.rows.indexOf(focus) : -1;
     this.highlighted = at >= 0 ? at : Math.min(this.highlighted, Math.max(0, this.rows.length - 1));
-    this.renderHighlight();
+    this.renderRows();
     this.list.scrollTop = scrollTop;
   }
   moveHighlight(delta) {
@@ -15074,8 +15089,9 @@ var ComparePicker = class {
   }
   computeRows() {
     const all = this.pool();
-    const tab = this.activeTab;
-    const pool = tab === "all" ? all : all.filter((s) => TAB_TYPES[tab].includes((s.type ?? "").toLowerCase()) || tab === "crypto" && (s.type ?? "").toLowerCase() === "futures");
+    const category = this.categories.get(this.activeTab);
+    const pool = category ? filterCategoryPool(all, category) : all;
+    this.categoryPool = category ? pool : null;
     const filtered = filterSymbols(pool, this.input.value, this.visible, symbolRanking() ? false : TOP_TICKERS2);
     this.exhausted = filtered.length < this.visible;
     const folded = foldGroups(filtered);
@@ -15086,7 +15102,7 @@ var ComparePicker = class {
     for (const s of folded) {
       out.push(s);
       if (!isGroupRow(s) || !this.expanded.has(groupKeyOf(s))) continue;
-      for (const m of groupMembers(all, s)) {
+      for (const m of groupMembers(pool, s)) {
         if (present2.has(keyOf(m))) continue;
         present2.add(keyOf(m));
         out.push(m);
@@ -15095,10 +15111,13 @@ var ComparePicker = class {
     return out;
   }
   refresh() {
-    const doc = this.list.ownerDocument;
     this.visible = PAGE2;
     this.rows = this.computeRows();
     this.highlighted = 0;
+    this.renderRows();
+  }
+  renderRows() {
+    const doc = this.list.ownerDocument;
     this.list.replaceChildren();
     if (!this.rows.length) {
       const empty = doc.createElement("div");
@@ -15111,9 +15130,20 @@ var ComparePicker = class {
     this.renderHighlight();
   }
   grow() {
-    const already = this.rows.length;
+    const previous = this.rows;
     this.rows = this.computeRows();
-    this.rows.slice(already).forEach((s, j) => this.list.appendChild(this.rowEl(s, already + j)));
+    const canAppend = previous.every((row2, index) => {
+      const next = this.rows[index];
+      return next !== void 0 && next.ticker === row2.ticker && next.prefix === row2.prefix && next.provider === row2.provider && next.group === row2.group;
+    });
+    if (!canAppend) {
+      const scrollTop = this.list.scrollTop;
+      this.highlighted = Math.min(this.highlighted, Math.max(0, this.rows.length - 1));
+      this.renderRows();
+      this.list.scrollTop = scrollTop;
+      return;
+    }
+    this.rows.slice(previous.length).forEach((s, index) => this.list.appendChild(this.rowEl(s, previous.length + index)));
   }
   rowEl(s, i) {
     const doc = this.list.ownerDocument;
@@ -21068,8 +21098,13 @@ var REFILL_MAX_ATTEMPTS = 8;
 var MIN_TICK_UPDATE_MS = 16;
 var REPLAY_CONTEXT_BARS = 300;
 var REPLAY_CONTEXT_MAX_BARS = 2e3;
+function finiteCloseTime(time) {
+  return typeof time === "number" && Number.isFinite(time) ? time : void 0;
+}
 function replayKeepsBar(bar, { from, closedBy }) {
-  return closedBy !== void 0 && bar.closeTime !== void 0 ? bar.closeTime <= closedBy : bar.time <= from;
+  const close = finiteCloseTime(bar.closeTime);
+  const cutoff = finiteCloseTime(closedBy);
+  return cutoff !== void 0 && close !== void 0 ? close <= cutoff : bar.time <= from;
 }
 var EngineOrchestrator = class _EngineOrchestrator {
   constructor(container, renderer, feed, engines, config, dataControl) {
@@ -21542,11 +21577,14 @@ var EngineOrchestrator = class _EngineOrchestrator {
     }
     this.syncSymbolFacts({ refresh: true });
   }
+  /** Whether a replay is active, including while carried across a timeframe/session reload. */
+  isReplayActive() {
+    return this.replayQueue !== null || this.replayCarrying !== null;
+  }
   /** Start the live tick subscription + the tab-restore catch-up listener — never for a
    *  market the source refused (nothing would ever stream) or while explicitly suspended. */
   startLive() {
-    if (this.suspended || !this.config.live || this.unavailableGen === this.generation) return;
-    if (this.replayCarrying && this.rawBars.length > this.bars.length) return;
+    if (this.suspended || !this.config.live || this.unavailableGen === this.generation || this.isReplayActive()) return;
     this.historyMissing = this.rawBars.length === 0 && !this.config.market.data?.length;
     this.live = new LiveSession(this.feed, this.config.market, (bar) => this.onBar(bar));
     this.live.start();
@@ -21629,12 +21667,13 @@ var EngineOrchestrator = class _EngineOrchestrator {
       this.replayCarrying = null;
       if (!sameClock) {
         pending.cancelled = true;
+        this.replayWaitFrom = null;
         this.events.emit("replay:end", { reason: "market" });
       }
     }
     const cursor = this.rawBars[this.rawBars.length - 1];
-    const waitingEnd = this.replayWaitFrom === null ? null : this.replayWaitFrom + this.barIntervalMs();
-    const revealedEnd = cursor ? cursor.closeTime ?? cursor.time + this.barIntervalMs() : this.replayEmptyClock ?? waitingEnd;
+    const cursorClose = finiteCloseTime(cursor?.closeTime);
+    const revealedEnd = cursor ? cursorClose ?? cursor.time + this.barIntervalMs() : this.replayEmptyClock ?? (this.replayWaitFrom != null ? this.replayWaitFrom + this.barIntervalMs() : null);
     const replayCarry = this.replayQueue && sameClock && revealedEnd !== null ? { revealedEnd, playing: this.replayPlaying, cancelled: false } : pending && sameClock ? { revealedEnd: pending.revealedEnd, playing: pending.playing, cancelled: false } : null;
     if (pending) pending.cancelled = true;
     if (replayCarry) this.replayCarrying = replayCarry;
@@ -21726,14 +21765,13 @@ var EngineOrchestrator = class _EngineOrchestrator {
       this.renderer.setVisibleRange({ from, to });
     }
     const carry = replayCarry && !replayCarry.cancelled ? replayCarry : null;
-    const carryOpts = carry && {
+    const carryOpts = carry ? {
       from: carry.revealedEnd - this.barIntervalMs(),
       closedBy: carry.revealedEnd,
-      beforeHistory: this.replayWaitFrom === null ? "clamp" : "wait"
-    };
-    const firstBar = this.rawBars[0];
-    const carryNow = carryOpts !== null && firstBar !== void 0 && replayKeepsBar(firstBar, carryOpts);
-    const replayBack = carry && carryOpts && carryNow && this.resumeCarriedReplay(this.replayStart(carryOpts), carry);
+      beforeHistory: this.replayWaitFrom == null ? "clamp" : "wait"
+    } : null;
+    const carryNow = carryOpts != null && this.rawBars.length > 0 && replayKeepsBar(this.rawBars[0], carryOpts);
+    const replayBack = carry != null && carryOpts != null && carryNow && this.resumeCarriedReplay(this.replayStart(carryOpts), carry);
     if (!depthOnly && !replayBack) {
       this.restartNativeIndicators();
       this.restartChartTypeEngine();
@@ -21844,7 +21882,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
   maybePageHistory(from) {
     const paged = this.pagedConfig();
     if (!paged || this.pagingHistory || this.historyState !== "complete" || this.lastHistoryReason !== "depth") return;
-    if (this.replayQueue || this.replayLoading || this.replayCarrying || this.switchingMarket || this.rawBars.length === 0) return;
+    if (this.isReplayActive() || this.replayLoading || this.switchingMarket || this.rawBars.length === 0) return;
     if (this.rawBars.length >= paged.cap) return;
     const edgeIdx = Math.min(paged.edgeBars, this.rawBars.length - 1);
     const edgeTime = this.rawBars[edgeIdx].time;
@@ -21874,7 +21912,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
       this.completeHistory(reason);
     };
     try {
-      while (this.generation === gen && (!paging || !this.replayQueue) && this.rawBars.length < requested && this.rawBars.length > 0) {
+      while (this.generation === gen && (!paging || !this.isReplayActive()) && this.rawBars.length < requested && this.rawBars.length > 0) {
         const remaining = requested - this.rawBars.length;
         const step = CHUNK_BARS;
         const chunk = await this.feed.loadRange(this.config.market, {
@@ -21883,7 +21921,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
           limit: Math.min(step, remaining) + 1
         });
         if (this.generation !== gen) return;
-        if (paging && this.replayQueue) {
+        if (paging && this.isReplayActive()) {
           this.pagingHistory = false;
           return;
         }
@@ -21905,7 +21943,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
         this.events.emit("history:progress", { loaded: this.rawBars.length, target: requested });
       }
       if (this.generation === gen) {
-        if (paging && this.replayQueue) this.pagingHistory = false;
+        if (paging && this.isReplayActive()) this.pagingHistory = false;
         else finish("depth");
       }
     } catch (e) {
@@ -21952,21 +21990,24 @@ var EngineOrchestrator = class _EngineOrchestrator {
    * shows nothing instead and reveals its first bar on the first step.
    */
   async replayStart(opts) {
-    let oldest = this.tapeOldest();
-    if (!oldest) {
+    const closedBy = finiteCloseTime(opts.closedBy);
+    const first = () => this.rawBars[0] ?? this.replayQueue?.[0];
+    let head = first();
+    if (!head) {
       console.warn("[vela] chart.replay.start() ignored — the chart has no bars yet");
       return;
     }
     let gen = this.generation;
-    if (!replayKeepsBar(oldest, opts)) {
+    if (!replayKeepsBar(head, opts)) {
       await this.historyCompletePromise;
-      oldest = this.tapeOldest();
-      if (this.generation !== gen || !oldest) return;
+      head = first();
+      if (this.generation !== gen || !head) return;
     }
     const context = this.replayContextBars();
-    if (!replayKeepsBar(oldest, opts) && this.canHeal() && typeof this.feed.loadRange === "function") {
+    if (!replayKeepsBar(head, opts) && this.canHeal() && typeof this.feed.loadRange === "function") {
       const held = this.rawBars.length + (this.replayQueue?.length ?? 0);
-      const bars = held + Math.max(0, Math.ceil((oldest.time - opts.from) / this.barIntervalMs())) + context;
+      const targetFrom = closedBy !== void 0 ? Math.min(opts.from, closedBy - this.barIntervalMs()) : opts.from;
+      const bars = held + Math.max(1, Math.ceil((head.time - targetFrom) / this.barIntervalMs())) + context;
       const seek = this.replayQueue !== null;
       if (seek) this.endReplay(null, { restore: true, resume: false });
       this.replayDepth ?? (this.replayDepth = { bars: this.config.market.bars });
@@ -21984,10 +22025,10 @@ var EngineOrchestrator = class _EngineOrchestrator {
     let cut = 0;
     while (cut < tape.length && replayKeepsBar(tape[cut], opts)) cut += 1;
     const before = cut === 0 && tape.length > 0;
-    const waitsForClose = before && opts.closedBy !== void 0 && tape[0].closeTime !== void 0;
-    const waitForHistory = opts.beforeHistory === "wait";
-    const waiting = before && (waitForHistory || waitsForClose);
-    if (before && !waiting) cut = Math.max(1, Math.min(context, Math.ceil(tape.length / 2)));
+    const firstClose = finiteCloseTime(tape[0]?.closeTime);
+    const waitsForClose = before && closedBy !== void 0 && firstClose !== void 0 && tape[0].time < closedBy;
+    const waitForHistory = before && !waitsForClose && opts.beforeHistory === "wait";
+    if (before && !waitsForClose && !waitForHistory) cut = Math.max(1, Math.min(context, Math.ceil(tape.length / 2)));
     if (cut >= tape.length) {
       console.warn("[vela] chart.replay.start() ignored — no bar opens after the requested time");
       return;
@@ -21995,24 +22036,18 @@ var EngineOrchestrator = class _EngineOrchestrator {
     const wasPlaying = this.replayPlaying;
     this.clearReplayTimer();
     if (!this.replayQueue) this.stopLive();
-    this.replayWaitFrom = waitForHistory || waitsForClose ? opts.from : null;
+    this.replayWaitFrom = waitForHistory ? opts.from : null;
     this.replayQueue = tape.slice(cut);
-    this.replayEmptyClock = waiting ? opts.closedBy ?? null : null;
+    this.replayEmptyClock = waitsForClose ? closedBy : null;
     this.setBarSeries(tape.slice(0, cut));
     this.restartBarConsumers({ blank: true });
     if (wasPlaying) this.events.emit("replay:pause", void 0);
     const remaining = this.replayQueue.length;
-    const cursorTime = tape[cut - 1]?.time ?? this.replayEmptyClock ?? opts.from;
-    if (waitsForClose) this.events.emit("replay:start", { cursorTime, remaining });
-    else if (waiting) this.events.emit("replay:start", { cursorTime, remaining, waiting: true, requestedFrom: opts.from, oldest: tape[0].time });
-    else if (before) this.events.emit("replay:start", { cursorTime, remaining, clamped: true, requestedFrom: opts.from, oldest: tape[0].time });
-    else this.events.emit("replay:start", { cursorTime, remaining });
+    if (waitsForClose) this.events.emit("replay:start", { cursorTime: closedBy, remaining });
+    else if (waitForHistory) this.events.emit("replay:start", { cursorTime: opts.from, remaining, waiting: true, requestedFrom: opts.from, oldest: tape[0].time });
+    else if (before) this.events.emit("replay:start", { cursorTime: tape[cut - 1].time, remaining, clamped: true, requestedFrom: opts.from, oldest: tape[0].time });
+    else this.events.emit("replay:start", { cursorTime: tape[cut - 1].time, remaining });
     this.prefetchTicks();
-  }
-  /** Oldest bar a replay can walk — hidden bars included (a chart waiting
-   *  for its first bar holds them all in the queue). */
-  tapeOldest() {
-    return this.rawBars[0] ?? this.replayQueue?.[0];
   }
   /** Bars of past a replay that loads older history opens with: what the view shows, at
    *  least {@link REPLAY_CONTEXT_BARS}, at most {@link REPLAY_CONTEXT_MAX_BARS}. */
@@ -22058,14 +22093,23 @@ var EngineOrchestrator = class _EngineOrchestrator {
   resumeCarriedReplay(start, carry) {
     if (this.replayQueue && this.replayCarrying === carry) this.replayCarrying = null;
     void start.then(() => {
-      const ownsCarry = this.replayCarrying === carry;
-      if (ownsCarry) this.replayCarrying = null;
+      if (this.replayCarrying === carry) this.replayCarrying = null;
       if (carry.cancelled) return;
-      if (this.replayQueue) {
-        if (carry.playing) this.replayPlay();
-      } else if (ownsCarry) {
-        if (!this.live) this.startLive();
+      if (!this.replayQueue) {
+        this.replayWaitFrom = null;
+        const truncated = this.rawBars.length > this.bars.length;
+        if (truncated) this.setBarSeries(this.rawBars, { preserveView: true });
+        if (!this.switchingMarket && !this.replayLoading) {
+          if (truncated) this.restartBarConsumers({ blank: false });
+          else if (this.config.live) {
+            this.restartNativeIndicators();
+            this.restartChartTypeEngine();
+          }
+          if (!this.live) this.startLive();
+        }
         this.events.emit("replay:end", { reason: "market" });
+      } else if (carry.playing) {
+        this.replayPlay();
       }
     });
     return this.replayQueue !== null;
@@ -22119,22 +22163,36 @@ var EngineOrchestrator = class _EngineOrchestrator {
   }
   replayStop() {
     const carrying = this.replayCarrying;
+    let carryTruncated = false;
     if (carrying) {
       carrying.cancelled = true;
       this.replayCarrying = null;
-      if (this.rawBars.length > this.bars.length) {
-        this.setBarSeries(this.rawBars, { preserveView: true });
-        if (!this.switchingMarket && !this.replayLoading) {
-          this.restartBarConsumers({ blank: false });
-          this.startLive();
+      this.replayWaitFrom = null;
+      carryTruncated = this.rawBars.length > this.bars.length;
+      if (carryTruncated) this.setBarSeries(this.rawBars, { preserveView: true });
+      if (!this.switchingMarket && !this.replayLoading) {
+        if (carryTruncated) this.restartBarConsumers({ blank: false });
+        else if (this.config.live) {
+          this.restartNativeIndicators();
+          this.restartChartTypeEngine();
         }
+        if (!this.live) this.startLive();
       }
       this.events.emit("replay:end", { reason: "stopped" });
     }
     if (this.replayLoading) {
       const depth = this.replayDepth;
+      this.replayWaitFrom = null;
       this.abandonReplayLoad("stopped");
       void this.setMarket({ bars: depth?.bars ?? 500 });
+      if (carrying && !this.switchingMarket) {
+        if (carryTruncated) this.restartBarConsumers({ blank: false });
+        else if (this.config.live) {
+          this.restartNativeIndicators();
+          this.restartChartTypeEngine();
+        }
+        if (!this.live) this.startLive();
+      }
       return;
     }
     this.endReplay("stopped", { restore: true, resume: true });
@@ -22150,22 +22208,25 @@ var EngineOrchestrator = class _EngineOrchestrator {
     const active = this.replayQueue !== null;
     const cursor = active ? this.rawBars[this.rawBars.length - 1] : void 0;
     const next = this.replayForming?.bar ?? this.replayQueue?.[0];
+    const cursorClose = finiteCloseTime(cursor?.closeTime);
+    const nextClose = finiteCloseTime(next?.closeTime);
     return {
       active: active || this.replayCarrying !== null,
       // a replay carried over a switch stays on while the new bars load
       playing: this.replayCarrying?.playing ?? this.replayPlaying,
       cursorTime: cursor?.time ?? null,
-      ...cursor?.closeTime === void 0 ? {} : { cursorCloseTime: cursor.closeTime },
+      ...cursorClose === void 0 ? {} : { cursorCloseTime: cursorClose },
       remaining: this.replayQueue?.length ?? 0,
       nextTime: next?.time ?? null,
-      ...next?.closeTime === void 0 ? {} : { nextCloseTime: next.closeTime },
+      ...nextClose === void 0 ? {} : { nextCloseTime: nextClose },
       intervalMs: this.replayIntervalMs
     };
   }
   replayBounds() {
     const first = this.rawBars[0] ?? this.replayQueue?.[0];
     const last = this.replayQueue?.[this.replayQueue.length - 1] ?? this.rawBars[this.rawBars.length - 1];
-    return first && last ? { first: first.time, last: last.time, ...last.closeTime === void 0 ? {} : { lastCloseTime: last.closeTime } } : null;
+    const lastClose = finiteCloseTime(last?.closeTime);
+    return first && last ? { first: first.time, last: last.time, ...lastClose === void 0 ? {} : { lastCloseTime: lastClose } } : null;
   }
   scheduleReplayStep(delayMs = this.replayIntervalMs) {
     this.replayTimer = setTimeout(() => {
@@ -22224,6 +22285,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
   applyReplayTicks(count) {
     const f = this.replayForming;
     if (!f) return;
+    const close = finiteCloseTime(f.bar.closeTime);
     let c = f.candle;
     const stop = Math.min(f.ticks.length, f.next + count);
     for (; f.next < stop; f.next += 1) {
@@ -22235,7 +22297,15 @@ var EngineOrchestrator = class _EngineOrchestrator {
         c = { ...c, high: Math.max(c.high, hi), low: Math.min(c.low, lo), close: t35.price, volume: (c.volume ?? 0) + v };
       } else {
         const open = t35.open ?? t35.price;
-        c = { time: f.bar.time, open, high: Math.max(open, hi), low: Math.min(open, lo), close: t35.price, volume: v };
+        c = {
+          time: f.bar.time,
+          ...close !== void 0 ? { closeTime: close } : {},
+          open,
+          high: Math.max(open, hi),
+          low: Math.min(open, lo),
+          close: t35.price,
+          volume: v
+        };
       }
     }
     f.candle = c;
@@ -22305,7 +22375,8 @@ var EngineOrchestrator = class _EngineOrchestrator {
     this.replayTickAbort ?? (this.replayTickAbort = new AbortController());
     const signal = this.replayTickAbort.signal;
     const queue = this.replayQueue ?? [];
-    const end = queue[queue.indexOf(bar) + 1]?.time ?? bar.time + this.barIntervalMs();
+    const close = finiteCloseTime(bar.closeTime);
+    const end = close !== void 0 && close > bar.time ? close : queue[queue.indexOf(bar) + 1]?.time ?? bar.time + this.barIntervalMs();
     const entry = { ticks: null, done: Promise.resolve() };
     const land = (ticks) => {
       entry.ticks = usableTicks(ticks);
@@ -22350,6 +22421,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
     this.dropTickFetches();
     this.replayQueue = null;
     this.replayEmptyClock = null;
+    if (reason !== null) this.replayWaitFrom = null;
     const depth = reason ? this.replayDepth : null;
     if (reason) this.replayDepth = null;
     if (depth) {
@@ -22505,7 +22577,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
     engine.start({
       symbol: this.config.market.symbol ?? "TEST",
       timeframe: this.config.market.timeframe ?? "60",
-      live: (this.config.live ?? false) && this.replayQueue === null,
+      live: (this.config.live ?? false) && !this.isReplayActive(),
       session: this.servedSession(),
       bars: () => this.bars,
       data: this.dataControl,
@@ -22521,9 +22593,10 @@ var EngineOrchestrator = class _EngineOrchestrator {
    *  transforms see only the closed prefix, even in a synchronous load callback. */
   replayPrefix(raw) {
     const carry = this.replayQueue ? null : this.replayCarrying;
-    if (!carry || !raw.some((bar) => bar.closeTime !== void 0 && bar.closeTime > carry.revealedEnd)) return raw;
+    if (!carry) return raw;
     const cut = { from: carry.revealedEnd - this.barIntervalMs(), closedBy: carry.revealedEnd };
-    return raw.slice(0, raw.findIndex((bar) => !replayKeepsBar(bar, cut)));
+    const firstHidden = raw.findIndex((bar) => !replayKeepsBar(bar, cut));
+    return firstHidden < 0 ? raw : raw.slice(0, firstHidden);
   }
   /**
    * Apply (or drop) the style's bar transform. The transform field flips SYNCHRONOUSLY —
@@ -22737,12 +22810,12 @@ var EngineOrchestrator = class _EngineOrchestrator {
     try {
       const bars = await this.feed.loadRange(this.config.market, { from: fromMs });
       if (this.generation !== gen) return;
-      if (this.replayQueue) return;
+      if (this.isReplayActive()) return;
       for (const b of bars) this.applyBar(b, false);
     } catch (e) {
       if (isDataUnavailableError(e)) this.marketUnavailable(gen, e);
     } finally {
-      if (this.generation === gen && !this.replayQueue) {
+      if (this.generation === gen && !this.isReplayActive()) {
         this.healing = false;
         const pending = this.healBuffer;
         this.healBuffer = [];
@@ -22770,7 +22843,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
       } catch (e) {
         if (isDataUnavailableError(e)) return this.marketUnavailable(gen, e);
       }
-      if (this.generation !== gen || !this.refilling || this.replayQueue) return;
+      if (this.generation !== gen || !this.refilling || this.isReplayActive()) return;
       if (bars.length === 0) {
         if (this.refillAttempts >= REFILL_MAX_ATTEMPTS) this.historyMissing = false;
         else this.refillDelayMs = Math.min(this.refillDelayMs * 2, REFILL_MAX_MS);
@@ -23187,7 +23260,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
     if (!this.suspended) return;
     this.suspended = false;
     this.renderer.setSuspended?.(false);
-    if (this.switchingMarket || this.replayQueue || this.replayCarrying) return;
+    if (this.switchingMarket || this.isReplayActive()) return;
     this.startLive();
     if (this.config.live && this.unavailableGen !== this.generation) {
       const last = this.rawBars[this.rawBars.length - 1];
@@ -23202,7 +23275,9 @@ var EngineOrchestrator = class _EngineOrchestrator {
     this.clearReplayTimer();
     this.replayQueue = null;
     this.replayEmptyClock = null;
+    this.replayWaitFrom = null;
     this.replayForming = null;
+    if (this.replayCarrying) this.replayCarrying.cancelled = true;
     this.replayCarrying = null;
     this.dropTickFetches();
     this.replayDepth = null;
@@ -23317,7 +23392,7 @@ var EngineOrchestrator = class _EngineOrchestrator {
           this.emitScriptRun(id, cause, first);
         },
         onAlert: (a) => {
-          if (this.replayQueue || this.replayCarrying) return;
+          if (this.isReplayActive()) return;
           const indicator = record.options?.title ?? record.prepared?.meta.title ?? record.title;
           this.events.emit("alert", { ...a, indicator });
           handle.emit("alert", { id: a.id, message: a.message, title: a.title, time: a.time });
@@ -23366,14 +23441,14 @@ var EngineOrchestrator = class _EngineOrchestrator {
         id,
         symbol: this.config.market.symbol ?? "TEST",
         timeframe: this.config.market.timeframe ?? "60",
-        live: this.config.live && this.replayQueue === null,
+        live: this.config.live && !this.isReplayActive(),
         session: this.servedSession(),
         bars: () => this.bars,
         getVisibleRange: () => alive ? this.getVisibleRange() : null,
         data: this.dataControl,
         fetchSeries: (symbol, timeframe, range) => this.fetchSeries(symbol, timeframe, { ...this.servedSession() ? { session: this.servedSession() } : {}, ...range }),
         subscribeSeries: (symbol, timeframe, onBar) => {
-          if (!alive || !this.config.live || this.replayQueue !== null) return () => {
+          if (!alive || !this.config.live || this.isReplayActive()) return () => {
           };
           const parsed2 = parseExtendedTicker(symbol);
           const cfg = {
@@ -27548,7 +27623,13 @@ var CSS22 = css.css`@layer vela.chrome {
         color: color-mix(in srgb, ${t.t.fg} 80%, transparent);
     }
 
-    .vela-control-cluster:not(.vela-control-solo) {
+    /* A filtered parent can soften its icons at fractional display scales. */
+    .vela-control-cluster:not(.vela-control-solo)::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        border-radius: inherit;
         background: color-mix(in srgb, ${t.t.surface.elev} 65%, transparent);
         outline: 1px solid ${t.t.border};
         outline-offset: -1px;
@@ -27556,6 +27637,7 @@ var CSS22 = css.css`@layer vela.chrome {
     }
 
     .vela-cc-btn, .vela-pc-btn {
+        position: relative;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -27570,7 +27652,21 @@ var CSS22 = css.css`@layer vela.chrome {
         line-height: 0;
         cursor: pointer;
     }
+    /* At 1x an odd icon size centers the thin zoom strokes on a single pixel. */
+    @media (resolution: 1dppx) {
+        .vela-cc-btn, .vela-pc-btn { font-size: 13px; }
+    }
     .vela-cc-btn svg, .vela-pc-btn svg { display: block; }
+    /* Smooth the thin curve at low density without changing the shared 1em icon size. */
+    @media (resolution <= 1.25dppx) {
+        .vela-cc-btn[data-icon='reset'] svg {
+            flex-shrink: 0;
+            width: 2em;
+            height: 2em;
+            transform: scale(0.5);
+            will-change: transform;
+        }
+    }
     :where(.vela-cc-btn, .vela-pc-btn:enabled):hover { background: ${t.t.active}; color: ${t.t.fg.bright}; }
     .vela-cc-on, .vela-pc-on { background: ${t.t.selected.bg}; color: ${t.t.selected.fg}; }
     .vela-pc-btn:disabled { opacity: 0.3; cursor: default; }
@@ -56348,6 +56444,7 @@ var CellControls = class {
     b.type = "button";
     b.title = title;
     b.setAttribute("aria-label", title);
+    b.setAttribute("data-icon", iconId);
     b.className = opts.selected === true ? "vela-cc-btn vela-cc-on" : "vela-cc-btn";
     b.innerHTML = icons.icon(iconId);
     b.addEventListener("click", (e) => {
@@ -56793,6 +56890,8 @@ var ChartCell = class {
     this.sessionAllShadeFlag = false;
     /** The current symbol's metadata, shared by the pickers and quick entry. */
     this.timeframeMetadata = null;
+    /** Last resolved provider snapshot for this cell's current symbol. */
+    this.resolvedProvider = null;
     this.timeframeChoicesRevision = 0;
     this.providerRevision = 0;
     /** Timeframe choices the active symbol's source cannot serve. */
@@ -56883,6 +56982,7 @@ var ChartCell = class {
       },
       { dataFeed: deps.feed }
     );
+    this.resolvedProvider = this.snapshotResolvedProvider(this.inner, symbol ?? "");
     for (const [language, make] of Object.entries(resolveEngines(deps.engines))) this.inner.registerEngine(language, make());
     this.inner.renderer.set("attribution", false);
     this.inner.renderer.set("dialogHost", deps.dialogHost);
@@ -57074,6 +57174,7 @@ var ChartCell = class {
     if (this.fallback && (this.fallback.symbol !== symbol || this.fallback.timeframe !== timeframe)) this.fallback = null;
     this.state.symbol = symbol;
     this.state.provider = parseSymbol(symbol).provider ?? void 0;
+    this.resolvedProvider = this.inner ? this.snapshotResolvedProvider(this.inner, symbol) : null;
     if (!this.fallback) this.state.timeframe = timeframe;
     this.state.session = normalizeSession(this.inner?.market.session);
     this.watermark?.update(symbol, timeframe);
@@ -57137,16 +57238,23 @@ var ChartCell = class {
     if (normalizeTimezone(held) === normalizeTimezone(zone)) return;
     chart.renderer.set("timezone", zone);
   }
+  snapshotResolvedProvider(chart, symbol) {
+    if (!symbol) return null;
+    const resolved3 = chart.data.resolve(symbol);
+    if (!resolved3) return null;
+    return { symbol, provider: resolved3.provider, ticker: resolved3.ticker, instance: chart.data.providerInstance(resolved3.provider) };
+  }
   /** Re-read the symbol's metadata: session posture (RTH/ETH toggle, shading) and its
    *  trading zone (the exchange rule). Async — the workspace re-projects when a verdict lands. */
   refreshSymbolMetadata(symbol = this.state.symbol, retry = true) {
     const chart = this.inner;
     if (!chart || !symbol) return;
+    if (symbol === this.state.symbol) this.resolvedProvider = this.snapshotResolvedProvider(chart, symbol);
     this.metadataProbeSymbol = symbol;
     const providerRevision = this.providerRevision;
-    void chart.data.symbolInfo(symbol).then((si) => {
+    void chart.data.symbolInfo(symbol).catch(() => void 0).then((si) => {
       if (this.inner !== chart || this.metadataProbeSymbol !== symbol || this.providerRevision !== providerRevision) return;
-      if (si === void 0 && retry) {
+      if (si === void 0 && retry && !chart.data.resolve(symbol)) {
         void chart.data.ready().then(() => {
           if (this.inner === chart && this.metadataProbeSymbol === symbol && this.providerRevision === providerRevision) this.refreshSymbolMetadata(symbol, false);
         });
@@ -57178,10 +57286,20 @@ var ChartCell = class {
     });
   }
   /** @internal Recheck timeframe capabilities after the provider registry changes. */
-  refreshTimeframeMetadata() {
+  refreshTimeframeMetadata(changedProvider) {
+    const chart = this.inner;
+    const symbol = this.state.symbol;
+    if (!chart || !symbol) return;
+    const prev2 = this.resolvedProvider?.symbol === symbol ? this.resolvedProvider : null;
+    const next = this.snapshotResolvedProvider(chart, symbol);
+    const sameResolution = prev2?.provider === next?.provider && prev2?.ticker === next?.ticker && prev2?.instance === next?.instance;
+    const changed2 = changedProvider?.trim().toLowerCase();
+    const sameProviderChanged = next !== null && (changed2 === void 0 || changed2 === next.provider);
+    if (sameResolution && !sameProviderChanged) return;
+    this.resolvedProvider = next;
     ++this.providerRevision;
     ++this.timeframeChoicesRevision;
-    this.refreshSymbolMetadata();
+    this.refreshSymbolMetadata(symbol, false);
   }
   /** Registered series adapters take precedence over the provider's symbol metadata. */
   timeframeAvailabilityFor(chart, symbol, si, session) {
@@ -58323,8 +58441,8 @@ var WorkspaceReplay = class {
    * loads older bars first). `from` out of the reference chart's reach starts it a screen
    * of bars into its history, as `chart.replay.start` does (`replay:start` reports
    * `clamped`); any other chart that cannot reach the shared time shows no bars and waits
-   * for the clock to reach its first close. A chart with nothing left after the shared
-   * time shows its complete history, even if it had hidden bars before the seek.
+   * for the clock to reach its first one. A chart with nothing left after the shared time
+   * shows its complete history, even if it had hidden bars before the seek.
    */
   async start(opts) {
     const cells = this.host.cells();
@@ -58341,7 +58459,7 @@ var WorkspaceReplay = class {
     }
     const { cursorTime: cursor, cursorCloseTime } = ref.chart.replay.state;
     if (cursor == null) return;
-    const session = { clock: cursorCloseTime ?? barClose(cursor, ref.chart.market.timeframe) };
+    const session = { clock: finiteCloseTime2(cursorCloseTime) ?? barClose(cursor, ref.chart.market.timeframe) };
     this.session = session;
     await Promise.all(this.host.cells().filter((c) => c.id !== ref.id).map((c) => this.startCell(c, session.clock)));
     if (this.session !== session) return;
@@ -58436,7 +58554,8 @@ var WorkspaceReplay = class {
     const from = lastOpenClosedBy(clock, cell.chart.market.timeframe);
     const bounds = replay.bounds;
     if (!bounds) return;
-    if (bounds.lastCloseTime === void 0 ? bounds.last <= from : bounds.lastCloseTime <= clock) {
+    const lastClose = finiteCloseTime2(bounds.lastCloseTime);
+    if (lastClose === void 0 ? bounds.last <= from : lastClose <= clock) {
       this.stopping = true;
       try {
         replay.stop();
@@ -58455,7 +58574,7 @@ var WorkspaceReplay = class {
     let next = Infinity;
     for (const c of cells) {
       const { nextTime, nextCloseTime } = c.chart.replay.state;
-      if (nextTime != null) next = Math.min(next, nextCloseTime ?? barClose(nextTime, c.chart.market.timeframe));
+      if (nextTime != null) next = Math.min(next, finiteCloseTime2(nextCloseTime) ?? barClose(nextTime, c.chart.market.timeframe));
     }
     if (!Number.isFinite(next)) return false;
     this.stepping = true;
@@ -58464,7 +58583,7 @@ var WorkspaceReplay = class {
         const tf = c.chart.market.timeframe;
         for (let n = 0; n < MAX_BARS_PER_STEP; n += 1) {
           const { nextTime, nextCloseTime } = c.chart.replay.state;
-          if (nextTime == null || (nextCloseTime ?? barClose(nextTime, tf)) > next) break;
+          if (nextTime == null || (finiteCloseTime2(nextCloseTime) ?? barClose(nextTime, tf)) > next) break;
           if (!c.chart.replay.step()) break;
         }
       }
@@ -58535,10 +58654,12 @@ var WorkspaceReplay = class {
     const { id, chart } = cell;
     const isActive = () => (this.host.activeId() ?? this.host.cells()[0]?.id) === id;
     let carrying = false;
+    let awaitingLoad = false;
     const offs = [
       // The clock can advance while a chart waits, or a switch to shorter history
       // can clamp the reference chart ahead of it. Rejoin only for a missed cut.
       chart.on("load:start", () => {
+        awaitingLoad = true;
         carrying = this.session != null && !this.solo() && chart.replay.state.active;
       }),
       chart.on("replay:start", () => {
@@ -58549,19 +58670,28 @@ var WorkspaceReplay = class {
           const { clock } = this.session;
           const { cursorTime, cursorCloseTime, nextTime, nextCloseTime } = chart.replay.state;
           const from = lastOpenClosedBy(clock, chart.market.timeframe);
-          const cursorAhead = cursorTime != null && (cursorCloseTime === void 0 ? cursorTime > from : cursorCloseTime > clock);
-          const nextReady = nextTime != null && (nextCloseTime === void 0 ? nextTime <= from : nextCloseTime <= clock);
+          const cursorClose = finiteCloseTime2(cursorCloseTime);
+          const nextClose = finiteCloseTime2(nextCloseTime);
+          const cursorAhead = cursorTime != null && (cursorClose === void 0 ? cursorTime > from : cursorClose > clock);
+          const nextReady = nextTime != null && (nextClose === void 0 ? nextTime <= from : nextClose <= clock);
           if (cursorAhead || nextReady) void this.startCell(cell, clock);
         });
       }),
       chart.on("replay:end", ({ reason }) => {
         carrying = false;
         if (!this.session || this.stopping) return;
-        if (reason === "market") this.rejoining.add(id);
-        else if (this.stepping) this.finishedDuringStep || (this.finishedDuringStep = reason === "finished");
+        if (reason === "market") {
+          awaitingLoad = false;
+          this.rejoining.add(id);
+          queueMicrotask(() => {
+            if (awaitingLoad || !this.rejoining.delete(id) || !this.session) return;
+            void this.startCell(cell, this.session.clock).then(() => this.syncPlayback());
+          });
+        } else if (this.stepping) this.finishedDuringStep || (this.finishedDuringStep = reason === "finished");
         else this.finish(reason);
       }),
       chart.on("market:changed", () => {
+        awaitingLoad = false;
         if (!this.rejoining.delete(id) || !this.session) return;
         void this.startCell(cell, this.session.clock).then(() => this.syncPlayback());
       }),
@@ -58618,6 +58748,9 @@ function lastOpenClosedBy(time, timeframe) {
     return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - months, d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes());
   }
   return time - timeframeToMs(timeframe ?? "60");
+}
+function finiteCloseTime2(time) {
+  return typeof time === "number" && Number.isFinite(time) ? time : void 0;
 }
 function monthSpan(timeframe) {
   const m = /^(\d*)M$/.exec((timeframe ?? "").trim());
@@ -59380,7 +59513,7 @@ var VelaWorkspace = class {
       if (!this.destroyed) this.refreshRetention();
     });
     this.symbolPicker = new SymbolPicker({
-      ...opts.symbolPicker,
+      categories: opts.symbolPicker?.categories,
       host: this.root,
       i18n: this.localeState,
       // Row icons come from each descriptor's OWNING provider (resolveSymbolIcon).
@@ -59393,6 +59526,7 @@ var VelaWorkspace = class {
     });
     this.symbolPicker.setSource(() => this.feed.symbols());
     this.comparePicker = !this.compareOverride && topbarHas(this.topbarComp, "compare") ? new ComparePicker({
+      categories: opts.symbolPicker?.categories,
       host: this.root,
       i18n: this.localeState,
       iconFor: (d) => this.feed.symbolIconOf(d),
@@ -59646,9 +59780,9 @@ var VelaWorkspace = class {
     this.relinkIdenticalDrawings();
     this.syncCellPresentation();
     this.setActiveCell(bootActive != null && this.cellsById.has(bootActive) ? bootActive : this.order[0] ?? null);
-    this.offRegistryChange = this.feed.onRegistryChange(() => {
+    this.offRegistryChange = this.feed.onRegistryChange((provider) => {
       if (this.destroyed) return;
-      for (const cell of this.cellsById.values()) cell.refreshTimeframeMetadata();
+      for (const cell of this.cellsById.values()) cell.refreshTimeframeMetadata(provider);
     });
     if (opts.autofocus) this.refocusActive();
     if (opts.indicators !== void 0) {
@@ -60403,6 +60537,7 @@ var VelaWorkspace = class {
     this.topbar.setSymbol(cell.symbol);
     this.topbar.setTimeframe(cell.timeframe);
     this.topbar.setUnavailableTimeframes(cell.unavailableTimeframes());
+    this.tfDrawer?.refresh();
     this.topbar.setPriceStyle(cell.priceStyle, cell.unavailablePriceStyles());
     this.topbar.setIndicatorCount(cell.indicatorCount);
     this.topbar.renderActions();
@@ -61450,6 +61585,7 @@ var VelaWorkspace = class {
     this.topbar.setSymbol(cell.symbol);
     this.topbar.setTimeframe(cell.timeframe);
     this.topbar.setUnavailableTimeframes(cell.unavailableTimeframes());
+    this.tfDrawer?.refresh();
     this.topbar.renderActions();
     this.mobileBar?.renderActions();
     this.mobileBar?.setSymbol(cell.symbol);
