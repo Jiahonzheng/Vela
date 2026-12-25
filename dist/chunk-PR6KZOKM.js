@@ -10,12 +10,85 @@ var SAMPLE_SIZE = 1 << 16;
 function isEmpty(v) {
   return v < HEAT_EMPTY_BELOW;
 }
-function poolPair(a, b, how) {
-  if (isEmpty(a)) return b;
-  if (isEmpty(b)) return a;
-  if (how === "last") return b;
-  if (how === "mean") return (a + b) / 2;
-  return Math.abs(b) > Math.abs(a) ? b : a;
+var EMPTY_CELL = new Int32Array(new Float32Array([HEAT_EMPTY]).buffer)[0];
+var EMPTY_BITS = -1 - new Int32Array(new Float32Array([HEAT_EMPTY_BELOW]).buffer)[0];
+function poolFarthest(a, at, b) {
+  const n = b.length;
+  for (let i = 0; i < n; i += 1) {
+    const x = a[at + i];
+    const y = b[i];
+    const sx = (x & 2147483647) + 1 & ~(x >> 31 & ~(x + EMPTY_BITS >> 31));
+    const sy = (y & 2147483647) + 1 & ~(y >> 31 & ~(y + EMPTY_BITS >> 31));
+    const farther = sx - sy >> 31;
+    a[at + i] = y & farther | x & ~farther;
+  }
+}
+function poolPairs(out, at, count, src, from) {
+  for (let o = 0; o < count; o += 1) {
+    const x = src[from + 2 * o];
+    const y = src[from + 2 * o + 1];
+    const sx = (x & 2147483647) + 1 & ~(x >> 31 & ~(x + EMPTY_BITS >> 31));
+    const sy = (y & 2147483647) + 1 & ~(y >> 31 & ~(y + EMPTY_BITS >> 31));
+    const farther = sx - sy >> 31;
+    out[at + o] = y & farther | x & ~farther;
+  }
+}
+var scratch = new Int32Array(0);
+function poolRows(out, at, count, src, from, each) {
+  let rows = src;
+  let first = from;
+  let n = count * each;
+  if (n > 2 * src.length) {
+    for (let o = 0; o < count; o += 1) {
+      const to = Math.min(src.length, from + (o + 1) * each);
+      let best = EMPTY_CELL;
+      let size = 0;
+      for (let i = Math.max(0, from + o * each); i < to; i += 1) {
+        const v = src[i];
+        const sv = (v & 2147483647) + 1 & ~(v >> 31 & ~(v + EMPTY_BITS >> 31));
+        if (sv <= size) continue;
+        best = v;
+        size = sv;
+      }
+      out[at + o] = best;
+    }
+    return;
+  }
+  if (from < 0 || from + n > src.length) {
+    if (scratch.length < n) scratch = new Int32Array(n);
+    scratch.fill(EMPTY_CELL, 0, n);
+    const lo = Math.max(0, from);
+    const hi = Math.min(src.length, from + n);
+    if (hi > lo) scratch.set(src.subarray(lo, hi), lo - from);
+    rows = scratch;
+    first = 0;
+  } else if (each > 2 && scratch.length < n / 2) scratch = new Int32Array(n / 2);
+  while (n > count * 2) {
+    n /= 2;
+    poolPairs(scratch, 0, n, rows, first);
+    rows = scratch;
+    first = 0;
+  }
+  poolPairs(out, at, count, rows, first);
+}
+function bitsOf(values) {
+  return new Int32Array(values.buffer, values.byteOffset, values.length);
+}
+function poolInto(values, at, b, how) {
+  const n = b.length;
+  if (how === "last") {
+    for (let i = 0; i < n; i += 1) {
+      const y = b[i];
+      if (y >= HEAT_EMPTY_BELOW) values[at + i] = y;
+    }
+  } else if (how === "mean") {
+    for (let i = 0; i < n; i += 1) {
+      const y = b[i];
+      if (y < HEAT_EMPTY_BELOW) continue;
+      const x = values[at + i];
+      values[at + i] = x < HEAT_EMPTY_BELOW ? y : (x + y) / 2;
+    }
+  } else poolFarthest(bitsOf(values), at, bitsOf(b));
 }
 var HeatmapGrid = class {
   constructor(options = {}) {
@@ -30,7 +103,10 @@ var HeatmapGrid = class {
      *  dropping the oldest columns raises it, without renumbering the columns kept. */
     this.base = 0;
     this.pooled = [];
+    /** The latest changes: columns `lo` to `hi` changed in the versions `from` to `version`. */
     this.journal = [];
+    /** The version at which someone last asked what changed. */
+    this.readAt = 0;
     this.listeners = /* @__PURE__ */ new Set();
     this.ver = 0;
     this.struct = 0;
@@ -281,9 +357,10 @@ var HeatmapGrid = class {
    * too old for the journal).
    */
   changedSince(version) {
+    this.readAt = this.ver;
     if (version === this.ver) return null;
     const j = this.journal;
-    if (j.length === 0 || j[0].version > version + 1) return "all";
+    if (j.length === 0 || j[0].from > version + 1) return "all";
     const out = [];
     for (const e of j) {
       if (e.version <= version) continue;
@@ -428,10 +505,7 @@ var HeatmapGrid = class {
     const rowEnd = Math.max(a.row0 + a.values.length, b.row0 + b.values.length);
     const values = new Float32Array(rowEnd - row0).fill(HEAT_EMPTY);
     values.set(a.values, a.row0 - row0);
-    const off = b.row0 - row0;
-    const how = this.aggregate;
-    const bv = b.values;
-    for (let i = 0; i < bv.length; i += 1) values[off + i] = poolPair(values[off + i], bv[i], how);
+    poolInto(values, b.row0 - row0, b.values, this.aggregate);
     return { row0, values };
   }
   grow(c) {
@@ -469,8 +543,28 @@ var HeatmapGrid = class {
   }
   log(lo, hi) {
     this.ver += 1;
-    this.journal.push({ version: this.ver, lo, hi });
-    if (this.journal.length > JOURNAL_SIZE) this.journal.shift();
+    this.journal.push({ from: this.ver, version: this.ver, lo, hi });
+    if (this.journal.length > JOURNAL_SIZE) this.shorten();
+  }
+  /**
+   * Make room in the journal. Changes to neighbouring columns that nobody has asked about
+   * yet become one entry: a source that writes a long history column by column between two
+   * frames leaves one span, not more entries than the journal holds. (Never across a
+   * version someone has read up to: they would be told again of what they have.) Only when
+   * nothing can be joined is the oldest entry given up.
+   */
+  shorten() {
+    const out = [];
+    for (const e of this.journal) {
+      const l = out[out.length - 1];
+      if (l && l.from > this.readAt && l.lo !== -Infinity && e.lo !== -Infinity && e.lo <= l.hi + 1 && e.hi >= l.lo - 1) {
+        l.version = e.version;
+        l.lo = Math.min(l.lo, e.lo);
+        l.hi = Math.max(l.hi, e.hi);
+      } else out.push(e);
+    }
+    if (out.length > JOURNAL_SIZE) out.shift();
+    this.journal = out;
   }
   touchAll() {
     this.pooled = [];
@@ -484,7 +578,16 @@ var HeatmapGrid = class {
 };
 
 // src/heatmap/frame.ts
-var WINDOW_CELL_BUDGET = 6e6;
+var STORE_BUDGET = 9e6;
+var SMALL_STORE = 1e6;
+var STORE_STEP = 128;
+function slotOf(index, side) {
+  const m = index % side;
+  return m < 0 ? m + side : m;
+}
+function heldAt(slot, first, side) {
+  return first + slotOf(slot - first, side);
+}
 var nextWindowId = 1;
 var HeatFramer = class {
   constructor() {
@@ -492,6 +595,8 @@ var HeatFramer = class {
     this.xmap = new Float32Array(0);
     this.ymap = new Float32Array(0);
     this.xRuns = new Int32Array(0);
+    /** Per pixel row, its row coordinate in the grid's own numbering, in double precision. */
+    this.rowAt = new Float64Array(0);
     /** The frame's columns that are followed by a stretch without one (see `compute`). */
     this.breaks = [];
   }
@@ -501,6 +606,7 @@ var HeatFramer = class {
     this.xmap = new Float32Array(0);
     this.ymap = new Float32Array(0);
     this.xRuns = new Int32Array(0);
+    this.rowAt = new Float64Array(0);
   }
   /** The frame for the current view, or `null` when no cell is on screen. */
   compute(input) {
@@ -519,6 +625,7 @@ var HeatFramer = class {
     const i1 = Math.min(last, grid.indexAt(tRight));
     if (i1 < i0) return null;
     const maxSide = Math.max(256, input.maxSide);
+    const maxShown = maxSide - 2;
     const slotX = (t) => coords.logicalToX(coords.timeToLogical(t) - 0.5) * dpr;
     const breaks = this.breaks;
     breaks.length = 0;
@@ -535,7 +642,7 @@ var HeatFramer = class {
     const spanX = Math.min(wPx, slotX(grid.endAt(i1, coords.barInterval))) - Math.max(0, slotX(grid.timeAt(i0))) - emptyPx;
     const acrossPx = Number.isFinite(spanX) ? Math.max(1, Math.min(wPx, Math.ceil(spanX))) : wPx;
     let level = 0;
-    while (Math.ceil((i1 - i0 + 1) / 2 ** level) + 1 > Math.max(2, Math.min(acrossPx, maxSide))) level += 1;
+    while (Math.ceil((i1 - i0 + 1) / 2 ** level) + 1 > Math.max(2, Math.min(acrossPx, maxShown))) level += 1;
     const bv0 = i0 >> level;
     const bv1 = i1 >> level;
     const pA = coords.yToPrice(bounds.top, scale, bounds);
@@ -550,16 +657,19 @@ var HeatFramer = class {
       const spanY = (Math.min(bottom, Math.max(ya, yb)) - Math.max(bounds.top, Math.min(ya, yb))) * dpr;
       const downPx = Number.isFinite(spanY) ? Math.max(1, Math.min(hPx, Math.ceil(spanY))) : hPx;
       const n = span[1] - span[0] + 1;
-      while (n / rowFactor + 1 > Math.max(2, Math.min(downPx, maxSide))) rowFactor *= 2;
+      while (n / rowFactor + 1 > Math.max(2, Math.min(downPx, maxShown))) rowFactor *= 2;
     }
     const pv0 = Math.floor(span[0] / rowFactor);
-    const pv1 = Math.floor(span[1] / rowFactor);
-    const win = this.window(grid, level, rowFactor, bv0, bv1, pv0, pv1, first, last, extent, maxSide);
+    const pv1 = Math.min(Math.floor(span[1] / rowFactor), pv0 + maxShown - 1);
+    const win = this.window(grid, level, rowFactor, bv0, bv1, pv0, pv1, wPx, hPx, maxSide);
     if (this.xmap.length < wPx * 2) {
       this.xmap = new Float32Array(wPx * 2);
       this.xRuns = new Int32Array(wPx * 3);
     }
-    if (this.ymap.length < hPx * 2) this.ymap = new Float32Array(hPx * 2);
+    if (this.ymap.length < hPx * 2) {
+      this.ymap = new Float32Array(hPx * 2);
+      this.rowAt = new Float64Array(hPx);
+    }
     const xmap = this.xmap;
     const ymap = this.ymap;
     xmap.fill(-1, 0, wPx * 2);
@@ -586,7 +696,7 @@ var HeatFramer = class {
       const g0 = Math.max(b * 2 ** level, first);
       const g1 = Math.min((b + 1) * 2 ** level - 1, last);
       if (g1 < g0) continue;
-      const c = b - win.b0;
+      const c = slotOf(b, win.cols);
       while (br < breaks.length && breaks[br] < g0) br += 1;
       let from = g0;
       for (; br < breaks.length && breaks[br] < g1; br += 1) {
@@ -609,99 +719,146 @@ var HeatFramer = class {
       }
       x = e;
     }
-    const bounded = grid.rowCount !== null;
+    const rowAt = this.rowAt;
     const splitPrice = input.splitPrice;
     for (let py = 0; py < hPx; py += 1) {
       const price = coords.yToPrice(bounds.top + (py + 0.5) / dpr, scale, bounds);
-      const rc = grid.rowCoord(price);
-      const wc = bounded && rc < 0 ? -1 : rc / rowFactor - win.r0;
-      ymap[py * 2] = wc >= 0 && wc < win.rows ? wc : -1;
+      const wc = grid.rowCoord(price) / rowFactor;
+      const r = Math.floor(wc + 1e-9);
+      if (r >= pv0 && r <= pv1) {
+        rowAt[py] = Math.max(r, wc);
+        const slot = slotOf(r, win.rows);
+        const place2 = Math.fround(slot + rowAt[py] - r);
+        ymap[py * 2] = place2 < slot + 1 ? place2 : slot + 0.9995;
+      } else {
+        rowAt[py] = NaN;
+        ymap[py * 2] = -1;
+      }
       ymap[py * 2 + 1] = splitPrice !== null && price < splitPrice ? -1 : 1;
     }
     const gy = input.gap[1] * dpr;
-    let heldRow = -1;
+    let heldRow = NaN;
     let rowPx = 1;
     for (let py = 0; py < hPx; py += 1) {
-      const wc = ymap[py * 2];
-      const side = ymap[py * 2 + 1];
-      if (wc < 0) continue;
+      const wc = rowAt[py];
+      if (wc !== wc) continue;
       const r = Math.floor(wc);
       if (r !== heldRow) {
         heldRow = r;
-        const g = (win.r0 + r) * rowFactor;
+        const g = r * rowFactor;
         const h = Math.abs(coords.priceToY(grid.rowLow(g), scale, bounds) - coords.priceToY(grid.rowLow(g + rowFactor), scale, bounds)) * dpr;
         if (h > 0 && Number.isFinite(h)) rowPx = h;
         else {
-          const next = py + 1 < hPx ? ymap[py * 2 + 2] : -1;
-          const d = next >= 0 ? Math.abs(next - wc) : 0;
+          const d = py + 1 < hPx ? Math.abs(rowAt[py + 1] - wc) : 0;
           if (d > 1e-9) rowPx = 1 / d;
         }
       }
-      ymap[py * 2 + 1] = side * rowPx;
+      ymap[py * 2 + 1] *= rowPx;
       if (gy > 0 && rowPx > gy * 3) {
-        const f = wc - Math.floor(wc);
+        const f = wc - r;
         if (Math.min(f, 1 - f) * rowPx < gy / 2) ymap[py * 2] = -1;
       }
     }
     return { win, wPx, hPx, topPx, dpr, xmap, ymap, xRuns, xRunCount };
   }
-  window(grid, level, rowFactor, bv0, bv1, pv0, pv1, first, last, extent, maxSide) {
-    const w = this.win;
-    const reuse = w !== null && w.grid === grid && w.structure === grid.structure && w.level === level && w.rowFactor === rowFactor && w.b0 <= bv0 && bv1 < w.b0 + w.cols && w.r0 <= pv0 && pv1 < w.r0 + w.rows;
-    if (reuse) {
-      if (w.version !== grid.version) this.patch(w);
-      return w;
+  /**
+   * The window, holding what the view shows: buckets `bv0` to `bv1` and rows `pv0` to
+   * `pv1`. Writes only the cells it does not hold yet, and those that changed.
+   */
+  window(grid, level, rowFactor, bv0, bv1, pv0, pv1, wPx, hPx, maxSide) {
+    const needC = bv1 - bv0 + 3;
+    const needR = pv1 - pv0 + 3;
+    let w = this.win;
+    if (w === null || needC > w.cols || needR > w.rows || w.cols > maxSide || w.rows > maxSide || w.data.length > 3 * Math.max(SMALL_STORE, (wPx + 2) * (hPx + 2), needC * needR)) {
+      const [cols, rows] = storeSize(needC, needR, wPx, hPx, maxSide);
+      const data = new Float32Array(cols * rows);
+      w = { id: nextWindowId++, grid, level, rowFactor, cols, rows, data, bits: bitsOf(data), b0: 0, b1: 0, r0: 0, r1: 0, version: grid.version, structure: grid.structure, rev: 0, writes: [] };
+      this.win = w;
+    } else if (w.grid !== grid || w.level !== level || w.rowFactor !== rowFactor || w.structure !== grid.structure) {
+      w.grid = grid;
+      w.level = level;
+      w.rowFactor = rowFactor;
+      w.structure = grid.structure;
+      w.version = grid.version;
+      w.b1 = w.b0;
+      w.r1 = w.r0;
     }
-    const spanC = bv1 - bv0 + 1;
-    const spanR = pv1 - pv0 + 1;
-    const e0 = Math.floor(extent[0] / rowFactor);
-    const e1 = Math.floor(extent[1] / rowFactor);
-    let mC = Math.ceil(spanC / 2);
-    let mR = Math.ceil(spanR / 2);
-    while ((spanC + 2 * mC) * (spanR + 2 * mR) > WINDOW_CELL_BUDGET && mC + mR > 0) {
-      mC >>= 1;
-      mR >>= 1;
+    const [c0, c1] = heldRange(w.b0, w.b1, bv0 - 1, bv1 + 2, w.cols);
+    let [s0, s1] = heldRange(w.r0, w.r1, pv0 - 1, pv1 + 2, w.rows);
+    if (w.r1 > w.r0 && (s0 < w.r0 || s1 > w.r1)) {
+      const more = Math.min(w.rows - needR >> 1, needR >> 2);
+      [s0, s1] = heldRange(w.r0, w.r1, s0 < w.r0 ? pv0 - 1 - more : pv0 - 1, s1 > w.r1 ? pv1 + 2 + more : pv1 + 2, w.rows);
     }
-    mC = Math.max(0, Math.min(mC, Math.floor((maxSide - spanC) / 2)));
-    mR = Math.max(0, Math.min(mR, Math.floor((maxSide - spanR) / 2)));
-    const b0 = Math.max(bv0 - mC, Math.min(bv0, Math.floor(first / 2 ** level)));
-    const bEnd = Math.max(bv1, Math.min(bv1 + mC, Math.floor(last / 2 ** level) + Math.max(8, mC >> 2)));
-    const r0 = Math.max(pv0 - mR, Math.min(pv0, e0));
-    const rEnd = Math.max(pv1, Math.min(pv1 + mR, e1));
-    const cols = Math.min(maxSide, bEnd - b0 + 1);
-    const rows = Math.min(maxSide, rEnd - r0 + 1);
-    const size = cols * rows;
-    const data = w !== null && w.data.length === size ? w.data : new Float32Array(size);
-    const out = { id: nextWindowId++, grid, level, b0, cols, rowFactor, r0, rows, data, version: grid.version, structure: grid.structure, rev: 1, patch: null };
-    for (let c = 0; c < cols; c += 1) fillColumn(out, c);
-    this.win = out;
-    return out;
-  }
-  /** Bring a reused window up to the grid's version, rewriting only the columns that changed. */
-  patch(w) {
-    const changes = w.grid.changedSince(w.version);
-    w.version = w.grid.version;
-    if (changes === null) return;
-    let lo = Infinity;
-    let hi = -Infinity;
-    if (changes === "all") {
-      lo = 0;
-      hi = w.cols - 1;
-    } else {
-      for (const [a, b] of changes) {
-        const ca = Math.floor(a / 2 ** w.level) - w.b0;
-        const cb = Math.floor(b / 2 ** w.level) - w.b0;
-        if (cb < 0 || ca > w.cols - 1) continue;
-        lo = Math.min(lo, Math.max(0, ca));
-        hi = Math.max(hi, Math.min(w.cols - 1, cb));
-      }
+    const writes = [];
+    const b0 = Math.max(w.b0, c0);
+    const b1 = Math.min(w.b1, c1);
+    const r0 = Math.max(w.r0, s0);
+    const r1 = Math.min(w.r1, s1);
+    if (b1 > b0 && r1 > r0) {
+      if (w.version !== grid.version) for (const [a, b] of changedBuckets(w, b0, b1)) writeCells(w, a, b, [[r0, r1]], writes);
+      writeCells(w, b0, b1, [[s0, r0], [r1, s1]], writes);
+      writeCells(w, c0, b0, [[s0, s1]], writes);
+      writeCells(w, b1, c1, [[s0, s1]], writes);
+    } else writeCells(w, c0, c1, [[s0, s1]], writes);
+    w.b0 = c0;
+    w.b1 = c1;
+    w.r0 = s0;
+    w.r1 = s1;
+    w.version = grid.version;
+    if (writes.length > 0) {
+      w.rev += 1;
+      w.writes = writes;
     }
-    if (hi < lo) return;
-    for (let c = lo; c <= hi; c += 1) fillColumn(w, c);
-    w.rev += 1;
-    w.patch = lo === 0 && hi === w.cols - 1 ? null : [lo, hi];
+    return w;
   }
 };
+function storeSize(needC, needR, wPx, hPx, maxSide) {
+  const side = (need) => Math.min(maxSide, Math.ceil(need / STORE_STEP) * STORE_STEP);
+  const cols = side(Math.max(needC, wPx + 2));
+  const rows = side(Math.max(needR, hPx + 2));
+  const cells = cols * rows;
+  if (cells <= SMALL_STORE || cells <= STORE_BUDGET && cells <= needC * needR * 8) return [cols, rows];
+  return [Math.min(cols, side(needC * 2)), Math.min(rows, side(needR * 2))];
+}
+function heldRange(held0, held1, from, to, side) {
+  if (held1 <= held0 || from > held1 || to < held0) return [from, to];
+  if (from >= held0 && to <= held1) return [held0, held1];
+  if (from < held0) return [from, Math.max(to, Math.min(held1, from + side))];
+  return [Math.max(held0, to - side), to];
+}
+function changedBuckets(w, b0, b1) {
+  const changes = w.grid.changedSince(w.version);
+  if (changes === null) return [];
+  if (changes === "all") return [[b0, b1]];
+  const spans = [];
+  for (const [lo, hi] of changes) {
+    const a = Math.max(b0, Math.floor(lo / 2 ** w.level));
+    const b = Math.min(b1, Math.floor(hi / 2 ** w.level) + 1);
+    if (b > a) spans.push([a, b]);
+  }
+  spans.sort((p, q) => p[0] - q[0]);
+  const out = [];
+  for (const s of spans) {
+    const l = out[out.length - 1];
+    if (l && s[0] <= l[1]) l[1] = Math.max(l[1], s[1]);
+    else out.push(s);
+  }
+  return out;
+}
+function writeCells(w, ba, bb, ranges, writes) {
+  const some = ranges.filter(([ra, rb]) => rb > ra);
+  if (bb <= ba || some.length === 0) return;
+  for (let b = ba; b < bb; b += 1) for (let i = 0; i < some.length; i += 1) fillColumn(w, b, some[i][0], some[i][1]);
+  for (const [ra, rb] of some) {
+    const slots = (rb - ra) * 2 >= w.rows ? [[0, w.rows]] : slotRuns(ra, rb, w.rows);
+    for (const [c0, c1] of slotRuns(ba, bb, w.cols)) for (const [s0, s1] of slots) writes.push({ c0, c1, s0, s1 });
+  }
+}
+function slotRuns(from, to, side) {
+  const a = slotOf(from, side);
+  const n = to - from;
+  return a + n <= side ? [[a, a + n]] : [[a, side], [0, a + n - side]];
+}
 function visibleRows(grid, low, high, extent) {
   const count = grid.rowCount;
   let a = grid.rowOf(low);
@@ -716,31 +873,38 @@ function visibleRows(grid, low, high, extent) {
   b = Math.min(b, extent[1]);
   return b >= a ? [a, b] : null;
 }
-function fillColumn(w, c) {
-  const { data, rows, rowFactor } = w;
-  const start = c * rows;
-  data.fill(HEAT_EMPTY, start, start + rows);
-  const col = w.grid.column(w.level, w.b0 + c);
-  if (!col || col.values.length === 0) return;
-  const src = col.values;
-  if (rowFactor === 1) {
-    const from = Math.max(0, w.r0 - col.row0);
-    const to = Math.min(src.length, w.r0 + rows - col.row0);
-    if (to > from) data.set(src.subarray(from, to), start + col.row0 + from - w.r0);
-    return;
-  }
-  for (let i = 0; i < src.length; i += 1) {
-    const v = src[i];
-    if (v < HEAT_EMPTY_BELOW) continue;
-    const r = Math.floor((col.row0 + i) / rowFactor) - w.r0;
-    if (r < 0 || r >= rows) continue;
-    const cur = data[start + r];
-    if (cur < HEAT_EMPTY_BELOW || Math.abs(v) > Math.abs(cur)) data[start + r] = v;
-  }
+function fillColumn(w, b, ra, rb) {
+  const { rows } = w;
+  const start = slotOf(b, w.cols) * rows;
+  const col = w.grid.column(w.level, b);
+  const wrap = Math.min(rb, ra + rows - slotOf(ra, rows));
+  fillRun(w, col, start + slotOf(ra, rows), ra, wrap);
+  if (rb > wrap) fillRun(w, col, start, wrap, rb);
 }
-function windowValue(w, c, r) {
-  if (c < 0 || c >= w.cols || r < 0 || r >= w.rows) return null;
-  const v = w.data[c * w.rows + r];
+function fillRun(w, col, at, ra, rb) {
+  const { data, rowFactor } = w;
+  const row0 = col ? col.row0 : 0;
+  const count = col ? col.values.length : 0;
+  const lo = Math.min(rb, Math.max(ra, Math.floor(row0 / rowFactor)));
+  const hi = count === 0 ? lo : Math.max(lo, Math.min(rb, Math.floor((row0 + count - 1) / rowFactor) + 1));
+  if (lo > ra) data.fill(HEAT_EMPTY, at, at + lo - ra);
+  if (rb > hi) data.fill(HEAT_EMPTY, at + hi - ra, at + rb - ra);
+  if (!col || hi === lo) return;
+  if (rowFactor === 1) data.set(col.values.subarray(lo - row0, hi - row0), at + lo - ra);
+  else poolRows(w.bits, at + lo - ra, hi - lo, bitsOf(col.values), lo * rowFactor - row0, rowFactor);
+}
+function windowValue(w, b, r) {
+  let v = HEAT_EMPTY;
+  if (b >= w.b0 && b < w.b1 && r >= w.r0 && r < w.r1) v = w.data[slotOf(b, w.cols) * w.rows + slotOf(r, w.rows)];
+  else {
+    const col = w.grid.column(w.level, b);
+    if (!col) return null;
+    const to = Math.min(col.values.length, (r + 1) * w.rowFactor - col.row0);
+    for (let i = Math.max(0, r * w.rowFactor - col.row0); i < to; i += 1) {
+      const x = col.values[i];
+      if (x >= HEAT_EMPTY_BELOW && (v < HEAT_EMPTY_BELOW || Math.abs(x) > Math.abs(v))) v = x;
+    }
+  }
   return v < HEAT_EMPTY_BELOW ? null : v;
 }
 function frameCellAt(f, x, y) {
@@ -760,14 +924,17 @@ function frameCellAt(f, x, y) {
   while (ya > 0 && Math.floor(f.ymap[(ya - 1) * 2]) === r) ya -= 1;
   let yb = py + 1;
   while (yb < f.hPx && Math.floor(f.ymap[yb * 2]) === r) yb += 1;
+  const { win } = f;
+  const bucket = heldAt(c, win.b0, win.cols);
+  const row = heldAt(r, win.r0, win.rows);
   return {
-    c,
-    r,
+    b: bucket,
+    r: row,
     x0: xa / f.dpr,
     x1: xb / f.dpr,
     y0: (ya + f.topPx) / f.dpr,
     y1: (yb + f.topPx) / f.dpr,
-    value: windowValue(f.win, c, r),
+    value: windowValue(win, bucket, row),
     below: f.ymap[py * 2 + 1] < 0
   };
 }
@@ -1482,18 +1649,20 @@ var CanvasHeatPainter = class {
     const surface = look.mark === "surface";
     const step = contours ? contours.step : 0;
     const half = stride >> 1;
-    let first = cols;
-    let last = -1;
-    for (let i = 0; i < xRunCount; i += 1) {
-      const c = xRuns[i * 3];
-      if (c < first) first = c;
-      if (c > last) last = c;
-    }
-    first = Math.max(0, first - 1);
-    last = Math.min(cols - 1, last + 1);
-    if (surface && this.rowValues.length < cols) this.rowValues = new Float32Array(cols);
-    const rowValues = this.rowValues;
     const top = cols - 1;
+    const blended = [];
+    if (surface) {
+      if (this.rowValues.length < cols) this.rowValues = new Float32Array(cols);
+      const near = /* @__PURE__ */ new Set();
+      for (let i = 0; i < xRunCount; i += 1) {
+        const c = xRuns[i * 3];
+        near.add(c === 0 ? top : c - 1);
+        near.add(c);
+        near.add(c === top ? 0 : c + 1);
+      }
+      blended.push(...near);
+    }
+    const rowValues = this.rowValues;
     for (let j = 0; j < height; j += 1) {
       const off = j * width;
       const py = Math.min(hPx - 1, j * stride + half);
@@ -1505,7 +1674,7 @@ var CanvasHeatPainter = class {
       }
       const lutOff = split && ymap[py * 2 + 1] < 0 ? LUT_SIZE : 0;
       const r = wc | 0;
-      if (surface) for (let c = first; c <= last; c += 1) rowValues[c] = blendRows(data, c * rows, rows, wc);
+      for (let k = 0; k < blended.length; k += 1) rowValues[blended[k]] = blendRows(data, blended[k] * rows, rows, wc);
       for (let i = 0; i < width; i += 1) {
         const at = off + i;
         buf[at] = 0;
@@ -1521,8 +1690,8 @@ var CanvasHeatPainter = class {
           if (v >= HEAT_EMPTY_BELOW) {
             const cx = xc - 0.5;
             const cf = Math.floor(cx);
-            const a = rowValues[cf < 0 ? 0 : cf];
-            const b = rowValues[cf >= top ? top : cf + 1];
+            const a = rowValues[cf < 0 ? top : cf];
+            const b = rowValues[cf === top ? 0 : cf + 1];
             v = a < HEAT_EMPTY_BELOW ? b : b < HEAT_EMPTY_BELOW ? a : a + (b - a) * (cx - cf);
           }
         }
@@ -1582,8 +1751,8 @@ var CanvasHeatPainter = class {
 function blendRows(data, base, rows, wc) {
   const rc = wc - 0.5;
   const fl = Math.floor(rc);
-  const va = data[base + (fl < 0 ? 0 : fl)];
-  const vb = data[base + (fl + 1 >= rows ? rows - 1 : fl + 1)];
+  const va = data[base + (fl < 0 ? rows - 1 : fl)];
+  const vb = data[base + (fl + 1 === rows ? 0 : fl + 1)];
   if (va < HEAT_EMPTY_BELOW) return vb;
   if (vb < HEAT_EMPTY_BELOW) return va;
   return va + (vb - va) * (rc - fl);
@@ -1638,8 +1807,10 @@ float cell(int c, int r) {
 float blendRows(int c, float wc) {
     float rc = wc - 0.5;
     float fl = floor(rc);
-    float va = cell(c, clamp(int(fl), 0, uRows - 1));
-    float vb = cell(c, clamp(int(fl) + 1, 0, uRows - 1));
+    // The window wraps around: the row under slot 0 is in the last one.
+    int below = int(fl) < 0 ? uRows - 1 : int(fl);
+    float va = cell(c, below);
+    float vb = cell(c, below + 1 == uRows ? 0 : below + 1);
     if (va < EMPTY_BELOW) return vb;
     if (vb < EMPTY_BELOW) return va;
     return va + (vb - va) * (rc - fl);
@@ -1659,8 +1830,9 @@ float valueAt(ivec2 p, out vec2 xs, out vec2 ys) {
     if (uMark != 4 || v < EMPTY_BELOW) return v;
     float cx = xs.x - 0.5;
     float cf = floor(cx);
-    float a = blendRows(clamp(int(cf), 0, uCols - 1), ys.x);
-    float b = blendRows(clamp(int(cf) + 1, 0, uCols - 1), ys.x);
+    int left = int(cf) < 0 ? uCols - 1 : int(cf);
+    float a = blendRows(left, ys.x);
+    float b = blendRows(left + 1 == uCols ? 0 : left + 1, ys.x);
     if (a < EMPTY_BELOW) return b;
     if (b < EMPTY_BELOW) return a;
     return a + (b - a) * (cx - cf);
@@ -1959,7 +2131,7 @@ var GlHeatPainter = class {
     this.texX = null;
     this.texY = null;
     this.texLut = null;
-    this.dataKey = "";
+    this.winId = 0;
     this.winRev = 0;
     this.xSize = 0;
     this.ySize = 0;
@@ -1976,7 +2148,7 @@ var GlHeatPainter = class {
     if (this.generation !== s.generation) {
       this.generation = s.generation;
       this.texData = this.texX = this.texY = this.texLut = null;
-      this.dataKey = "";
+      this.winId = 0;
       this.xSize = this.ySize = 0;
       this.lutId = -1;
     }
@@ -1993,17 +2165,15 @@ var GlHeatPainter = class {
     gl.activeTexture(gl.TEXTURE0);
     this.texData ?? (this.texData = this.texture(gl));
     gl.bindTexture(gl.TEXTURE_2D, this.texData);
-    const key = `${win.id}:${win.rows}:${win.cols}`;
-    if (key !== this.dataKey || win.rev !== this.winRev) {
-      const patch = key === this.dataKey && win.rev === this.winRev + 1 ? win.patch : null;
-      if (patch) {
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, patch[0], win.rows, patch[1] - patch[0] + 1, gl.RED, gl.FLOAT, win.data.subarray(patch[0] * win.rows, (patch[1] + 1) * win.rows));
-      } else {
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, win.rows, win.cols, 0, gl.RED, gl.FLOAT, win.data.subarray(0, win.rows * win.cols));
-      }
-      this.dataKey = key;
-      this.winRev = win.rev;
+    if (win.id !== this.winId) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, win.rows, win.cols, 0, gl.RED, gl.FLOAT, win.data);
+    } else if (win.rev === this.winRev + 1) {
+      for (const write of win.writes) this.upload(gl, win, write);
+    } else if (win.rev !== this.winRev) {
+      this.upload(gl, win, { c0: 0, c1: win.cols, s0: 0, s1: win.rows });
     }
+    this.winId = win.id;
+    this.winRev = win.rev;
     gl.activeTexture(gl.TEXTURE1);
     this.texX ?? (this.texX = this.texture(gl));
     gl.bindTexture(gl.TEXTURE_2D, this.texX);
@@ -2065,6 +2235,17 @@ var GlHeatPainter = class {
       for (const t of [this.texData, this.texX, this.texY, this.texLut]) if (t) s.gl.deleteTexture(t);
     }
     this.texData = this.texX = this.texY = this.texLut = null;
+  }
+  /** Send a block of the window's store to its place in the bound texture. */
+  upload(gl, win, { c0, c1, s0, s1 }) {
+    const { rows, data } = win;
+    if (s0 === 0 && s1 === rows) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, c0, rows, c1 - c0, gl.RED, gl.FLOAT, data.subarray(c0 * rows, c1 * rows));
+      return;
+    }
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, rows);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, s0, c0, s1 - s0, c1 - c0, gl.RED, gl.FLOAT, data.subarray(c0 * rows + s0, (c1 - 1) * rows + s1));
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
   }
   texture(gl) {
     const t = gl.createTexture();
@@ -2288,7 +2469,7 @@ var HeatmapLayer = class {
     const right = args.coords.width;
     const group = frame.win.rowFactor;
     const from = Math.max(col.row0, frame.win.r0 * group);
-    const to = Math.min(col.row0 + col.values.length, (frame.win.r0 + frame.win.rows) * group);
+    const to = Math.min(col.row0 + col.values.length, frame.win.r1 * group);
     ctx.globalAlpha = 0.85 * Math.min(1, Math.max(0, view.opacity ?? 1));
     for (let row = Math.floor(from / group) * group; row < to; row += group) {
       let v = -Infinity;
@@ -2426,7 +2607,7 @@ var HeatmapOverlay = class {
   /** The price span of a window row. */
   rowPrices(shown, r) {
     const { win } = shown.frame;
-    const row = (win.r0 + r) * win.rowFactor;
+    const row = r * win.rowFactor;
     return [shown.grid.rowLow(row), shown.grid.rowLow(row + win.rowFactor)];
   }
   paintReadout(ctx, args, shown, cell) {
@@ -2479,13 +2660,14 @@ var HeatmapOverlay = class {
     const font = args.theme.fontFamily;
     const halfC = MAG_COLS >> 1;
     const halfR = MAG_ROWS >> 1;
+    const extent = shown.grid.rowExtent();
     const up = args.scale.invert ? -1 : 1;
     ctx.textBaseline = "middle";
     for (let j = 0; j < MAG_ROWS; j += 1) {
       const r = cell.r + (halfR - j) * up;
       const cy = y + PAD + j * MAG_CELL_H;
       let lutRow = 0;
-      if (r >= 0 && r < win.rows) {
+      if (extent && r * win.rowFactor <= extent[1] && (r + 1) * win.rowFactor > extent[0]) {
         const [low, high] = this.rowPrices(shown, r);
         if (shown.scale.lutRows === 2 && shown.splitPrice !== null && (low + high) / 2 < shown.splitPrice) lutRow = 1;
         ctx.font = `10px ${font}`;
@@ -2496,9 +2678,9 @@ var HeatmapOverlay = class {
         ctx.globalAlpha = 1;
       }
       for (let i = 0; i < MAG_COLS; i += 1) {
-        const c = cell.c + i - halfC;
+        const b = cell.b + i - halfC;
         const cx = x + MAG_GUTTER + i * MAG_CELL_W;
-        const v = windowValue(win, c, r);
+        const v = windowValue(win, b, r);
         const idx = v === null ? -1 : colorIndex(shown.scale, v);
         if (idx >= 0) {
           ctx.fillStyle = lutCss(shown.scale, idx, lutRow);

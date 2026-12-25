@@ -1622,7 +1622,10 @@ declare class HeatmapGrid {
      *  dropping the oldest columns raises it, without renumbering the columns kept. */
     private base;
     private pooled;
+    /** The latest changes: columns `lo` to `hi` changed in the versions `from` to `version`. */
     private journal;
+    /** The version at which someone last asked what changed. */
+    private readAt;
     private listeners;
     private ver;
     private struct;
@@ -1718,6 +1721,14 @@ declare class HeatmapGrid {
     /** Record a change to the columns `[lo, hi]` and drop the pooled columns built from them. */
     private mark;
     private log;
+    /**
+     * Make room in the journal. Changes to neighbouring columns that nobody has asked about
+     * yet become one entry: a source that writes a long history column by column between two
+     * frames leaves one span, not more entries than the journal holds. (Never across a
+     * version someone has read up to: they would be told again of what they have.) Only when
+     * nothing can be joined is the oldest entry given up.
+     */
+    private shorten;
     private touchAll;
     private notify;
 }
