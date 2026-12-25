@@ -270,7 +270,7 @@ Subscribe with `chart.on(event, handler)`; every subscription returns an unsubsc
 | `script:run` | the [`ScriptRun`](#capturing-what-a-script-computes) | A script computed — the first pass over the history, a live tick, a new bar, an input edit, a viewport move, a market switch. Carries the run itself (title, cause, the plots/variables/broker state at the computed bar), so a listener reads it instead of resolving a handle and pulling a snapshot. Forming-bar (`'tick'`) runs are throttled to ~1/s; every other cause fires unconditionally. Never fires for native indicators — they run no script. |
 | `context:changed` | `{ id }` | An indicator's execution context advanced (run finished; throttled to ~1/s while streaming). Re-pull `handle.context()` if you consume it. Fires only for context-capable engines. **Prefer `script:run`**, which delivers the data rather than a signal to go fetch it. |
 | `bar` | the bar (OHLCV) | A live tick — the forming bar updated or a new bar appended. A bar revealed by a [replay](#chartreplay--the-bar-replay-control-surface) fires it too. A closed candle's late final values replace it on the chart without firing `bar`, so the event always carries the newest bar. |
-| `replay:start` | `{ cursorTime, remaining, clamped?, waiting?, requestedFrom?, oldest? }` | Replay began or moved to a new time. `cursorTime` is the newest visible bar's open, or the requested replay clock when no bars are visible. `remaining` bars are hidden. When the requested time is older than every bar the source serves, `requestedFrom` is that time and `oldest` is the oldest bar's open. `clamped: true` means replay starts a screen of bars into the available history, so the host can tell the user the date is out of reach. `waiting: true` means `beforeHistory: 'wait'` left the chart empty until its first bar is revealed. |
+| `replay:start` | `{ cursorTime, remaining, clamped?, waiting?, requestedFrom?, oldest? }` | Replay began (or seeked): the chart shows history up to `cursorTime`, `remaining` bars are hidden. When waiting for the oldest bar’s explicit close (`closedBy` after its open), no bars are visible yet and `cursorTime` is `closedBy`. When the requested time is older than every bar the source serves, `requestedFrom` is that time, `oldest` the open time of the oldest bar served, and either `clamped: true` (the replay starts a screen of bars into the history, so `cursorTime` is later than asked — tell the user the date is out of reach) or `waiting: true` (started with `beforeHistory: 'wait'`: no bar on screen yet, `cursorTime` is `requestedFrom`). |
 | `replay:step` | `{ cursorTime, remaining }` | Replay revealed one bar (a bar played tick by tick steps when it settles). |
 | `replay:tick` | `{ cursorTime, index, count }` | [Tick replay](#tick-replay) applied tick `index` of `count` to the bar forming at `cursorTime`. |
 | `replay:play` · `replay:pause` | `{ intervalMs }` · — | Timed reveal started (or changed pace) · paused (`pause()`, or a seek while playing). |
@@ -622,9 +622,8 @@ full history, resumes them, and fetches the bars that closed in the meantime. Sw
 timeframe (or session) keeps the replay going on the new bars, at the same point in time: the
 chart keeps the bars that had closed by the end of what was revealed (a coarser bar still open at
 that point stays hidden), and playback carries on if it was on. Switching the symbol ends the replay.
-Data sources can supply the optional `OHLCV.closeTime`, the bar's exclusive end in epoch
-milliseconds. Replay uses it to keep the same clock during timeframe or session switches and
-synchronized workspace replay.
+A data source can include a `closeTime` on each bar, the exclusive end in epoch milliseconds.
+Replay uses that end during timeframe or session switches, tick replay spans, and synchronized workspace replay.
 Script alerts stay quiet while a replay runs: a replayed bar is history, so it never raises the
 `alert` event (on the chart or on an indicator handle). In a multi-chart workspace,
 [`workspace.replay`](./workspace.md#bar-replay-across-the-grid) replays every chart together on

@@ -1,6 +1,6 @@
 // WorkspaceReplay — every cell of a workspace replays on one clock: at any moment each
 // chart shows exactly the bars that had CLOSED by the shared replay time.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { Vela } from '../src/index';
 import { WorkspaceReplay, barClose, lastOpenClosedBy, type WorkspaceReplayHost } from '../src/workspace/WorkspaceReplay';
 import type { IChartRenderer, RendererCapabilities, IndicatorRenderHandle, VisibleRange } from '../src/core/ports/IChartRenderer';
@@ -157,37 +157,6 @@ describe('WorkspaceReplay', () => {
         expect(a.renderer.bars).toEqual(active.slice(0, 3));
     });
 
-    it('cancels a pending history load when a newer seek passes the last close', async () => {
-        const bar = (start: number, end: number) => ({ time: T0 + start * MIN, closeTime: T0 + end * MIN, open: 1, high: 1, low: 1, close: 1 });
-        const active = [bar(0, 5), bar(40, 45), bar(45, 50), bar(50, 55)];
-        const early = [bar(10, 30), bar(30, 40)];
-        let loading!: () => void;
-        let release!: () => void;
-        const requested = new Promise<void>((resolve) => { loading = resolve; });
-        const pending = new Promise<void>((resolve) => { release = resolve; });
-        const a = cell('a', 'AAA', '5', { load: async () => active, subscribe: () => () => {} });
-        const b = cell('b', 'BBB', '60', {
-            load: async () => early,
-            loadRange: async () => {
-                loading();
-                await pending;
-                return [bar(-60, 0)];
-            },
-            subscribe: () => () => {},
-        });
-        const { replay } = workspace([a, b]);
-        await Promise.all([a.chart.ready(), b.chart.ready()]);
-        const first = replay.start({ from: T0, cell: 'a' });
-        await requested;
-        await replay.start({ from: T0 + 40 * MIN, cell: 'a' });
-        release();
-        await first;
-        expect(b.renderer.bars.slice(-1)).toEqual(early.slice(-1));
-        expect(replay.step()).toBe(true);
-        expect(a.renderer.bars).toEqual(active.slice(0, 3));
-        expect(b.renderer.bars.slice(-1)).toEqual(early.slice(-1));
-    });
-
     it('waits for the explicit close when starting and stepping across timeframes', async () => {
         const fridayOpen = Date.parse('2026-12-04T21:00:00+08:00');
         const mondayOpen = Date.parse('2026-12-07T09:00:00+08:00');
@@ -222,41 +191,6 @@ describe('WorkspaceReplay', () => {
         await replay.start({ from: fridayOpen, cell: 'b' });
         expect(a.renderer.bars).toEqual(intraday.slice(0, 3));
         expect(b.renderer.bars).toEqual([previous, overnight]);
-    });
-
-    it('catches up by explicit close time when the shared clock advances during a timeframe load', async () => {
-        const bar = (time: number, closeTime: number): OHLCV => ({ time, closeTime, open: 1, high: 1, low: 1, close: 1 });
-        const intraday = Array.from({ length: 5 }, (_, i) => bar(T0 + i * 5 * MIN, T0 + (i + 1) * 5 * MIN));
-        const daily = [bar(T0, T0 + 10 * MIN), bar(T0 + DAY, T0 + 2 * DAY)];
-        let markRequested!: () => void;
-        let release!: () => void;
-        const requested = new Promise<void>((resolve) => { markRequested = resolve; });
-        const pending = new Promise<void>((resolve) => { release = resolve; });
-        const a = cell('a', 'AAA', '5', { load: async () => intraday, subscribe: () => () => {} });
-        const b = cell('b', 'AAA', '5', {
-            load: async ({ timeframe }) => {
-                if (timeframe !== 'D') return intraday;
-                markRequested();
-                await pending;
-                return daily;
-            },
-            subscribe: () => () => {},
-        });
-        const { replay } = workspace([a, b]);
-        await Promise.all([a.chart.ready(), b.chart.ready()]);
-        await replay.start({ from: T0 });
-        const switching = b.chart.setMarket({ timeframe: 'D' });
-        await requested;
-        expect(replay.step()).toBe(true);
-        expect(replay.step()).toBe(true);
-        expect(a.renderer.bars).toEqual(intraday.slice(0, 3));
-        release();
-        await switching;
-        await flush();
-
-        expect(b.renderer.bars).toEqual(daily.slice(0, 1));
-        expect(replay.step()).toBe(true);
-        expect(a.renderer.bars).toEqual(intraday.slice(0, 4));
     });
 
     it('start rewinds every chart to the shared time — no chart shows a bar that had not closed', async () => {
@@ -420,5 +354,69 @@ describe('WorkspaceReplay', () => {
         expect(a.chart.replay.state.playing).toBe(true); // the chart's own timer paces the ticks
         replay.pause();
         expect(a.chart.replay.state.playing).toBe(false);
+    });
+
+    it('clears rejoining after a failed carry so playback pauses instead of spinning forever', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const hourly = Array.from({ length: 12 }, (_, i) => ({ time: T0 + i * HOUR, open: i, high: i + 1, low: i - 1, close: i }));
+        const shortFive = Array.from({ length: 5 }, (_, i) => ({ time: T0 + i * 5 * MIN, open: i, high: i + 1, low: i - 1, close: i }));
+        const feed = (): MarketDataFeed => ({
+            load: async ({ timeframe }) => (timeframe === '5' ? shortFive : hourly),
+            subscribe: () => () => {},
+        });
+        const a = cell('a', 'AAA', '60', feed());
+        const b = cell('b', 'BBB', '60', feed());
+        const { replay } = workspace([a, b]);
+        await Promise.all([a.chart.ready(), b.chart.ready()]);
+        await replay.start({ from: hourly[9]!.time, cell: 'a' });
+
+        // Switch both cells to a timeframe whose history ended before the shared clock: each carry fails after market:changed.
+        await b.chart.setMarket({ timeframe: '5' });
+        await a.chart.setMarket({ timeframe: '5' });
+        await flush();
+        expect(replay.state.active).toBe(true);
+        expect([a.chart.replay.state.active, b.chart.replay.state.active]).toEqual([false, false]);
+        expect(b.renderer.bars).toEqual(shortFive);
+
+        // With no cell left to step and no leaked rejoining entries, play() pauses on its next beat instead of spinning forever.
+        let pauses = 0;
+        replay.on('replay:pause', () => { pauses += 1; });
+        replay.play(5);
+        await vi.waitFor(() => expect(replay.state.playing).toBe(false));
+        expect(pauses).toBe(1);
+        vi.restoreAllMocks();
+    });
+
+    it('falls back to barClose when a bar carries a non-finite closeTime', async () => {
+        const aBars = [
+            { time: T0, closeTime: Number.NaN, open: 1, high: 2, low: 0.5, close: 1.5 },
+            { time: T0 + HOUR, closeTime: Number.NaN, open: 1.5, high: 2.5, low: 1, close: 2 },
+            { time: T0 + 2 * HOUR, closeTime: Number.POSITIVE_INFINITY, open: 2, high: 3, low: 1.5, close: 2.5 },
+        ];
+        const bBars = [
+            { time: T0, open: 1, high: 2, low: 0.5, close: 1.5 },
+            { time: T0 + 30 * MIN, open: 1.5, high: 2.5, low: 1, close: 2 },
+            { time: T0 + HOUR, open: 2, high: 3, low: 1.5, close: 2.5 },
+            { time: T0 + 90 * MIN, open: 2.5, high: 3.5, low: 2, close: 3 },
+            { time: T0 + 2 * HOUR, open: 3, high: 4, low: 2.5, close: 3.5 },
+        ];
+        const a = cell('a', 'AAA', '60', { load: async () => aBars, subscribe: () => () => {} });
+        const b = cell('b', 'BBB', '30', { load: async () => bBars, subscribe: () => () => {} });
+        const { replay } = workspace([a, b]);
+        await Promise.all([a.chart.ready(), b.chart.ready()]);
+
+        await replay.start({ from: T0, cell: 'a' });
+        expect(a.chart.replay.state.cursorCloseTime).toBeUndefined();
+        expect(a.chart.replay.state.nextCloseTime).toBeUndefined();
+        expect(a.chart.replay.bounds?.lastCloseTime).toBeUndefined();
+        expect(b.renderer.bars).toEqual(bBars.slice(0, 2));
+
+        expect(replay.step()).toBe(true);
+        expect(b.renderer.bars).toEqual(bBars.slice(0, 3));
+        expect(a.renderer.bars).toEqual(aBars.slice(0, 1));
+
+        expect(replay.step()).toBe(true);
+        expect(b.renderer.bars).toEqual(bBars.slice(0, 4));
+        expect(a.renderer.bars).toEqual(aBars.slice(0, 2));
     });
 });

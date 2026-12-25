@@ -11,12 +11,11 @@ All notable changes to Vela, newest first.
 - **Providers can supply a candle’s closing time.** Use the optional `closeTime` field for short sessions or bars that span a break. Heikin Ashi preserves it, and a correction to the closing time alone updates the candle.
 - **Configurable symbol search categories.** Hosts can add, hide, and reorder tabs in the built-in
   symbol picker and define which symbols each tab includes. All stays available for the whole catalog.
-- **Replay can use the source's bar close times.** When a data source supplies them, charts wait
-  for bars to close at their actual time during timeframe switches and synchronized replay.
 
 ### Fixed
 
 - **Timeframe controls refresh when provider capabilities change.** An open mobile drawer reflects newly available metadata, and registering, replacing, or removing a data provider refreshes the active chart’s timeframe choices.
+- **Replay waits for overnight candles to close.** When a source supplies closing times, switching timeframes or stepping across charts keeps each candle hidden until its actual close. This also applies while older history loads.
 
 ## [0.11.6]
 

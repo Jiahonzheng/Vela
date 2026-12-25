@@ -135,8 +135,17 @@ const MIN_TICK_UPDATE_MS = 16;
 const REPLAY_CONTEXT_BARS = 300;
 const REPLAY_CONTEXT_MAX_BARS = 2_000;
 
-function replayKeepsBar(bar: OHLCV, { from, closedBy }: ReplayStartOptions): boolean {
-    return closedBy !== undefined && bar.closeTime !== undefined ? bar.closeTime <= closedBy : bar.time <= from;
+/** A feed can supply the exclusive end of a bar even when it spans a session break. */
+type ReplayBar = OHLCV & { closeTime?: number };
+
+function finiteCloseTime(time: number | undefined): number | undefined {
+    return typeof time === 'number' && Number.isFinite(time) ? time : undefined;
+}
+
+function replayKeepsBar(bar: ReplayBar, { from, closedBy }: ReplayStartOptions): boolean {
+    const close = finiteCloseTime(bar.closeTime);
+    const cutoff = finiteCloseTime(closedBy);
+    return cutoff !== undefined && close !== undefined ? close <= cutoff : bar.time <= from;
 }
 
 /**
@@ -173,7 +182,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
     /** The RAW market data, exactly as the feed served it — the source of truth. The `'bar'`
      *  event, gap-heal reconciliation, and `chart.data` stay on this plane; nothing synthetic
      *  is ever stored or emitted as data. */
-    private rawBars: OHLCV[] = [];
+    private rawBars: ReplayBar[] = [];
     /** The active price style's 1:1 bar transform (null ≡ raw view). */
     private barTransform: BarTransform | null = null;
     // ── chart-type data engines (SDK): one lazily-created engine per style id ──
@@ -215,7 +224,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
     private onVisible: (() => void) | null = null;
     // ── bar replay: `rawBars` holds the history up to the cursor, the rest waits here ──
     /** Bars still hidden right of the replay cursor, oldest first; null ≡ replay off. */
-    private replayQueue: OHLCV[] | null = null;
+    private replayQueue: ReplayBar[] | null = null;
     /** The replay clock when the cut precedes the first bar's explicit close. */
     private replayEmptyClock: number | null = null;
     /** A replay started with 'wait' keeps that policy across switches and uses its requested
@@ -240,10 +249,10 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
      *  ticks carry none, and its pacing (ticks per update, ms between updates — one play
      *  interval per tick — and the clock time tick 0 is due at, so late timers catch up). */
     private replayForming: {
-        bar: OHLCV;
+        bar: ReplayBar;
         ticks: readonly ReplayTick[];
         next: number;
-        candle: OHLCV | null;
+        candle: ReplayBar | null;
         volumeEach: number | null;
         batch: number;
         delayMs: number;
@@ -716,11 +725,15 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
         this.syncSymbolFacts({ refresh: true });
     }
 
+    /** Whether a replay is active, including while carried across a timeframe/session reload. */
+    private isReplayActive(): boolean {
+        return this.replayQueue !== null || this.replayCarrying !== null;
+    }
+
     /** Start the live tick subscription + the tab-restore catch-up listener — never for a
      *  market the source refused (nothing would ever stream) or while explicitly suspended. */
     private startLive(): void {
-        if (this.suspended || !this.config.live || this.unavailableGen === this.generation) return;
-        if (this.replayCarrying && this.rawBars.length > this.bars.length) return;
+        if (this.suspended || !this.config.live || this.unavailableGen === this.generation || this.isReplayActive()) return;
         // A provider-backed load that painted nothing: either the market has no history or
         // the fetch failed (a provider error reads as empty). Live bars tell the two apart.
         this.historyMissing = this.rawBars.length === 0 && !this.config.market.data?.length;
@@ -827,14 +840,15 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
             this.replayCarrying = null;
             if (!sameClock) {
                 pending.cancelled = true;
+                this.replayWaitFrom = null;
                 this.events.emit('replay:end', { reason: 'market' });
             }
         }
         const cursor = this.rawBars[this.rawBars.length - 1];
-        const waitingEnd = this.replayWaitFrom === null ? null : this.replayWaitFrom + this.barIntervalMs();
+        const cursorClose = finiteCloseTime(cursor?.closeTime);
         const revealedEnd = cursor
-            ? cursor.closeTime ?? cursor.time + this.barIntervalMs()
-            : this.replayEmptyClock ?? waitingEnd;
+            ? (cursorClose ?? cursor.time + this.barIntervalMs())
+            : (this.replayEmptyClock ?? (this.replayWaitFrom != null ? this.replayWaitFrom + this.barIntervalMs() : null));
         const replayCarry =
             this.replayQueue && sameClock && revealedEnd !== null
                 ? { revealedEnd, playing: this.replayPlaying, cancelled: false }
@@ -1022,14 +1036,15 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
         // replaces the one below, and live updates stay off. A point OLDER than the new bars
         // has to deepen first — the switch completes as usual and the replay resumes after.
         const carry = replayCarry && !replayCarry.cancelled ? replayCarry : null; // stopped during the load ⇒ gone
-        const carryOpts: ReplayStartOptions | null = carry && {
-            from: carry.revealedEnd - this.barIntervalMs(),
-            closedBy: carry.revealedEnd,
-            beforeHistory: this.replayWaitFrom === null ? 'clamp' : 'wait',
-        };
-        const firstBar = this.rawBars[0];
-        const carryNow = carryOpts !== null && firstBar !== undefined && replayKeepsBar(firstBar, carryOpts);
-        const replayBack = carry && carryOpts && carryNow && this.resumeCarriedReplay(this.replayStart(carryOpts), carry);
+        const carryOpts: ReplayStartOptions | null = carry
+            ? {
+                  from: carry.revealedEnd - this.barIntervalMs(),
+                  closedBy: carry.revealedEnd,
+                  beforeHistory: this.replayWaitFrom == null ? 'clamp' : 'wait',
+              }
+            : null;
+        const carryNow = carryOpts != null && this.rawBars.length > 0 && replayKeepsBar(this.rawBars[0]!, carryOpts);
+        const replayBack = carry != null && carryOpts != null && carryNow && this.resumeCarriedReplay(this.replayStart(carryOpts), carry);
 
         // Restart every consumer over the new market (records/panes/drawings survive). A
         // depth-only change is NOT a new market: the bars kept their identity and their
@@ -1161,7 +1176,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
     private maybePageHistory(from: number): void {
         const paged = this.pagedConfig();
         if (!paged || this.pagingHistory || this.historyState !== 'complete' || this.lastHistoryReason !== 'depth') return;
-        if (this.replayQueue || this.replayLoading || this.replayCarrying || this.switchingMarket || this.rawBars.length === 0) return;
+        if (this.isReplayActive() || this.replayLoading || this.switchingMarket || this.rawBars.length === 0) return;
         if (this.rawBars.length >= paged.cap) return;
         const edgeIdx = Math.min(paged.edgeBars, this.rawBars.length - 1);
         const edgeTime = this.rawBars[edgeIdx]!.time;
@@ -1192,7 +1207,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
             this.completeHistory(reason);
         };
         try {
-            while (this.generation === gen && (!paging || !this.replayQueue) && this.rawBars.length < requested && this.rawBars.length > 0) {
+            while (this.generation === gen && (!paging || !this.isReplayActive()) && this.rawBars.length < requested && this.rawBars.length > 0) {
                 const remaining = requested - this.rawBars.length;
                 // A flat chunk per request: only depths past SINGLE_LOAD_BARS reach this loop,
                 // so there is no small near-window to fill quickly — every remaining round trip
@@ -1203,7 +1218,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
                     limit: Math.min(step, remaining) + 1,
                 });
                 if (this.generation !== gen) return; // superseded mid-fetch (switch/destroy)
-                if (paging && this.replayQueue) {
+                if (paging && this.isReplayActive()) {
                     this.pagingHistory = false;
                     return;
                 }
@@ -1228,7 +1243,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
                 this.events.emit('history:progress', { loaded: this.rawBars.length, target: requested });
             }
             if (this.generation === gen) {
-                if (paging && this.replayQueue) this.pagingHistory = false;
+                if (paging && this.isReplayActive()) this.pagingHistory = false;
                 else finish('depth');
             }
         } catch (e) {
@@ -1279,25 +1294,28 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
      * shows nothing instead and reveals its first bar on the first step.
      */
     async replayStart(opts: ReplayStartOptions): Promise<void> {
-        let oldest = this.tapeOldest();
-        if (!oldest) {
+        const closedBy = finiteCloseTime(opts.closedBy);
+        const first = (): ReplayBar | undefined => this.rawBars[0] ?? this.replayQueue?.[0];
+        let head = first();
+        if (!head) {
             console.warn('[vela] chart.replay.start() ignored — the chart has no bars yet');
             return;
         }
         let gen = this.generation;
-        if (!replayKeepsBar(oldest, opts)) {
+        if (!replayKeepsBar(head, opts)) {
             await this.historyCompletePromise;
-            oldest = this.tapeOldest();
-            if (this.generation !== gen || !oldest) return; // a market switch superseded the request
+            head = first();
+            if (this.generation !== gen || !head) return; // a market switch superseded the request
         }
         // Sized before any reload, on the view the user is looking at.
         const context = this.replayContextBars();
-        if (!replayKeepsBar(oldest, opts) && this.canHeal() && typeof this.feed.loadRange === 'function') {
+        if (!replayKeepsBar(head, opts) && this.canHeal() && typeof this.feed.loadRange === 'function') {
             // Deepen through the depth-only path, `context` bars past the start. Bars per
             // interval overestimates on session-bound markets, which only over-fetches; the
             // source's own limit clamps the rest (below).
             const held = this.rawBars.length + (this.replayQueue?.length ?? 0);
-            const bars = held + Math.max(0, Math.ceil((oldest.time - opts.from) / this.barIntervalMs())) + context;
+            const targetFrom = closedBy !== undefined ? Math.min(opts.from, closedBy - this.barIntervalMs()) : opts.from;
+            const bars = held + Math.max(1, Math.ceil((head.time - targetFrom) / this.barIntervalMs())) + context;
             const seek = this.replayQueue !== null;
             if (seek) this.endReplay(null, { restore: true, resume: false }); // a seek, not an end
             this.replayDepth ??= { bars: this.config.market.bars };
@@ -1313,17 +1331,19 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
         }
         this.settleFormingBar();
         this.dropTickFetches();
-        const tape = this.replayQueue ? [...this.rawBars, ...this.replayQueue] : this.rawBars;
+        const tape: ReplayBar[] = this.replayQueue ? [...this.rawBars, ...this.replayQueue] : this.rawBars;
         let cut = 0;
         while (cut < tape.length && replayKeepsBar(tape[cut]!, opts)) cut += 1;
         // Older than every bar the source serves: cutting at the oldest one would show a lone
         // candle and move the cursor without a word. Start a screen in (half the history when
-        // there is less than two screens of it), or show nothing and wait, as asked.
+        // there is less than two screens of it), or show nothing and wait, as asked. When the
+        // oldest bar already opened before `closedBy` and only its explicit close lies past
+        // it, wait for that bar to close rather than clamping ahead or treating it as before history.
         const before = cut === 0 && tape.length > 0;
-        const waitsForClose = before && opts.closedBy !== undefined && tape[0]!.closeTime !== undefined;
-        const waitForHistory = opts.beforeHistory === 'wait';
-        const waiting = before && (waitForHistory || waitsForClose);
-        if (before && !waiting) cut = Math.max(1, Math.min(context, Math.ceil(tape.length / 2)));
+        const firstClose = finiteCloseTime(tape[0]?.closeTime);
+        const waitsForClose = before && closedBy !== undefined && firstClose !== undefined && tape[0]!.time < closedBy;
+        const waitForHistory = before && !waitsForClose && opts.beforeHistory === 'wait';
+        if (before && !waitsForClose && !waitForHistory) cut = Math.max(1, Math.min(context, Math.ceil(tape.length / 2)));
         if (cut >= tape.length) {
             console.warn('[vela] chart.replay.start() ignored — no bar opens after the requested time');
             return;
@@ -1331,25 +1351,18 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
         const wasPlaying = this.replayPlaying;
         this.clearReplayTimer();
         if (!this.replayQueue) this.stopLive();
-        this.replayWaitFrom = waitForHistory || waitsForClose ? opts.from : null;
+        this.replayWaitFrom = waitForHistory ? opts.from : null;
         this.replayQueue = tape.slice(cut);
-        this.replayEmptyClock = waiting ? opts.closedBy ?? null : null;
+        this.replayEmptyClock = waitsForClose ? closedBy! : null;
         this.setBarSeries(tape.slice(0, cut));
         this.restartBarConsumers({ blank: true });
         if (wasPlaying) this.events.emit('replay:pause', undefined);
         const remaining = this.replayQueue.length;
-        const cursorTime = tape[cut - 1]?.time ?? this.replayEmptyClock ?? opts.from;
-        if (waitsForClose) this.events.emit('replay:start', { cursorTime, remaining });
-        else if (waiting) this.events.emit('replay:start', { cursorTime, remaining, waiting: true, requestedFrom: opts.from, oldest: tape[0]!.time });
-        else if (before) this.events.emit('replay:start', { cursorTime, remaining, clamped: true, requestedFrom: opts.from, oldest: tape[0]!.time });
-        else this.events.emit('replay:start', { cursorTime, remaining });
+        if (waitsForClose) this.events.emit('replay:start', { cursorTime: closedBy!, remaining });
+        else if (waitForHistory) this.events.emit('replay:start', { cursorTime: opts.from, remaining, waiting: true, requestedFrom: opts.from, oldest: tape[0]!.time });
+        else if (before) this.events.emit('replay:start', { cursorTime: tape[cut - 1]!.time, remaining, clamped: true, requestedFrom: opts.from, oldest: tape[0]!.time });
+        else this.events.emit('replay:start', { cursorTime: tape[cut - 1]!.time, remaining });
         this.prefetchTicks();
-    }
-
-    /** Oldest bar a replay can walk — hidden bars included (a chart waiting
-     *  for its first bar holds them all in the queue). */
-    private tapeOldest(): OHLCV | undefined {
-        return this.rawBars[0] ?? this.replayQueue?.[0];
     }
 
     /** Bars of past a replay that loads older history opens with: what the view shows, at
@@ -1398,14 +1411,23 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
     private resumeCarriedReplay(start: Promise<void>, carry: { playing: boolean; cancelled: boolean }): boolean {
         if (this.replayQueue && this.replayCarrying === carry) this.replayCarrying = null; // back already
         void start.then(() => {
-            const ownsCarry = this.replayCarrying === carry;
-            if (ownsCarry) this.replayCarrying = null;
+            if (this.replayCarrying === carry) this.replayCarrying = null;
             if (carry.cancelled) return; // stopped or superseded meanwhile — already announced
-            if (this.replayQueue) {
-                if (carry.playing) this.replayPlay();
-            } else if (ownsCarry) {
-                if (!this.live) this.startLive();
+            if (!this.replayQueue) {
+                this.replayWaitFrom = null;
+                const truncated = this.rawBars.length > this.bars.length;
+                if (truncated) this.setBarSeries(this.rawBars, { preserveView: true });
+                if (!this.switchingMarket && !this.replayLoading) {
+                    if (truncated) this.restartBarConsumers({ blank: false });
+                    else if (this.config.live) {
+                        this.restartNativeIndicators();
+                        this.restartChartTypeEngine();
+                    }
+                    if (!this.live) this.startLive();
+                }
                 this.events.emit('replay:end', { reason: 'market' });
+            } else if (carry.playing) {
+                this.replayPlay();
             }
         });
         return this.replayQueue !== null;
@@ -1465,16 +1487,21 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
 
     replayStop(): void {
         const carrying = this.replayCarrying;
+        let carryTruncated = false;
         if (carrying) {
             // Carried over a switch and not back yet: it must not resume once the bars land.
             carrying.cancelled = true;
             this.replayCarrying = null;
-            if (this.rawBars.length > this.bars.length) {
-                this.setBarSeries(this.rawBars, { preserveView: true });
-                if (!this.switchingMarket && !this.replayLoading) {
-                    this.restartBarConsumers({ blank: false });
-                    this.startLive();
+            this.replayWaitFrom = null;
+            carryTruncated = this.rawBars.length > this.bars.length;
+            if (carryTruncated) this.setBarSeries(this.rawBars, { preserveView: true });
+            if (!this.switchingMarket && !this.replayLoading) {
+                if (carryTruncated) this.restartBarConsumers({ blank: false });
+                else if (this.config.live) {
+                    this.restartNativeIndicators();
+                    this.restartChartTypeEngine();
                 }
+                if (!this.live) this.startLive();
             }
             this.events.emit('replay:end', { reason: 'stopped' });
         }
@@ -1482,8 +1509,17 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
             // A start still loading older history: shrinking back to the borrowed depth
             // supersedes the backfill, and that reload resumes live updates itself.
             const depth = this.replayDepth;
+            this.replayWaitFrom = null;
             this.abandonReplayLoad('stopped');
             void this.setMarket({ bars: depth?.bars ?? 500 });
+            if (carrying && !this.switchingMarket) {
+                if (carryTruncated) this.restartBarConsumers({ blank: false });
+                else if (this.config.live) {
+                    this.restartNativeIndicators();
+                    this.restartChartTypeEngine();
+                }
+                if (!this.live) this.startLive();
+            }
             return;
         }
         this.endReplay('stopped', { restore: true, resume: true });
@@ -1501,14 +1537,16 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
         const active = this.replayQueue !== null;
         const cursor = active ? this.rawBars[this.rawBars.length - 1] : undefined;
         const next = this.replayForming?.bar ?? this.replayQueue?.[0];
+        const cursorClose = finiteCloseTime(cursor?.closeTime);
+        const nextClose = finiteCloseTime(next?.closeTime);
         return {
             active: active || this.replayCarrying !== null, // a replay carried over a switch stays on while the new bars load
             playing: this.replayCarrying?.playing ?? this.replayPlaying,
             cursorTime: cursor?.time ?? null,
-            ...(cursor?.closeTime === undefined ? {} : { cursorCloseTime: cursor.closeTime }),
+            ...(cursorClose === undefined ? {} : { cursorCloseTime: cursorClose }),
             remaining: this.replayQueue?.length ?? 0,
             nextTime: next?.time ?? null,
-            ...(next?.closeTime === undefined ? {} : { nextCloseTime: next.closeTime }),
+            ...(nextClose === undefined ? {} : { nextCloseTime: nextClose }),
             intervalMs: this.replayIntervalMs,
         };
     }
@@ -1516,7 +1554,8 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
     replayBounds(): ReplayBounds | null {
         const first = this.rawBars[0] ?? this.replayQueue?.[0];
         const last = this.replayQueue?.[this.replayQueue.length - 1] ?? this.rawBars[this.rawBars.length - 1];
-        return first && last ? { first: first.time, last: last.time, ...(last.closeTime === undefined ? {} : { lastCloseTime: last.closeTime }) } : null;
+        const lastClose = finiteCloseTime(last?.closeTime);
+        return first && last ? { first: first.time, last: last.time, ...(lastClose === undefined ? {} : { lastCloseTime: lastClose }) } : null;
     }
 
     private scheduleReplayStep(delayMs = this.replayIntervalMs): void {
@@ -1582,6 +1621,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
     private applyReplayTicks(count: number): void {
         const f = this.replayForming;
         if (!f) return;
+        const close = finiteCloseTime(f.bar.closeTime);
         let c = f.candle;
         const stop = Math.min(f.ticks.length, f.next + count);
         for (; f.next < stop; f.next += 1) {
@@ -1593,7 +1633,15 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
                 c = { ...c, high: Math.max(c.high, hi), low: Math.min(c.low, lo), close: t.price, volume: (c.volume ?? 0) + v };
             } else {
                 const open = t.open ?? t.price;
-                c = { time: f.bar.time, open, high: Math.max(open, hi), low: Math.min(open, lo), close: t.price, volume: v };
+                c = {
+                    time: f.bar.time,
+                    ...(close !== undefined ? { closeTime: close } : {}),
+                    open,
+                    high: Math.max(open, hi),
+                    low: Math.min(open, lo),
+                    close: t.price,
+                    volume: v,
+                };
             }
         }
         f.candle = c;
@@ -1662,14 +1710,15 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
     }
 
     /** The (shared) tick request of a queued bar — the source runs once per bar. */
-    private requestTicks(bar: OHLCV): { ticks: readonly ReplayTick[] | null; done: Promise<void> } {
+    private requestTicks(bar: ReplayBar): { ticks: readonly ReplayTick[] | null; done: Promise<void> } {
         const known = this.replayTickFetches.get(bar.time);
         if (known) return known;
         const source = this.replayTickSource!;
         this.replayTickAbort ??= new AbortController();
         const signal = this.replayTickAbort.signal;
         const queue = this.replayQueue ?? [];
-        const end = queue[queue.indexOf(bar) + 1]?.time ?? bar.time + this.barIntervalMs();
+        const close = finiteCloseTime(bar.closeTime);
+        const end = close !== undefined && close > bar.time ? close : (queue[queue.indexOf(bar) + 1]?.time ?? bar.time + this.barIntervalMs());
         const entry: { ticks: readonly ReplayTick[] | null; done: Promise<void> } = { ticks: null, done: Promise.resolve() };
         const land = (ticks: unknown): void => {
             entry.ticks = usableTicks(ticks);
@@ -1717,6 +1766,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
         this.dropTickFetches();
         this.replayQueue = null;
         this.replayEmptyClock = null;
+        if (reason !== null) this.replayWaitFrom = null;
         // A real end hands back the depth the replay borrowed; a seek keeps it for the re-entry.
         const depth = reason ? this.replayDepth : null;
         if (reason) this.replayDepth = null;
@@ -1914,7 +1964,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
         engine.start({
             symbol: this.config.market.symbol ?? 'TEST',
             timeframe: this.config.market.timeframe ?? '60',
-            live: (this.config.live ?? false) && this.replayQueue === null,
+            live: (this.config.live ?? false) && !this.isReplayActive(),
             session: this.servedSession(),
             bars: () => this.bars,
             data: this.dataControl,
@@ -1929,11 +1979,12 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
 
     /** Keep the full tape for history loads and the replay queue. Renderers and bar
      *  transforms see only the closed prefix, even in a synchronous load callback. */
-    private replayPrefix(raw: OHLCV[]): OHLCV[] {
+    private replayPrefix(raw: ReplayBar[]): ReplayBar[] {
         const carry = this.replayQueue ? null : this.replayCarrying;
-        if (!carry || !raw.some((bar) => bar.closeTime !== undefined && bar.closeTime > carry.revealedEnd)) return raw;
-        const cut = { from: carry.revealedEnd - this.barIntervalMs(), closedBy: carry.revealedEnd };
-        return raw.slice(0, raw.findIndex((bar) => !replayKeepsBar(bar, cut)));
+        if (!carry) return raw;
+        const cut: ReplayStartOptions = { from: carry.revealedEnd - this.barIntervalMs(), closedBy: carry.revealedEnd };
+        const firstHidden = raw.findIndex((bar) => !replayKeepsBar(bar, cut));
+        return firstHidden < 0 ? raw : raw.slice(0, firstHidden);
     }
 
     /**
@@ -2025,7 +2076,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
      * (identity when no transform), and hand the view to the renderer. Everything downstream
      * (engines via `getBars`, natives, visible-range presets) reads `this.bars` — the view.
      */
-    private setBarSeries(raw: OHLCV[], opts?: { preserveView?: boolean; clearing?: boolean }): void {
+    private setBarSeries(raw: ReplayBar[], opts?: { preserveView?: boolean; clearing?: boolean }): void {
         const shown = this.replayPrefix(raw);
         const preserveView = shown !== raw && this.bars.length === 0 ? false : opts?.preserveView;
         this.rawBars = raw;
@@ -2184,7 +2235,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
         try {
             const bars = await this.feed.loadRange!(this.config.market, { from: fromMs });
             if (this.generation !== gen) return; // market switched / chart destroyed mid-heal — drop the stale bars
-            if (this.replayQueue) return; // replay began mid-heal — these bars lie past its cursor
+            if (this.isReplayActive()) return; // replay began mid-heal — these bars lie past its cursor
             for (const b of bars) this.applyBar(b, false);
         } catch (e) {
             // Transient — the buffered ticks still apply; a later discontinuity re-triggers the
@@ -2193,7 +2244,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
         } finally {
             // A superseded heal leaves the state alone: setMarket/destroy already reset it,
             // and replaying its buffer would push the OLD market's bars into the new array.
-            if (this.generation === gen && !this.replayQueue) {
+            if (this.generation === gen && !this.isReplayActive()) {
                 this.healing = false;
                 const pending = this.healBuffer;
                 this.healBuffer = [];
@@ -2226,7 +2277,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
                 // Any other failure is one more empty answer.
             }
             // A switch, destroy, replay or refusal meanwhile owns the chart now.
-            if (this.generation !== gen || !this.refilling || this.replayQueue) return;
+            if (this.generation !== gen || !this.refilling || this.isReplayActive()) return;
             if (bars.length === 0) {
                 if (this.refillAttempts >= REFILL_MAX_ATTEMPTS) this.historyMissing = false;
                 else this.refillDelayMs = Math.min(this.refillDelayMs * 2, REFILL_MAX_MS);
@@ -2732,7 +2783,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
         if (!this.suspended) return;
         this.suspended = false;
         this.renderer.setSuspended?.(false);
-        if (this.switchingMarket || this.replayQueue || this.replayCarrying) return;
+        if (this.switchingMarket || this.isReplayActive()) return;
         this.startLive();
         if (this.config.live && this.unavailableGen !== this.generation) {
             const last = this.rawBars[this.rawBars.length - 1];
@@ -2748,7 +2799,9 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
         this.clearReplayTimer();
         this.replayQueue = null;
         this.replayEmptyClock = null;
+        this.replayWaitFrom = null;
         this.replayForming = null;
+        if (this.replayCarrying) this.replayCarrying.cancelled = true;
         this.replayCarrying = null;
         this.dropTickFetches();
         this.replayDepth = null;
@@ -2897,7 +2950,7 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
                     // A replayed bar runs the live path, so a script alerts on it as on a live
                     // bar — but it is history: announcing it would pass the past off as a
                     // live signal (toasts, bell, host notifications).
-                    if (this.replayQueue || this.replayCarrying) return;
+                    if (this.isReplayActive()) return;
                     // The chart-level event names its source — the indicator's effective
                     // display title (host override, else the script's own; the same rule
                     // the legend announce uses) — hosts render alerts from many
@@ -2960,15 +3013,15 @@ export class EngineOrchestrator implements IndicatorController, PaneController, 
                 id,
                 symbol: this.config.market.symbol ?? 'TEST',
                 timeframe: this.config.market.timeframe ?? '60',
-                live: this.config.live && this.replayQueue === null,
+                live: this.config.live && !this.isReplayActive(),
                 session: this.servedSession(),
                 bars: () => this.bars,
-                getVisibleRange: () => alive ? this.getVisibleRange() : null,
+                getVisibleRange: () => (alive ? this.getVisibleRange() : null),
                 data: this.dataControl,
                 fetchSeries: (symbol, timeframe, range) =>
                     this.fetchSeries(symbol, timeframe, { ...(this.servedSession() ? { session: this.servedSession() } : {}), ...range }),
                 subscribeSeries: (symbol, timeframe, onBar) => {
-                    if (!alive || !this.config.live || this.replayQueue !== null) return () => {};
+                    if (!alive || !this.config.live || this.isReplayActive()) return () => {};
                     const parsed = parseExtendedTicker(symbol);
                     const cfg: MarketConfig = {
                         symbol: parsed.symbol,

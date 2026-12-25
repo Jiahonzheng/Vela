@@ -8,7 +8,9 @@ export interface ReplayState {
     active: boolean;
     /** Bars are being revealed on a timer (`play`), as opposed to paused / stepped by hand. */
     playing: boolean;
-    /** Open time (epoch ms) of the newest visible bar, or null when replay is off or no bar has closed yet. */
+    /** Open time (epoch ms) of the newest bar on screen; null when replay is off, while
+     *  a chart started with `beforeHistory: 'wait'` has not revealed its first bar, or
+     *  while no bar has closed by `closedBy` yet. */
     cursorTime: number | null;
     /** Explicit close time of the cursor bar, if supplied by the data source. */
     cursorCloseTime?: number;
@@ -38,8 +40,7 @@ export interface ReplayStartOptions {
      *  For bars without a close time, `from` still sets the inclusive open-time cutoff. */
     closedBy?: number;
     /**
-     * What a `from` older than every bar the source serves does, unless `closedBy`
-     * precedes the first explicit close, in which case the chart always waits:
+     * What a `from` older than every bar the source serves does:
      * - `'clamp'` (default): the replay starts about a screen of bars into the history the
      *   source does serve (half of it when there is less than two screens), and
      *   `replay:start` reports `clamped: true` with the requested and the oldest time — so
