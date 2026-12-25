@@ -17,6 +17,12 @@ All notable changes to Vela, newest first.
 
 - **Timeframe controls refresh when provider capabilities change.** An open mobile drawer reflects newly available metadata, and registering, replacing, or removing a data provider refreshes the active chart’s timeframe choices.
 
+## [0.11.6]
+
+### Fixed
+
+- **Sharper chart and pane controls.** Icons stay clear at fractional display scales while the chart behind the buttons remains softly blurred. The reset arrow matches the size and stroke of the expand icon and looks smoother at normal and reduced browser zoom.
+
 ## [0.11.5]
 
 ### Fixed
